@@ -1,6 +1,5 @@
 import Foundation
 
-/// GraphQL 쿼리 모음. 1단계는 읽기 전용이라 mutation 이 없다.
 enum Q {
     static let viewer = """
     query { viewer { id login organizations(first: 100) { nodes { id login } } } }
@@ -89,11 +88,17 @@ enum Q {
     }
     """ + projectFragment
 
+    static let updateStatus = """
+    mutation UpdateStatus($input: UpdateProjectV2ItemFieldValueInput!) {
+      updateProjectV2ItemFieldValue(input: $input) { projectV2Item { id } }
+    }
+    """
+
     static let projectDetail = """
     query($id: ID!, $after: String) {
       node(id: $id) {
         ... on ProjectV2 {
-          id number title shortDescription url closed
+          id number title shortDescription url closed viewerCanUpdate
           owner { ... on User { login } ... on Organization { login } }
           repositories(first: 50) { nodes { nameWithOwner } }
           fields(first: 50) {

@@ -197,6 +197,7 @@ struct ItemNode: Decodable {
 }
 
 struct ProjectDetailNode: Decodable {
+    let viewerCanUpdate: Bool?
     let id: String
     let number: Int
     let title: String
@@ -426,7 +427,7 @@ struct PItem: Identifiable, Hashable {
     let type: String
     let work: Work
     let updated: Date?
-    let single: [String: String]
+    var single: [String: String]
     let dates: [String: String]
     let iters: [String: IterValue]
 
@@ -469,7 +470,8 @@ struct Project: Identifiable, Hashable {
     let owner: String
     let repos: [String]
     let fields: [PField]
-    let items: [PItem]
+    var items: [PItem]
+    let viewerCanUpdate: Bool
     let loadedAt: Date
 }
 

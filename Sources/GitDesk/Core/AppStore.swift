@@ -14,7 +14,6 @@ enum AuthState: Equatable {
     case ready
 }
 
-/// 앱 전체 상태. 1단계는 GitHub 데이터를 읽기만 한다.
 @MainActor
 @Observable
 final class AppStore {
@@ -39,6 +38,9 @@ final class AppStore {
     var projectsError: String?
     var projectCache: [String: Project] = [:]
     var projectErrors: [String: String] = [:]
+    @ObservationIgnored private var projectLoads: [String: UUID] = [:]
+    private var pendingStatus: [String: (card: StatusCard, option: String)] = [:]
+    private(set) var statusErrors: [String: String] = [:]
     var warnings: [String] = []
     var isRefreshing = false
     var lastRefresh: Date?
@@ -81,6 +83,9 @@ final class AppStore {
     }) async {
         let id = UUID()
         connectionID = id
+        pendingStatus = [:]
+        statusErrors = [:]
+        projectLoads = [:]
         client = nil
         isRefreshing = false
         auth = .checking
@@ -271,17 +276,26 @@ final class AppStore {
 
     @discardableResult
     func loadProject(_ id: String, force: Bool = false) async -> Project? {
+        if pendingStatus[id] != nil { return projectCache[id] }
         if !force, let p = projectCache[id] { return p }
+        return await reloadProject(id)
+    }
+
+    private func reloadProject(_ id: String) async -> Project? {
         guard let c = client else { return nil }
-        let session = connectionID
+        let request = UUID()
+        projectLoads[id] = request
+        defer { if projectLoads[id] == request { projectLoads[id] = nil } }
         do {
+            var warning: String?
             var first: ProjectDetailNode?
             var items: [ItemNode] = []
             var after: Any = NSNull()
             for _ in 0..<10 {
-                let (d, _): (NodeData<ProjectDetailNode>, [String]) = try await c.graphQL(Q.projectDetail, ["id": id, "after": after])
-                guard session == connectionID else { return nil }
-                guard let p = d.node else { break }
+                let (d, errors): (NodeData<ProjectDetailNode>, [String]) = try await c.graphQL(Q.projectDetail, ["id": id, "after": after])
+                guard projectLoads[id] == request else { return nil }
+                warning = warning ?? errors.first
+                guard let p = d.node, p.id == id else { throw GitHubError.graphQL("프로젝트를 찾지 못했습니다") }
                 if first == nil { first = p }
                 items += p.items.list
                 guard let pi = p.items.pageInfo, pi.hasNextPage, let cur = pi.endCursor else { break }
@@ -295,15 +309,72 @@ final class AppStore {
             let p = Project(id: f.id, number: f.number, title: f.title, desc: f.shortDescription ?? "",
                             url: URL(string: f.url), closed: f.closed, owner: f.owner?.login ?? "",
                             repos: f.repositories.list.map(\.nameWithOwner), fields: fields,
-                            items: items.filter { !$0.isArchived }.map(PItem.init), loadedAt: Date())
+                            items: items.filter { !$0.isArchived }.map(PItem.init), viewerCanUpdate: f.viewerCanUpdate == true, loadedAt: Date())
+            if let warning, pendingStatus[id] != nil { throw GitHubError.graphQL(warning) }
             projectCache[id] = p
-            projectErrors[id] = nil
-            recordSnapshot(p)
+            projectErrors[id] = warning
+            statusErrors[id] = nil
+            if warning == nil { recordSnapshot(p) }
             return p
         } catch {
-            guard session == connectionID else { return nil }
+            guard projectLoads[id] == request else { return nil }
             projectErrors[id] = error.localizedDescription
             return nil
+        }
+    }
+
+    func canEditStatus(_ project: Project) -> Bool {
+        auth == .ready && !project.closed && project.viewerCanUpdate &&
+            (scopes?.contains("project") ?? true) && project.explicitStatus != nil
+    }
+
+    func isSavingStatus(_ id: String) -> Bool { pendingStatus[id] != nil }
+
+    func displayedProject(_ id: String) -> Project? {
+        guard var project = projectCache[id] else { return nil }
+        if let pending = pendingStatus[id],
+           let index = project.items.firstIndex(where: { $0.id == pending.card.itemID }) {
+            project.items[index].single[pending.card.fieldID] = pending.option
+        }
+        return project
+    }
+
+    func statusCard(_ project: Project, _ item: PItem) -> StatusCard? {
+        guard canEditStatus(project), !isSavingStatus(project.id), projectErrors[project.id] == nil,
+              item.work.kind != .hidden, let field = project.explicitStatus else { return nil }
+        return StatusCard(session: connectionID, projectID: project.id, itemID: item.id,
+                          fieldID: field.id, original: item.single[field.id])
+    }
+
+    func changeStatus(_ card: StatusCard, to option: String) async {
+        let id = card.projectID
+        guard let client, let project = projectCache[id],
+              let item = project.items.first(where: { $0.id == card.itemID }),
+              statusCard(project, item) == card, card.original != option,
+              project.explicitStatus?.options.contains(where: { $0.id == option }) == true else { return }
+
+        projectLoads[id] = nil
+        pendingStatus[id] = (card, option)
+        statusErrors[id] = nil
+        defer { if connectionID == card.session { pendingStatus[id] = nil } }
+
+        var failure: String?
+        do {
+            try await client.updateStatus(card, option: option)
+        } catch {
+            failure = error.localizedDescription
+        }
+        guard connectionID == card.session else { return }
+        let refreshed = await reloadProject(id)
+        guard connectionID == card.session else { return }
+        guard let refreshed, let current = refreshed.items.first(where: { $0.id == card.itemID }) else {
+            let reason = failure ?? projectErrors[id] ?? "항목을 찾지 못했습니다."
+            statusErrors[id] = "\(reason) GitHub 상태를 확인할 수 없습니다. 새로고침해 주세요."
+            return
+        }
+        if current.single[card.fieldID] != option {
+            let name = refreshed.option(refreshed.explicitStatus, current)?.name ?? "미지정"
+            statusErrors[id] = "\(failure ?? "요청한 상태가 반영되지 않았습니다.") 현재 상태는 ‘\(name)’입니다."
         }
     }
 

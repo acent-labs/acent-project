@@ -18,7 +18,7 @@ struct ProjectView: View {
 
     var body: some View {
         Group {
-            if let p = store.projectCache[projectId] {
+            if let p = store.displayedProject(projectId) {
                 content(p)
             } else if let err = store.projectErrors[projectId] {
                 ContentUnavailableView("프로젝트를 불러오지 못했습니다", systemImage: "exclamationmark.triangle", description: Text(err))
@@ -42,6 +42,12 @@ struct ProjectView: View {
         let done = p.items.filter { p.isDone($0) }.count
         VStack(spacing: 0) {
             filterBar(p)
+            if mode == .board || store.statusErrors[p.id] != nil || store.isSavingStatus(p.id) {
+                StatusNotice(project: p)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 5)
+            }
             Divider()
             switch mode {
             case .board: BoardView(project: p, items: items)
@@ -108,7 +114,55 @@ struct ProjectView: View {
 
 // MARK: - 보드
 
+private struct StatusNotice: View {
+    @Environment(AppStore.self) private var store
+    let project: Project
+
+    var body: some View {
+        Group {
+            if let error = store.statusErrors[project.id] ?? store.projectErrors[project.id] {
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.red)
+            } else if store.isSavingStatus(project.id) {
+                ProgressView().controlSize(.small)
+            } else if project.explicitStatus != nil {
+                if store.canEditStatus(project) {
+                    Label("상태 변경은 GitHub에 바로 반영됩니다.", systemImage: "arrow.triangle.2.circlepath")
+                } else {
+                    Label("읽기 전용 · 상태를 변경하려면 프로젝트 쓰기 권한이 필요합니다.", systemImage: "lock")
+                }
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+}
+
 struct BoardView: View {
+    @GestureState private var drag: (item: String, point: CGPoint)?
+    @State private var bounds: [String: CGRect] = [:]
+    @State private var viewport: CGSize = .zero
+
+    private struct ColumnFrames: PreferenceKey {
+        static var defaultValue: [String: CGRect] { [:] }
+        static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+            value.merge(nextValue()) { _, new in new }
+        }
+    }
+
+    private func move(_ source: StatusCard) -> some Gesture {
+        DragGesture(minimumDistance: 5, coordinateSpace: .named("statusBoard"))
+            .updating($drag) { value, state, _ in
+                state = (source.itemID, value.location)
+            }
+            .onEnded { value in
+                guard CGRect(origin: .zero, size: viewport).contains(value.location),
+                      source.fieldID == store.groupField(project)?.id,
+                      let option = bounds.first(where: { $0.value.contains(value.location) })?.key,
+                      !option.isEmpty, option != source.original else { return }
+                Task { await store.changeStatus(source, to: option) }
+            }
+    }
+
     @Environment(AppStore.self) private var store
     let project: Project
     let items: [PItem]
@@ -139,7 +193,13 @@ struct BoardView: View {
                             ScrollView {
                                 LazyVStack(spacing: 8) {
                                     ForEach(c.items) { x in
-                                        BoardCard(project: project, item: x, span: project.span(x, cfg), late: project.isLate(x, cfg))
+                                        let card = BoardCard(project: project, item: x, span: project.span(x, cfg), late: project.isLate(x, cfg))
+                                        if gf.id == project.explicitStatus?.id, let source = store.statusCard(project, x) {
+                                            card.highPriorityGesture(move(source))
+                                                .opacity(drag?.item == x.id ? 0.45 : 1)
+                                        } else {
+                                            card
+                                        }
                                     }
                                 }
                             }
@@ -148,10 +208,39 @@ struct BoardView: View {
                         .frame(width: 250)
                         .frame(maxHeight: .infinity, alignment: .top)
                         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear.preference(key: ColumnFrames.self,
+                                    value: [c.id: proxy.frame(in: .named("statusBoard"))])
+                            }
+                        }
+                        .overlay {
+                            if let drag, !c.id.isEmpty, bounds[c.id]?.contains(drag.point) == true {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                     }
                 }
                 .padding(16)
             }
+            .coordinateSpace(name: "statusBoard")
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+            .onPreferenceChange(ColumnFrames.self) { bounds = $0 }
+            .overlay(alignment: .topLeading) {
+                if let drag, let item = items.first(where: { $0.id == drag.item }) {
+                    Text(item.work.title)
+                        .lineLimit(1)
+                        .padding(10)
+                        .frame(width: 220, alignment: .leading)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .shadow(radius: 4, y: 2)
+                        .position(drag.point)
+                        .allowsHitTesting(false)
+                }
+            }
+            .clipped()
         } else {
             ContentUnavailableView("보드를 그릴 수 없습니다", systemImage: "rectangle.split.3x1",
                                    description: Text("이 프로젝트에는 단일 선택 필드(예: Status)가 없습니다. 표나 간트 보기를 쓰세요."))
@@ -303,7 +392,9 @@ struct ItemDetailSheet: View {
     let ref: FollowRef
 
     var body: some View {
-        let p = ref.project, x = ref.item, w = x.work
+        let p = store.displayedProject(ref.project.id) ?? ref.project
+        let current = p.items.first { $0.id == ref.item.id }
+        let x = current ?? ref.item, w = x.work
         let cfg = store.spanConfig(p)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
@@ -321,7 +412,29 @@ struct ItemDetailSheet: View {
             Divider()
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 ForEach(p.singleFields) { f in
-                    if let name = p.option(f, x)?.name { fieldRow(f.name, name) }
+                    if f.id == p.explicitStatus?.id {
+                        GridRow {
+                            Text("상태").foregroundStyle(.secondary)
+                            let card = current.flatMap { store.statusCard(p, $0) }
+                            let selected = p.option(f, x)
+                            if store.canEditStatus(p) && x.work.kind != .hidden {
+                                Menu(selected?.name ?? "미지정") {
+                                    ForEach(f.options) { option in
+                                        Button(option.name) {
+                                            if let card { Task { await store.changeStatus(card, to: option.id) } }
+                                        }
+                                        .disabled(option.id == selected?.id)
+                                    }
+                                }
+                                .fixedSize()
+                                .disabled(card == nil)
+                            } else {
+                                Text(selected?.name ?? "미지정")
+                            }
+                        }
+                    } else if let name = p.option(f, x)?.name {
+                        fieldRow(f.name, name)
+                    }
                 }
                 ForEach(p.dateFields) { f in
                     if let d = x.dates[f.id], let day = Fmt.day(d) { fieldRow(f.name, Fmt.md(day)) }
@@ -337,12 +450,12 @@ struct ItemDetailSheet: View {
                 fieldRow("변경", Fmt.rel(x.lastChange))
             }
             .font(.callout)
+            StatusNotice(project: p)
             Divider()
             HStack {
                 Button("GitHub에서 열기") { store.open(w.url ?? p.url) }.buttonStyle(.borderedProminent)
                 Button("닫기") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Text("1단계는 보기 전용입니다").font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(20)

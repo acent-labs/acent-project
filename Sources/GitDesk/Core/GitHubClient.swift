@@ -34,7 +34,6 @@ struct WhoAmI {
     let scopes: [String]?
 }
 
-/// GitHub REST · GraphQL 호출. 1단계는 GET 과 GraphQL query 만 쓴다.
 struct GitHubClient: Sendable {
     let token: String
     private let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
@@ -90,6 +89,25 @@ struct GitHubClient: Sendable {
         let (data, _) = try await send(request(path))
         do { return try JSONDecoder().decode(T.self, from: data) }
         catch { throw GitHubError.decoding(String(describing: error)) }
+    }
+
+    func updateStatus(_ card: StatusCard, option: String) async throws {
+        struct Result: Decodable {
+            struct Payload: Decodable {
+                struct Item: Decodable { let id: String }
+                let projectV2Item: Item?
+            }
+            let updateProjectV2ItemFieldValue: Payload?
+        }
+        let input: [String: Any] = [
+            "projectId": card.projectID, "itemId": card.itemID, "fieldId": card.fieldID,
+            "value": ["singleSelectOptionId": option]
+        ]
+        let (result, errors): (Result, [String]) = try await graphQL(Q.updateStatus, ["input": input])
+        if let error = errors.first { throw GitHubError.graphQL(error) }
+        guard result.updateProjectV2ItemFieldValue?.projectV2Item?.id == card.itemID else {
+            throw GitHubError.graphQL("변경된 항목을 확인할 수 없습니다.")
+        }
     }
 
     /// GraphQL query. 일부 오류(예: 접근 제한된 조직)는 데이터와 함께 경고로 돌려준다.
