@@ -137,14 +137,19 @@ struct KindIcon: View {
     }
 }
 
-/// 이슈·PR 한 줄. 누르면 GitHub 에서 연다.
 struct WorkRow: View {
     @Environment(AppStore.self) private var store
     let work: Work
     var showRepo = true
 
     var body: some View {
-        Button { store.open(work.url) } label: {
+        Button {
+            if work.kind == .issue, let repo = work.repo ?? store.selectedRepo {
+                store.openIssues(repo: repo, issueID: work.id)
+            } else {
+                store.open(work.url)
+            }
+        } label: {
             HStack(alignment: .top, spacing: 10) {
                 KindIcon(kind: work.kind).font(.system(size: 13)).frame(width: 16).padding(.top, 1)
                 VStack(alignment: .leading, spacing: 3) {

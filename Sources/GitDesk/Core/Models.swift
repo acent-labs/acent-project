@@ -57,6 +57,8 @@ struct ViewerData: Decodable {
 }
 
 struct RepoNode: Decodable {
+    let viewerCanCreateIssues: Bool?
+    let hasIssuesEnabled: Bool?
     struct Lang: Decodable { let name: String; let color: String? }
     struct BranchRef: Decodable {
         struct Target: Decodable { let statusCheckRollup: RollupNode? }
@@ -236,6 +238,7 @@ struct RunNode: Decodable, Identifiable, Hashable {
 // MARK: - 앱 도메인 모델
 
 struct Repo: Identifiable, Hashable {
+    let canCreateIssue: Bool
     let id: String
     let name: String
     let nwo: String
@@ -255,6 +258,7 @@ struct Repo: Identifiable, Hashable {
     let topics: [String]
 
     init(_ n: RepoNode) {
+        canCreateIssue = n.hasIssuesEnabled == true && n.viewerCanCreateIssues == true
         id = n.id
         name = n.name
         nwo = n.nameWithOwner

@@ -1,0 +1,348 @@
+import SwiftUI
+
+struct IssuesView: View {
+    @Environment(AppStore.self) private var store
+    @Bindable var desk: IssueWorkspace
+    @State private var create = false
+    @State private var filters = false
+
+    private var scope: String { desk.filter.repo + ":" + desk.filter.state.parameter }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            bar
+            Divider()
+            if let error = desk.saveError {
+                HStack {
+                    Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.red)
+                    Spacer()
+                    Button("닫기") { desk.saveError = nil }
+                }
+                .font(.callout).padding(10)
+                Divider()
+            }
+            GeometryReader { geometry in
+                HStack(spacing: 0) {
+                    list
+                    if let id = desk.selectedID {
+                        Divider()
+                        IssueDetail(desk: desk, id: id)
+                            .id(id)
+                            .frame(width: min(660, max(388, geometry.size.width * 0.48)))
+                    }
+                }
+            }
+        }
+        .navigationTitle("이슈")
+        .navigationSubtitle(desk.filter.repo.isEmpty ? "모든 저장소" : desk.filter.repo)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button { store.section = store.issueOrigin } label: { Image(systemName: "chevron.left") }
+                    .help("이전 화면")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    desk.newRepository = desk.filter.repo
+                    desk.saveError = nil
+                    create = true
+                } label: {
+                    Label("새 이슈", systemImage: "plus")
+                }
+                .labelStyle(.titleAndIcon)
+                .disabled(desk.saving || store.repos?.contains(where: { $0.canCreateIssue && !$0.isArchived }) != true)
+            }
+        }
+        .sheet(isPresented: $create) { IssueEditor(desk: desk, issue: nil) }
+        .task(id: scope) { await desk.loadIfNeeded() }
+    }
+
+    private var bar: some View {
+        HStack(spacing: 10) {
+            Picker("상태", selection: $desk.filter.state) {
+                ForEach(IssueStateFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            RepoChoice(selection: Binding(get: { desk.filter.repo }, set: { repo in
+                if !repo.isEmpty && repo != desk.filter.repo { desk.closeDetail() }
+                desk.filter.repo = repo
+            }), creating: false)
+                .frame(maxWidth: 205)
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("제목, 저장소, #번호 검색", text: $desk.filter.search)
+                    .textFieldStyle(.plain)
+                if !desk.filter.search.isEmpty {
+                    Button { desk.filter.search = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 9).padding(.vertical, 6)
+            .background(.quaternary.opacity(0.65), in: RoundedRectangle(cornerRadius: 7))
+            Button {
+                filters.toggle()
+            } label: {
+                let n = [desk.filter.person, desk.filter.label, desk.filter.milestone].filter { !$0.isEmpty }.count
+                Label(n > 0 ? "필터 \(n)" : "필터", systemImage: n > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            }
+            .fixedSize()
+            .popover(isPresented: $filters) { IssueFilters(desk: desk) }
+            Menu {
+                Picker("그룹", selection: $desk.filter.grouping) {
+                    ForEach(IssueGrouping.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                Divider()
+                Picker("갱신 시각", selection: $desk.filter.newest) {
+                    Text("최근 변경순").tag(true)
+                    Text("오래된 변경순").tag(false)
+                }
+            } label: { Image(systemName: "arrow.up.arrow.down") }
+            .menuIndicator(.hidden).fixedSize().help("정렬과 그룹")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(.bar)
+    }
+
+    private var list: some View {
+        let groups = desk.filter.groups(desk.rows)
+        let count = groups.reduce(0) { $0 + $1.rows.count }
+        return VStack(spacing: 0) {
+            HStack {
+                Text("이슈 \(count)건").fontWeight(.semibold)
+                if desk.more { Text("불러온 \(desk.rows.count)건 기준").foregroundStyle(.secondary) }
+                if desk.loading || desk.saving { ProgressView().controlSize(.mini) }
+                Spacer()
+                if desk.filter != IssueFilter() {
+                    Button("초기화") { desk.filter = IssueFilter() }.buttonStyle(.link)
+                }
+            }
+            .font(.callout).padding(.horizontal, 16).frame(height: 37)
+            Divider()
+            if let message = desk.error ?? desk.warnings.first {
+                HStack {
+                    Label(message, systemImage: "exclamationmark.triangle").lineLimit(3).help(message)
+                    Spacer()
+                    Button("다시 시도") { Task { await desk.load(reset: !desk.retryPage) } }.disabled(desk.loading)
+                }
+                .font(.caption).foregroundStyle(Palette.orange).padding(10)
+            }
+            if count == 0 {
+                if desk.loading {
+                    Spacer()
+                    ProgressView("이슈를 불러오는 중").controlSize(.small)
+                    Spacer()
+                } else if desk.error != nil || !desk.warnings.isEmpty {
+                    ContentUnavailableView("목록을 불러오지 못했습니다", systemImage: "wifi.exclamationmark")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ContentUnavailableView("조건에 맞는 이슈가 없습니다", systemImage: "magnifyingglass",
+                        description: Text(desk.more ? "다음 페이지를 불러오거나 필터를 조정하세요." : "다른 조건을 선택하거나 새 이슈를 만드세요."))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(groups, id: \.name) { group in
+                            if !group.name.isEmpty {
+                                HStack {
+                                    Text(group.name).lineLimit(1)
+                                    Spacer()
+                                    Text("\(group.rows.count)").monospacedDigit()
+                                }
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 16).padding(.vertical, 7)
+                                .background(.quaternary.opacity(0.6))
+                            }
+                            ForEach(group.rows) { issue in
+                                IssueLine(desk: desk, issue: issue).id(issue.id)
+                            }
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollPosition(id: $desk.scrollID, anchor: .top)
+            }
+            if desk.more {
+                Divider()
+                Button("다음 페이지 불러오기") { Task { await desk.load(reset: false) } }
+                    .buttonStyle(.link).disabled(desk.loading).padding(10)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .controlBackgroundColor))
+    }
+}
+
+struct RepoChoice: View {
+    @Environment(AppStore.self) private var store
+    @Binding var selection: String
+    let creating: Bool
+    @State private var expanded = false
+    @State private var search = ""
+
+    var body: some View {
+        Button {
+            search = ""
+            expanded = true
+        } label: {
+            HStack {
+                Image(systemName: "books.vertical")
+                Text(selection.isEmpty ? (creating ? "저장소 선택" : "모든 저장소") : selection)
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 2)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2)
+            }
+        }
+        .help(selection)
+        .popover(isPresented: $expanded) {
+            VStack {
+                TextField("저장소 찾기", text: $search)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 3) {
+                        if !creating { option("", "모든 저장소") }
+                        let matches = (store.repos ?? []).filter {
+                            (!creating || (!$0.isArchived && $0.canCreateIssue)) &&
+                                (search.isEmpty || $0.nwo.localizedCaseInsensitiveContains(search))
+                        }
+                        if matches.isEmpty { Text("조건에 맞는 저장소가 없습니다.").foregroundStyle(.secondary) }
+                        ForEach(matches) { repo in
+                            option(repo.nwo, repo.nwo)
+                        }
+                    }
+                }
+            }
+            .padding(12).frame(width: 320, height: 330)
+        }
+    }
+
+    private func option(_ value: String, _ title: String) -> some View {
+        Button {
+            selection = value
+            expanded = false
+        } label: {
+            HStack {
+                Text(title).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                if selection == value { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+            }
+            .padding(6).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct IssueFilters: View {
+    @Bindable var desk: IssueWorkspace
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("불러온 이슈 필터").font(.headline)
+            ForEach(IssueField.allCases) { field in
+                let binding = selection(field)
+                let names = Set(desk.rows.flatMap { $0.values(field).map(\.name) } + [binding.wrappedValue])
+                Picker(field.rawValue, selection: binding) {
+                    Text("모두").tag("")
+                    if field == .assignees { Text("담당자 없음").tag("-") }
+                    ForEach(names.filter { !$0.isEmpty && (field != .assignees || $0 != "-") }.sorted(), id: \.self) { name in
+                        Text(name).tag(name)
+                    }
+                }
+            }
+            Button("필터 지우기") {
+                desk.filter.person = ""
+                desk.filter.label = ""
+                desk.filter.milestone = ""
+            }
+            .buttonStyle(.link)
+        }
+        .padding(16).frame(width: 280)
+    }
+
+    private func selection(_ field: IssueField) -> Binding<String> {
+        switch field {
+        case .assignees: return $desk.filter.person
+        case .labels: return $desk.filter.label
+        case .milestone: return $desk.filter.milestone
+        }
+    }
+}
+
+struct IssueStatusIcon: View {
+    let open: Bool
+
+    var body: some View {
+        Image(systemName: open ? "circle.circle" : "checkmark.circle")
+            .foregroundStyle(open ? Palette.green : Color.purple)
+            .accessibilityLabel(open ? "열림" : "닫힘")
+            .help(open ? "열림" : "닫힘")
+    }
+}
+
+private struct IssueLine: View {
+    let desk: IssueWorkspace
+    let issue: DeskIssue
+    @State private var popover = false
+
+    var body: some View {
+        let selected = desk.selectedID == issue.id
+        HStack(spacing: 6) {
+            Button { Task { await desk.show(issue.id) } } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    IssueStatusIcon(open: issue.open).font(.system(size: 16, weight: .medium))
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(issue.title).lineLimit(2).multilineTextAlignment(.leading).fontWeight(.medium)
+                        HStack(spacing: 6) {
+                            Text(issue.reference).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                            if issue.comments.totalCount > 0 {
+                                Label("\(issue.comments.totalCount)", systemImage: "bubble.left")
+                            }
+                            Spacer(minLength: 2)
+                            Text(Fmt.rel(Fmt.date(issue.updatedAt))).lineLimit(1)
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: 6) {
+                            let names = issue.assignees.list.map { "@" + $0.name }
+                            Text(names.isEmpty ? "담당자 없음" : names.joined(separator: ", "))
+                                .foregroundStyle(.secondary).lineLimit(1)
+                                .help(names.joined(separator: ", "))
+                            if let milestone = issue.milestone { Chip(text: milestone.name) }
+                            ForEach(issue.labels.list.prefix(2)) { IssueLabel(label: $0) }
+                            if issue.labels.list.count > 2 { Text("+\(issue.labels.list.count - 2)") }
+                        }
+                        .font(.caption)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button {
+                popover = true
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary).help("이슈 속성")
+            .popover(isPresented: $popover) { IssueProperties(desk: desk, issue: issue).padding(16).frame(width: 340) }
+        }
+        .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 11)
+        .background(selected ? Color.accentColor.opacity(0.095) : Color.clear)
+        .overlay(alignment: .leading) { if selected { Rectangle().fill(Color.accentColor).frame(width: 3) } }
+        .overlay(alignment: .bottom) { Divider().padding(.leading, 16) }
+    }
+}
+
+struct IssueLabel: View {
+    let label: IssueOption
+
+    var body: some View {
+        let rgb = Int(label.color ?? "", radix: 16) ?? 0x808080
+        let color = Color(red: Double(rgb >> 16 & 255) / 255, green: Double(rgb >> 8 & 255) / 255, blue: Double(rgb & 255) / 255)
+        HStack(spacing: 4) {
+            Dot(color: color, size: 7)
+            Text(label.name).lineLimit(1)
+        }
+        .font(.caption2.weight(.medium)).padding(.horizontal, 6).padding(.vertical, 3)
+        .background(color.opacity(0.16), in: Capsule())
+    }
+}

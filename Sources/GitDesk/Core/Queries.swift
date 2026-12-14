@@ -8,7 +8,7 @@ enum Q {
     private static let repoFragment = """
     fragment R on Repository {
       id name nameWithOwner owner { login } description url homepageUrl
-      isPrivate isArchived isFork stargazerCount pushedAt
+      isPrivate isArchived isFork stargazerCount pushedAt hasIssuesEnabled viewerCanCreateIssues
       primaryLanguage { name color }
       defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } }
       issues(states: OPEN) { totalCount }
