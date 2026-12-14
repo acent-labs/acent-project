@@ -26,9 +26,13 @@ extension Project {
     var dateFields: [PField] { fields.filter { $0.dataType == "DATE" } }
     var iterationFields: [PField] { fields.filter { $0.dataType == "ITERATION" } }
 
+    var explicitStatus: PField? {
+        let matches = singleFields.filter { $0.name.lowercased() == "status" || $0.name == "상태" }
+        return matches.count == 1 ? matches.first : nil
+    }
+
     var statusField: PField? {
-        let s = singleFields
-        return s.first { let n = $0.name.lowercased(); return n == "status" || n.contains("상태") } ?? s.first
+        explicitStatus ?? singleFields.first { $0.name.contains("상태") } ?? singleFields.first
     }
 
     func field(_ id: String?) -> PField? {

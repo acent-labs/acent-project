@@ -42,7 +42,7 @@ struct DashboardView: View {
                         favoritesPanel
                     }
 
-                    Text("프로젝트 팔로업은 최근 열린 프로젝트 \(AppStore.warmLimit)개 기준입니다. 기한은 프로젝트의 날짜 필드(예: Target date)나 반복 주기 필드로 계산합니다. 1단계는 보기 전용입니다.")
+                    Text("프로젝트 팔로업은 최근 열린 프로젝트 \(AppStore.warmLimit)개 기준입니다. 기한은 프로젝트의 날짜 필드(예: Target date)나 반복 주기 필드로 계산합니다.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

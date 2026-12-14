@@ -111,7 +111,7 @@ struct ConnectView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("저장소와 프로젝트를 한 창에서").font(.title.bold())
-            Text("Git Desk는 이 Mac의 gh CLI 로그인이나 GitHub 개인 토큰으로 GitHub를 읽습니다. 1단계는 보기 전용이라 GitHub의 어떤 것도 바꾸지 않습니다.")
+            Text("Git Desk는 이 Mac의 gh CLI 로그인이나 GitHub 개인 토큰으로 GitHub를 읽습니다. 상태 변경은 GitHub에 바로 반영됩니다.")
                 .foregroundStyle(.secondary)
             Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.orange)
             AuthSettings()
