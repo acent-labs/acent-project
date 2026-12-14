@@ -109,7 +109,7 @@ final class RefreshTests: XCTestCase {
         XCTAssertNil(store.lastRefresh)
     }
 
-    func testRefreshIncludesSelectionOnce() async {
+    func testRefreshLoadsEveryProjectOnceIncludingSelection() async {
         let store = makeStore()
         let a = Fixture("A", count: 12)
         await store.connect { _ in (a.client, "A") }
@@ -120,8 +120,8 @@ final class RefreshTests: XCTestCase {
         store.section = .project("A0")
         await store.refreshAll()
         let loads = await a.loads
-        XCTAssertEqual(loads["A0"], 3)
-        XCTAssertEqual(loads["A10"], 2)
-        XCTAssertNil(loads["A11"])
+        XCTAssertEqual(loads.count, 12)
+        XCTAssertTrue(loads.values.allSatisfy { $0 == 3 })
+        XCTAssertEqual(store.homeProjects.count, 12)
     }
 }

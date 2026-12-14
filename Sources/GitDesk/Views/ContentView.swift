@@ -45,6 +45,7 @@ struct ContentView: View {
     @ViewBuilder
     private var detail: some View {
         switch store.section ?? .dashboard {
+        case .home: ProjectHomeView(home: store.home)
         case .dashboard: DashboardView()
         case .issues:
             if let issues = store.issues {
@@ -59,22 +60,61 @@ struct ContentView: View {
 struct Sidebar: View {
     @Environment(AppStore.self) private var store
 
+    private enum Selection: Hashable {
+        case page(AppSection)
+        case saved(UUID)
+    }
+
+    private var selection: Binding<Selection?> {
+        Binding(get: {
+            if store.section == .home, store.home.showWork,
+               let saved = store.home.views.first(where: { $0.filter == store.home.filter }) {
+                return .saved(saved.id)
+            }
+            return store.section.map(Selection.page)
+        }, set: { target in
+            switch target {
+            case let .page(section):
+                if section == .home { store.home.showWork = false }
+                store.section = section
+            case let .saved(id):
+                if let view = store.home.views.first(where: { $0.id == id }) {
+                    store.home.open(view.filter)
+                    store.section = .home
+                }
+            case nil: break
+            }
+        })
+    }
+
     var body: some View {
-        @Bindable var store = store
         let fu = store.followups
         let hot = (store.dash?.review.count ?? 0) + store.failingRepos.count + fu.late.count
         let open = (store.projects ?? []).filter { !$0.closed }
 
-        List(selection: $store.section) {
+        List(selection: selection) {
             Section("Git Desk") {
-                Label("현황·팔로업", systemImage: "square.grid.2x2")
+                Label("프로젝트 홈", systemImage: "square.grid.2x2.fill")
+                    .tag(Selection.page(.home))
+                Label("현황·팔로업", systemImage: "tray.full")
                     .badge(hot)
-                    .tag(AppSection.dashboard)
+                    .tag(Selection.page(.dashboard))
                 Label("이슈", systemImage: "circle.circle")
-                    .tag(AppSection.issues)
+                    .tag(Selection.page(.issues))
                 Label("저장소", systemImage: "books.vertical")
                     .badge(store.repos?.count ?? 0)
-                    .tag(AppSection.repos)
+                    .tag(Selection.page(.repos))
+            }
+            if !store.home.views.isEmpty {
+                Section("저장한 보기") {
+                    ForEach(store.home.views) { view in
+                        Label(view.name, systemImage: "bookmark").lineLimit(1)
+                            .tag(Selection.saved(view.id))
+                            .contextMenu {
+                                Button("보기 삭제") { store.home.remove(view.id) }
+                            }
+                    }
+                }
             }
             Section("프로젝트") {
                 if store.projects == nil, store.auth == .ready {
@@ -87,13 +127,14 @@ struct Sidebar: View {
                 ForEach(open) { p in
                     Label(p.title, systemImage: "rectangle.split.3x1")
                         .help("\(p.owner) · 항목 \(p.itemCount)")
-                        .tag(AppSection.project(p.id))
+                        .tag(Selection.page(.project(p.id)))
                 }
             }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
+                Text("Git Desk  \(AppVersion.current)").font(.caption.weight(.semibold)).monospacedDigit()
                 if store.auth == .ready {
                     Text("\(store.login) · \(store.authLabel)")
                     Text("조직 \(store.orgs.count)곳 · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))
@@ -135,6 +176,7 @@ struct AuthSettings: View {
     var body: some View {
         @Bindable var store = store
         Form {
+            LabeledContent("Git Desk 버전", value: AppVersion.current)
             Picker("인증 방식", selection: $store.authSource) {
                 ForEach(AuthSource.allCases) { Text($0.label).tag($0) }
             }

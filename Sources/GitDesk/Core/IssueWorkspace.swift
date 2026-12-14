@@ -18,6 +18,7 @@ struct IssueChoices {
 final class IssueWorkspace {
     let login: String
     private let client: GitHubClient
+    var onIssueSaved: ((String) -> Void)?
     private var active = true
     var filter = IssueFilter()
     private(set) var rows: [DeskIssue] = []
@@ -194,6 +195,7 @@ final class IssueWorkspace {
                 filter.milestone = ""
             }
             apply(changed)
+            onIssueSaved?(changed.id)
             if id == nil || selectedID == changed.id {
                 await show(changed.id)
             }

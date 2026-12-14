@@ -1,5 +1,9 @@
 import Foundation
 
+enum AppVersion {
+    static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.1"
+}
+
 enum GitHubError: LocalizedError {
     case http(Int, String)
     case graphQL(String)
@@ -55,7 +59,7 @@ struct GitHubClient: Sendable {
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
-        req.setValue("GitDesk/0.3", forHTTPHeaderField: "User-Agent")
+        req.setValue("GitDesk/\(AppVersion.current)", forHTTPHeaderField: "User-Agent")
         if body != nil { req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         return req
     }
@@ -100,7 +104,7 @@ struct GitHubClient: Sendable {
         catch { throw GitHubError.decoding(String(describing: error)) }
     }
 
-    func updateStatus(_ card: StatusCard, option: String) async throws {
+    func updateField(_ card: StatusCard, value: String, date: Bool) async throws {
         struct Result: Decodable {
             struct Payload: Decodable {
                 struct Item: Decodable { let id: String }
@@ -110,7 +114,7 @@ struct GitHubClient: Sendable {
         }
         let input: [String: Any] = [
             "projectId": card.projectID, "itemId": card.itemID, "fieldId": card.fieldID,
-            "value": ["singleSelectOptionId": option]
+            "value": [date ? "date" : "singleSelectOptionId": value]
         ]
         let (result, errors): (Result, [String]) = try await graphQL(Q.updateStatus, ["input": input])
         if let error = errors.first { throw GitHubError.graphQL(error) }

@@ -3,6 +3,7 @@ import Observation
 import AppKit
 
 enum AppSection: Hashable {
+    case home
     case dashboard
     case issues
     case repos
@@ -19,7 +20,7 @@ enum AuthState: Equatable {
 @Observable
 final class AppStore {
     // 화면 이동
-    var section: AppSection? = .dashboard {
+    var section: AppSection? = .home {
         didSet {
             if section == .issues, oldValue != .issues { issueOrigin = oldValue ?? .dashboard }
         }
@@ -55,7 +56,7 @@ final class AppStore {
     var projectCache: [String: Project] = [:]
     var projectErrors: [String: String] = [:]
     @ObservationIgnored private var projectLoads: [String: UUID] = [:]
-    private var pendingStatus: [String: (card: StatusCard, option: String)] = [:]
+    private var pendingField: [String: (card: StatusCard, value: String, date: Bool)] = [:]
     private(set) var statusErrors: [String: String] = [:]
     var warnings: [String] = []
     var isRefreshing = false
@@ -84,8 +85,7 @@ final class AppStore {
 
     @ObservationIgnored private var connectionID = UUID()
     @ObservationIgnored private var client: GitHubClient?
-    /// 팔로업 계산에 미리 불러오는 프로젝트 수
-    static let warmLimit = 10
+    private(set) var home = HomePreferences()
 
     // MARK: 인증
 
@@ -101,7 +101,7 @@ final class AppStore {
         connectionID = id
         issues?.invalidate()
         issues = nil
-        pendingStatus = [:]
+        pendingField = [:]
         statusErrors = [:]
         projectLoads = [:]
         client = nil
@@ -123,6 +123,10 @@ final class AppStore {
             if who.login != login { resetAccountData() }
             client = c
             login = who.login
+            home = HomePreferences(account: login)
+            issues?.onIssueSaved = { [weak self] issueID in
+                Task { await self?.refreshContainingProjects(issueID, connection: id) }
+            }
             scopes = who.scopes
             authLabel = label
             issues = IssueWorkspace(client: c, login: who.login)
@@ -146,6 +150,7 @@ final class AppStore {
 
     /// 계정이 바뀌면 앞 계정의 데이터와 화면 선택을 모두 비운다.
     private func resetAccountData() {
+        home = HomePreferences()
         login = ""
         authLabel = ""
         scopes = nil
@@ -161,7 +166,7 @@ final class AppStore {
         warnings = []
         selectedRepo = nil
         openItem = nil
-        section = .dashboard
+        section = .home
         lastRefresh = nil
     }
 
@@ -202,16 +207,20 @@ final class AppStore {
         dashError = nil
         let me = login
         do {
-            let (d, _): (DashData, [String]) = try await c.graphQL(Q.dashboard, [
-                "a": "is:open is:pr review-requested:\(me) archived:false sort:updated-desc",
-                "b": "is:open is:pr author:\(me) archived:false sort:updated-desc",
-                "c": "is:open is:issue assignee:\(me) archived:false sort:updated-desc",
+            let review = "is:open is:pr review-requested:\(me) archived:false sort:updated-desc"
+            let mine = "is:open is:pr author:\(me) archived:false sort:updated-desc"
+            let assigned = "is:open is:issue assignee:\(me) archived:false sort:updated-desc"
+            let (d, errors): (DashData, [String]) = try await c.graphQL(Q.dashboard, [
+                "a": review, "b": mine, "c": assigned
             ])
             guard id == connectionID else { return }
-            func m(_ s: SearchConn) -> SearchResult {
-                SearchResult(count: s.issueCount, items: (s.nodes ?? []).compactMap { node in node.flatMap { Work($0) } })
-            }
-            dash = Dashboard(review: m(d.review), mine: m(d.mine), assigned: m(d.assigned))
+            async let a = c.searchPages(d.review, query: review)
+            async let b = c.searchPages(d.mine, query: mine)
+            async let r = c.searchPages(d.assigned, query: assigned)
+            let (reviews, authored, work) = await (a, b, r)
+            guard id == connectionID else { return }
+            warnings += errors + reviews.1 + authored.1 + work.1
+            dash = Dashboard(review: reviews.0, mine: authored.0, assigned: work.0)
         } catch {
             guard id == connectionID else { return }
             dashError = error.localizedDescription
@@ -224,15 +233,18 @@ final class AppStore {
         let id = connectionID
         var out: [RepoNode] = []
         var after: Any = NSNull()
-        for _ in 0..<15 {
+        var cursors = Set<String>()
+        while true {
+            try Task.checkCancellation()
             var v = vars
             v["after"] = after
-            let (d, _): (T, [String]) = try await c.graphQL(query, v)
+            let (d, errors): (T, [String]) = try await c.graphQL(query, v)
             guard id == connectionID else { return [] }
+            warnings += errors
             guard let conn = pick(d) else { break }
             out += conn.list
-            guard let pi = conn.pageInfo, pi.hasNextPage, let cur = pi.endCursor else { break }
-            after = cur
+            guard let cursor = try conn.pageInfo?.next(seen: &cursors) else { break }
+            after = cursor
         }
         return out
     }
@@ -268,40 +280,43 @@ final class AppStore {
         guard let c = client else { return }
         projectsError = nil
         do {
-            let (d, w): (ProjectListData, [String]) = try await c.graphQL(Q.projects)
+            let (list, messages) = try await c.projectSummaries(login: login)
             guard id == connectionID else { return }
-            if !w.isEmpty { warnings.append(contentsOf: w.prefix(3).map { "프로젝트: \($0)" }) }
-            var list = (d.viewer.projectsV2?.list ?? []).map { ProjectSummary($0, owner: login) }
-            for o in d.viewer.organizations.list {
-                list += (o.projectsV2?.list ?? []).map { ProjectSummary($0, owner: o.login) }
+            if let message = messages.first {
+                projectsError = "일부 프로젝트를 불러오지 못했습니다. \(message)"
             }
             projects = list
+            let accessible = Set(list.map(\.id))
+            projectCache = projectCache.filter { accessible.contains($0.key) }
+            projectErrors = projectErrors.filter { accessible.contains($0.key) }
+            if let ref = openItem, !accessible.contains(ref.project.id) { openItem = nil }
+            if case let .project(selected) = section, !accessible.contains(selected) { section = .home }
         } catch {
             guard id == connectionID else { return }
             let ge = error as? GitHubError
             projectsError = error.localizedDescription + ((ge?.isScopeProblem ?? false) ? " 프로젝트 읽기 권한(read:project)이 필요합니다." : "")
             if projects == nil { projects = [] }
+            return
         }
-        await warmProjects(id)
-    }
-
-    /// 팔로업 계산용으로 최근 열린 프로젝트를 미리 불러온다.
-    private func warmProjects(_ id: UUID) async {
-        let open = (projects ?? []).filter { !$0.closed }
-        var ids = open.prefix(Self.warmLimit).map(\.id)
-        if case let .project(selected) = section,
-           !ids.contains(selected), open.contains(where: { $0.id == selected }) {
-            ids.insert(selected, at: 0)
+        var ids = (projects ?? []).filter { !$0.closed }.map(\.id)
+        if case let .project(selected) = section, let index = ids.firstIndex(of: selected) {
+            ids.insert(ids.remove(at: index), at: 0)
         }
-        for projectID in ids {
-            guard id == connectionID else { return }
-            _ = await loadProject(projectID, force: true)
+        await withTaskGroup(of: Void.self) { group in
+            for (index, projectID) in ids.enumerated() {
+                if index >= 3 { await group.next() }
+                guard id == connectionID, !Task.isCancelled else { group.cancelAll(); break }
+                group.addTask { @MainActor in
+                    guard id == self.connectionID, !Task.isCancelled else { return }
+                    await self.loadProject(projectID, force: true)
+                }
+            }
         }
     }
 
     @discardableResult
     func loadProject(_ id: String, force: Bool = false) async -> Project? {
-        if pendingStatus[id] != nil { return projectCache[id] }
+        if pendingField[id] != nil || projectLoads[id] != nil { return projectCache[id] }
         if !force, let p = projectCache[id] { return p }
         return await reloadProject(id)
     }
@@ -316,15 +331,24 @@ final class AppStore {
             var first: ProjectDetailNode?
             var items: [ItemNode] = []
             var after: Any = NSNull()
-            for _ in 0..<10 {
+            var cursors = Set<String>()
+            var seen = Set<String>()
+            while true {
+                try Task.checkCancellation()
                 let (d, errors): (NodeData<ProjectDetailNode>, [String]) = try await c.graphQL(Q.projectDetail, ["id": id, "after": after])
                 guard projectLoads[id] == request else { return nil }
                 warning = warning ?? errors.first
                 guard let p = d.node, p.id == id else { throw GitHubError.graphQL("프로젝트를 찾지 못했습니다") }
                 if first == nil { first = p }
-                items += p.items.list
-                guard let pi = p.items.pageInfo, pi.hasNextPage, let cur = pi.endCursor else { break }
-                after = cur
+                if p.fields.pageInfo?.hasNextPage == true || p.items.list.contains(where: { $0.fieldValues.pageInfo?.hasNextPage == true }) {
+                    warning = warning ?? "필드가 100개를 초과해 일부 값이 표시되지 않습니다."
+                }
+                if p.items.nodes?.contains(where: { $0 == nil }) == true {
+                    warning = warning ?? "일부 카드에 접근할 수 없습니다."
+                }
+                items += p.items.list.filter { seen.insert($0.id).inserted }
+                guard let cursor = try p.items.pageInfo?.next(seen: &cursors) else { break }
+                after = cursor
             }
             guard let f = first else { throw GitHubError.graphQL("프로젝트를 찾지 못했습니다") }
             let fields = f.fields.list.compactMap { n -> PField? in
@@ -335,7 +359,7 @@ final class AppStore {
                             url: URL(string: f.url), closed: f.closed, owner: f.owner?.login ?? "",
                             repos: f.repositories.list.map(\.nameWithOwner), fields: fields,
                             items: items.filter { !$0.isArchived }.map(PItem.init), viewerCanUpdate: f.viewerCanUpdate == true, loadedAt: Date())
-            if let warning, pendingStatus[id] != nil { throw GitHubError.graphQL(warning) }
+            if let warning, pendingField[id] != nil { throw GitHubError.graphQL(warning) }
             projectCache[id] = p
             projectErrors[id] = warning
             statusErrors[id] = nil
@@ -348,44 +372,74 @@ final class AppStore {
         }
     }
 
-    func canEditStatus(_ project: Project) -> Bool {
-        auth == .ready && !project.closed && project.viewerCanUpdate &&
-            (scopes?.contains("project") ?? true) && project.explicitStatus != nil
+    private func refreshContainingProjects(_ issueID: String, connection: UUID) async {
+        guard connection == connectionID else { return }
+        let ids = projectCache.values.filter { p in p.items.contains { $0.work.id == issueID } }.map(\.id)
+        for id in ids {
+            guard connection == connectionID else { return }
+            if pendingField[id] == nil { _ = await reloadProject(id) }
+        }
     }
 
-    func isSavingStatus(_ id: String) -> Bool { pendingStatus[id] != nil }
+    func canEditFields(_ project: Project) -> Bool {
+        auth == .ready && !project.closed && project.viewerCanUpdate &&
+            (scopes?.contains("project") ?? true)
+    }
+
+    func canEditStatus(_ project: Project) -> Bool {
+        canEditFields(project) && project.explicitStatus != nil
+    }
+
+    func isSavingStatus(_ id: String) -> Bool { pendingField[id] != nil }
 
     func displayedProject(_ id: String) -> Project? {
         guard var project = projectCache[id] else { return nil }
-        if let pending = pendingStatus[id],
+        if let pending = pendingField[id],
            let index = project.items.firstIndex(where: { $0.id == pending.card.itemID }) {
-            project.items[index].single[pending.card.fieldID] = pending.option
+            if pending.date { project.items[index].dates[pending.card.fieldID] = pending.value }
+            else { project.items[index].single[pending.card.fieldID] = pending.value }
         }
         return project
     }
 
     func statusCard(_ project: Project, _ item: PItem) -> StatusCard? {
-        guard canEditStatus(project), !isSavingStatus(project.id), projectErrors[project.id] == nil,
-              item.work.kind != .hidden, let field = project.explicitStatus else { return nil }
+        guard let status = project.explicitStatus else { return nil }
+        return fieldTarget(project, item, status)
+    }
+
+    func fieldTarget(_ project: Project, _ item: PItem, _ field: PField) -> StatusCard? {
+        guard canEditFields(project), !isSavingStatus(project.id), projectErrors[project.id] == nil,
+              item.work.kind != .hidden, project.field(field.id) == field,
+              field.id == project.explicitStatus?.id || field.id == project.priorityField?.id || field.dataType == "DATE"
+        else { return nil }
+        let value = field.dataType == "DATE" ? item.dates[field.id] : item.single[field.id]
         return StatusCard(session: connectionID, projectID: project.id, itemID: item.id,
-                          fieldID: field.id, original: item.single[field.id])
+                          fieldID: field.id, original: value)
     }
 
     func changeStatus(_ card: StatusCard, to option: String) async {
+        guard projectCache[card.projectID]?.explicitStatus?.id == card.fieldID else { return }
+        await changeField(card, to: option)
+    }
+
+    func changeField(_ card: StatusCard, to value: String) async {
         let id = card.projectID
-        guard let client, let project = projectCache[id],
+        guard let client, let project = projectCache[id], let field = project.field(card.fieldID),
               let item = project.items.first(where: { $0.id == card.itemID }),
-              statusCard(project, item) == card, card.original != option,
-              project.explicitStatus?.options.contains(where: { $0.id == option }) == true else { return }
+              fieldTarget(project, item, field) == card, card.original != value else { return }
+        let date = field.dataType == "DATE"
+        if date {
+            guard let parsed = Fmt.day(value), Fmt.dayString(parsed) == value else { return }
+        } else if !field.options.contains(where: { $0.id == value }) { return }
 
         projectLoads[id] = nil
-        pendingStatus[id] = (card, option)
+        pendingField[id] = (card, value, date)
         statusErrors[id] = nil
-        defer { if connectionID == card.session { pendingStatus[id] = nil } }
+        defer { if connectionID == card.session { pendingField[id] = nil } }
 
         var failure: String?
         do {
-            try await client.updateStatus(card, option: option)
+            try await client.updateField(card, value: value, date: date)
         } catch {
             failure = error.localizedDescription
         }
@@ -397,9 +451,11 @@ final class AppStore {
             statusErrors[id] = "\(reason) GitHub 상태를 확인할 수 없습니다. 새로고침해 주세요."
             return
         }
-        if current.single[card.fieldID] != option {
-            let name = refreshed.option(refreshed.explicitStatus, current)?.name ?? "미지정"
-            statusErrors[id] = "\(failure ?? "요청한 상태가 반영되지 않았습니다.") 현재 상태는 ‘\(name)’입니다."
+        let actual = date ? current.dates[card.fieldID] : current.single[card.fieldID]
+        if actual != value {
+            let currentValue = date ? actual : refreshed.option(field, current)?.name
+            let message = failure ?? "요청한 변경이 반영되지 않았습니다."
+            statusErrors[id] = "\(message) 현재 \(field.name) 값은 ‘\(currentValue ?? "미지정")’입니다."
         }
     }
 
@@ -433,10 +489,10 @@ final class AppStore {
         var f = Followups()
         let today = Day.today, soon = Day.add(today, 7)
         for s in projects ?? [] where !s.closed {
-            guard let p = projectCache[s.id] else { continue }
+            guard projectErrors[s.id] == nil, let p = projectCache[s.id] else { continue }
             let cfg = spanConfig(p)
-            for x in p.items where !p.isDone(x) {
-                let sp = p.span(x, cfg)
+            for x in p.items where !p.isDone(x) && x.work.kind != .hidden {
+                let sp = p.dueSpan(x, cfg)
                 let ref = FollowRef(project: p, item: x, span: sp)
                 if let sp {
                     if sp.end < today { f.late.append(ref) }
@@ -453,7 +509,7 @@ final class AppStore {
 
     var projectsWarming: Bool {
         guard let projects else { return true }
-        return projects.filter { !$0.closed }.prefix(Self.warmLimit).contains { projectCache[$0.id] == nil && projectErrors[$0.id] == nil }
+        return projects.filter { !$0.closed }.contains { projectCache[$0.id] == nil && projectErrors[$0.id] == nil }
     }
 
     var failingRepos: [Repo] { (repos ?? []).filter { !$0.isArchived && $0.ciFailing } }

@@ -48,9 +48,17 @@ enum Q {
 
     static let dashboard = """
     query($a: String!, $b: String!, $c: String!) {
-      review: search(query: $a, type: ISSUE, first: 30) { issueCount \(searchNodes) }
-      mine: search(query: $b, type: ISSUE, first: 30) { issueCount \(searchNodes) }
-      assigned: search(query: $c, type: ISSUE, first: 30) { issueCount \(searchNodes) }
+      review: search(query: $a, type: ISSUE, first: 100) { pageInfo { hasNextPage endCursor } issueCount \(searchNodes) }
+      mine: search(query: $b, type: ISSUE, first: 100) { pageInfo { hasNextPage endCursor } issueCount \(searchNodes) }
+      assigned: search(query: $c, type: ISSUE, first: 100) { pageInfo { hasNextPage endCursor } issueCount \(searchNodes) }
+    }
+    """
+
+    static let moreSearch = """
+    query($query: String!, $after: String!) {
+      search(query: $query, type: ISSUE, first: 100, after: $after) {
+        pageInfo { hasNextPage endCursor } issueCount \(searchNodes)
+      }
     }
     """
 
@@ -78,11 +86,30 @@ enum Q {
     """
 
     static let projects = """
-    query {
+    query($after: String, $orgAfter: String) {
       viewer {
-        projectsV2(first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...P } }
-        organizations(first: 50) {
-          nodes { id login projectsV2(first: 40, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...P } } }
+        projectsV2(first: 50, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
+          pageInfo { hasNextPage endCursor } nodes { ...P }
+        }
+        organizations(first: 50, after: $orgAfter) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            id login projectsV2(first: 40, orderBy: {field: UPDATED_AT, direction: DESC}) {
+              pageInfo { hasNextPage endCursor } nodes { ...P }
+            }
+          }
+        }
+      }
+    }
+    """ + projectFragment
+
+    static let moreOrgProjects = """
+    query($id: ID!, $after: String!) {
+      node(id: $id) {
+        ... on Organization {
+          id login projectsV2(first: 40, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
+            pageInfo { hasNextPage endCursor } nodes { ...P }
+          }
         }
       }
     }
@@ -101,7 +128,8 @@ enum Q {
           id number title shortDescription url closed viewerCanUpdate
           owner { ... on User { login } ... on Organization { login } }
           repositories(first: 50) { nodes { nameWithOwner } }
-          fields(first: 50) {
+          fields(first: 100) {
+            pageInfo { hasNextPage endCursor }
             nodes {
               ... on ProjectV2SingleSelectField { id name dataType options { id name color } }
               ... on ProjectV2Field { id name dataType }
@@ -112,7 +140,8 @@ enum Q {
             pageInfo { hasNextPage endCursor }
             nodes {
               id type isArchived updatedAt
-              fieldValues(first: 40) {
+              fieldValues(first: 100) {
+                pageInfo { hasNextPage endCursor }
                 nodes {
                   ... on ProjectV2ItemFieldSingleSelectValue { optionId field { ... on ProjectV2SingleSelectField { id } } }
                   ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2Field { id } } }
@@ -121,8 +150,8 @@ enum Q {
               }
               content {
                 ... on DraftIssue { kind: __typename title }
-                ... on Issue { kind: __typename id title number url state updatedAt repository { nameWithOwner } assignees(first: 4) { nodes { login } } labels(first: 4) { nodes { name color } } }
-                ... on PullRequest { kind: __typename id title number url state isDraft updatedAt reviewDecision repository { nameWithOwner } assignees(first: 4) { nodes { login } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+                ... on Issue { kind: __typename id title number url state updatedAt issueDependenciesSummary { blockedBy } repository { nameWithOwner } assignees(first: 30) { nodes { login } } labels(first: 100) { nodes { name color } } }
+                ... on PullRequest { kind: __typename id title number url state isDraft updatedAt reviewDecision repository { nameWithOwner } assignees(first: 30) { nodes { login } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
               }
             }
           }

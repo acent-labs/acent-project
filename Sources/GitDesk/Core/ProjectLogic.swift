@@ -35,6 +35,21 @@ extension Project {
         explicitStatus ?? singleFields.first { $0.name.contains("상태") } ?? singleFields.first
     }
 
+    var priorityField: PField? {
+        let matches = singleFields.filter { ["priority", "우선순위", "우선 순위"].contains($0.name.lowercased()) }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    func dueSpan(_ item: PItem, _ config: SpanConfig?) -> Span? {
+        if case let .dates(_, end) = config {
+            guard let end, let due = item.dates[end.id].flatMap(Fmt.day) else { return nil }
+            let name = end.name.lowercased()
+            if name.contains("시작") || name.contains("start") { return nil }
+            return Span(start: span(item, config)?.start ?? due, end: due)
+        }
+        return span(item, config)
+    }
+
     func field(_ id: String?) -> PField? {
         guard let id else { return nil }
         return fields.first { $0.id == id }
@@ -57,9 +72,10 @@ extension Project {
             let n = f.name.lowercased()
             return ["target", "end", "due", "마감", "종료", "목표"].contains { n.contains($0) }
         }
-        if st != nil || en != nil { return .dates(start: st ?? en, end: en ?? st) }
-        if let first = ds.first { return .dates(start: first, end: ds.count > 1 ? ds[1] : first) }
+        if let en { return .dates(start: st ?? en, end: en) }
         if let it = its.first { return .iteration(it) }
+        if let st { return .dates(start: st, end: st) }
+        if let first = ds.first { return .dates(start: first, end: ds.count > 1 ? ds[1] : first) }
         return nil
     }
 
@@ -85,12 +101,12 @@ extension Project {
 
     func isDone(_ x: PItem) -> Bool {
         if x.work.isClosed { return true }
-        guard let name = option(statusField, x)?.name.lowercased() else { return false }
-        return doneWords.contains { name.contains($0) }
+        guard let name = option(explicitStatus, x)?.name.lowercased() else { return false }
+        return doneWords.contains(name) || ["complete", "completed", "작업 완료"].contains(name)
     }
 
     func isLate(_ x: PItem, _ cfg: SpanConfig?) -> Bool {
-        guard !isDone(x), let sp = span(x, cfg) else { return false }
+        guard !isDone(x), let sp = dueSpan(x, cfg) else { return false }
         return sp.end < Day.today
     }
 
