@@ -1,0 +1,482 @@
+import Foundation
+
+// MARK: - GraphQL 응답 원형 (wire types)
+
+struct GQLEnvelope<T: Decodable>: Decodable {
+    let data: T?
+    let errors: [GQLErrorItem]?
+}
+
+struct GQLErrorItem: Decodable {
+    let message: String
+    let type: String?
+}
+
+struct PageInfo: Decodable {
+    let hasNextPage: Bool
+    let endCursor: String?
+}
+
+/// GraphQL connection. nodes 안의 null 은 권한 없는 항목이라 걸러낸다.
+struct Conn<T: Decodable>: Decodable {
+    let nodes: [T?]?
+    let pageInfo: PageInfo?
+    let totalCount: Int?
+
+    var list: [T] { (nodes ?? []).compactMap { $0 } }
+}
+
+struct LoginNode: Decodable { let login: String }
+struct OptLoginNode: Decodable { let login: String? }
+struct CountNode: Decodable { let totalCount: Int }
+struct NWONode: Decodable { let nameWithOwner: String }
+struct RollupNode: Decodable { let state: String? }
+
+struct CommitWrap: Decodable {
+    struct Inner: Decodable { let statusCheckRollup: RollupNode? }
+    let commit: Inner
+}
+
+struct LabelNode: Decodable, Hashable {
+    let name: String
+    let color: String
+}
+
+struct OrgNode: Decodable, Hashable, Identifiable {
+    let id: String
+    let login: String
+}
+
+struct ViewerData: Decodable {
+    struct Viewer: Decodable {
+        let id: String
+        let login: String
+        let organizations: Conn<OrgNode>
+    }
+    let viewer: Viewer
+}
+
+struct RepoNode: Decodable {
+    struct Lang: Decodable { let name: String; let color: String? }
+    struct BranchRef: Decodable {
+        struct Target: Decodable { let statusCheckRollup: RollupNode? }
+        let name: String
+        let target: Target?
+    }
+    struct TopicWrap: Decodable {
+        struct Topic: Decodable { let name: String }
+        let topic: Topic
+    }
+
+    let id: String
+    let name: String
+    let nameWithOwner: String
+    let owner: LoginNode
+    let description: String?
+    let url: String
+    let homepageUrl: String?
+    let isPrivate: Bool
+    let isArchived: Bool
+    let isFork: Bool
+    let stargazerCount: Int
+    let pushedAt: String?
+    let primaryLanguage: Lang?
+    let defaultBranchRef: BranchRef?
+    let issues: CountNode
+    let pullRequests: CountNode
+    let repositoryTopics: Conn<TopicWrap>
+}
+
+struct ViewerReposData: Decodable {
+    struct Viewer: Decodable { let repositories: Conn<RepoNode> }
+    let viewer: Viewer
+}
+
+struct OrgReposData: Decodable {
+    struct Org: Decodable { let repositories: Conn<RepoNode> }
+    let organization: Org?
+}
+
+/// Issue · PullRequest · DraftIssue 공통 노드. `kind` 는 __typename 별칭.
+struct WorkNode: Decodable {
+    let kind: String?
+    let id: String?
+    let title: String?
+    let number: Int?
+    let url: String?
+    let state: String?
+    let updatedAt: String?
+    let isDraft: Bool?
+    let reviewDecision: String?
+    let mergeable: String?
+    let headRefName: String?
+    let baseRefName: String?
+    let additions: Int?
+    let deletions: Int?
+    let repository: NWONode?
+    let author: OptLoginNode?
+    let assignees: Conn<LoginNode>?
+    let labels: Conn<LabelNode>?
+    let comments: CountNode?
+    let commits: Conn<CommitWrap>?
+}
+
+struct SearchConn: Decodable {
+    let issueCount: Int
+    let nodes: [WorkNode?]?
+}
+
+struct DashData: Decodable {
+    let review: SearchConn
+    let mine: SearchConn
+    let assigned: SearchConn
+}
+
+struct RepoWorkData: Decodable {
+    struct Repo: Decodable {
+        let issues: Conn<WorkNode>
+        let pullRequests: Conn<WorkNode>
+    }
+    let repository: Repo?
+}
+
+struct ProjectSummaryNode: Decodable {
+    let id: String
+    let number: Int
+    let title: String
+    let shortDescription: String?
+    let url: String
+    let closed: Bool
+    let updatedAt: String?
+    let items: CountNode
+    let repositories: Conn<NWONode>
+}
+
+struct ProjectListData: Decodable {
+    struct OrgProjects: Decodable {
+        let id: String
+        let login: String
+        let projectsV2: Conn<ProjectSummaryNode>?
+    }
+    struct Viewer: Decodable {
+        let projectsV2: Conn<ProjectSummaryNode>?
+        let organizations: Conn<OrgProjects>
+    }
+    let viewer: Viewer
+}
+
+struct OptionNode: Decodable, Hashable, Identifiable {
+    let id: String
+    let name: String
+    let color: String?
+}
+
+struct FieldNode: Decodable {
+    let id: String?
+    let name: String?
+    let dataType: String?
+    let options: [OptionNode]?
+}
+
+struct FieldValueNode: Decodable {
+    struct FieldRef: Decodable { let id: String? }
+    let optionId: String?
+    let date: String?
+    let startDate: String?
+    let duration: Int?
+    let field: FieldRef?
+}
+
+struct ItemNode: Decodable {
+    let id: String
+    let type: String
+    let isArchived: Bool
+    let updatedAt: String?
+    let fieldValues: Conn<FieldValueNode>
+    let content: WorkNode?
+}
+
+struct ProjectDetailNode: Decodable {
+    let id: String
+    let number: Int
+    let title: String
+    let shortDescription: String?
+    let url: String
+    let closed: Bool
+    let owner: OptLoginNode?
+    let repositories: Conn<NWONode>
+    let fields: Conn<FieldNode>
+    let items: Conn<ItemNode>
+}
+
+struct NodeData<T: Decodable>: Decodable {
+    let node: T?
+}
+
+/// REST: GET /repos/{o}/{r}/actions/runs
+struct RunsResponse: Decodable {
+    let workflow_runs: [RunNode]
+}
+
+struct RunNode: Decodable, Identifiable, Hashable {
+    let id: Int
+    let name: String?
+    let display_title: String?
+    let status: String?
+    let conclusion: String?
+    let head_branch: String?
+    let event: String?
+    let html_url: String
+    let updated_at: String?
+
+    var stateForDot: String { (conclusion ?? status ?? "").uppercased() }
+}
+
+// MARK: - 앱 도메인 모델
+
+struct Repo: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let nwo: String
+    let owner: String
+    let desc: String
+    let url: URL?
+    let isPrivate: Bool
+    let isArchived: Bool
+    let isFork: Bool
+    let stars: Int
+    let pushed: Date?
+    let language: String?
+    let branch: String?
+    let ci: String?
+    let openIssues: Int
+    let openPRs: Int
+    let topics: [String]
+
+    init(_ n: RepoNode) {
+        id = n.id
+        name = n.name
+        nwo = n.nameWithOwner
+        owner = n.owner.login
+        desc = n.description ?? ""
+        url = URL(string: n.url)
+        isPrivate = n.isPrivate
+        isArchived = n.isArchived
+        isFork = n.isFork
+        stars = n.stargazerCount
+        pushed = Fmt.date(n.pushedAt)
+        language = n.primaryLanguage?.name
+        branch = n.defaultBranchRef?.name
+        ci = n.defaultBranchRef?.target?.statusCheckRollup?.state
+        openIssues = n.issues.totalCount
+        openPRs = n.pullRequests.totalCount
+        topics = n.repositoryTopics.list.map { $0.topic.name }
+    }
+
+    var ciFailing: Bool { ci == "FAILURE" || ci == "ERROR" }
+}
+
+enum WorkKind: String, Hashable {
+    case issue, pr, draft, hidden
+
+    var label: String {
+        switch self {
+        case .issue: return "이슈"
+        case .pr: return "PR"
+        case .draft: return "메모"
+        case .hidden: return "항목"
+        }
+    }
+}
+
+struct Work: Identifiable, Hashable {
+    var id: String
+    var kind: WorkKind
+    var title: String
+    var number: Int?
+    var url: URL?
+    var state: String?
+    var repo: String?
+    var updated: Date?
+    var author: String?
+    var isDraft = false
+    var review: String?
+    var ci: String?
+    var mergeable: String?
+    var head: String?
+    var base: String?
+    var additions: Int?
+    var deletions: Int?
+    var assignees: [String] = []
+    var labels: [LabelNode] = []
+    var comments: Int?
+
+    init?(_ n: WorkNode, fallbackId: String? = nil) {
+        guard let title = n.title else { return nil }
+        self.title = title
+        switch n.kind {
+        case "PullRequest": kind = .pr
+        case "Issue": kind = .issue
+        default: kind = .draft
+        }
+        id = n.id ?? fallbackId ?? UUID().uuidString
+        number = n.number
+        url = n.url.flatMap(URL.init(string:))
+        state = n.state
+        repo = n.repository?.nameWithOwner
+        updated = Fmt.date(n.updatedAt)
+        author = n.author?.login
+        isDraft = n.isDraft ?? false
+        review = n.reviewDecision
+        ci = n.commits?.list.first?.commit.statusCheckRollup?.state
+        mergeable = n.mergeable
+        head = n.headRefName
+        base = n.baseRefName
+        additions = n.additions
+        deletions = n.deletions
+        assignees = n.assignees?.list.map(\.login) ?? []
+        labels = n.labels?.list ?? []
+        comments = n.comments?.totalCount
+    }
+
+    init(placeholder id: String, title: String, kind: WorkKind) {
+        self.id = id
+        self.title = title
+        self.kind = kind
+    }
+
+    var ref: String {
+        guard let repo else { return "" }
+        return number.map { "\(repo)#\($0)" } ?? repo
+    }
+
+    var shortRef: String {
+        guard let repo else { return "" }
+        let name = repo.split(separator: "/").last.map(String.init) ?? repo
+        return number.map { "\(name)#\($0)" } ?? name
+    }
+
+    var isClosed: Bool { state == "CLOSED" || state == "MERGED" }
+    var ciFailing: Bool { ci == "FAILURE" || ci == "ERROR" }
+}
+
+struct SearchResult {
+    var count: Int
+    var items: [Work]
+}
+
+struct Dashboard {
+    var review: SearchResult
+    var mine: SearchResult
+    var assigned: SearchResult
+
+    /// 내가 연 PR 중 손봐야 할 것: CI 실패, 변경 요청, 충돌.
+    var mineNeedsAction: [Work] {
+        mine.items.filter { $0.ciFailing || $0.review == "CHANGES_REQUESTED" || $0.mergeable == "CONFLICTING" }
+    }
+}
+
+struct RepoWork {
+    var prs: [Work]
+    var issues: [Work]
+    var prTotal: Int
+    var issueTotal: Int
+}
+
+struct ProjectSummary: Identifiable, Hashable {
+    let id: String
+    let number: Int
+    let title: String
+    let desc: String
+    let url: URL?
+    let closed: Bool
+    let updated: Date?
+    let itemCount: Int
+    let repos: [String]
+    let owner: String
+
+    init(_ n: ProjectSummaryNode, owner: String) {
+        id = n.id
+        number = n.number
+        title = n.title
+        desc = n.shortDescription ?? ""
+        url = URL(string: n.url)
+        closed = n.closed
+        updated = Fmt.date(n.updatedAt)
+        itemCount = n.items.totalCount
+        repos = n.repositories.list.map(\.nameWithOwner)
+        self.owner = owner
+    }
+}
+
+struct PField: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let dataType: String
+    let options: [OptionNode]
+}
+
+struct IterValue: Hashable {
+    let start: String
+    let duration: Int
+}
+
+struct PItem: Identifiable, Hashable {
+    let id: String
+    let type: String
+    let work: Work
+    let updated: Date?
+    let single: [String: String]
+    let dates: [String: String]
+    let iters: [String: IterValue]
+
+    init(_ n: ItemNode) {
+        id = n.id
+        type = n.type
+        updated = Fmt.date(n.updatedAt)
+        switch n.type {
+        case "REDACTED":
+            work = Work(placeholder: n.id, title: "(접근 권한 없음)", kind: .hidden)
+        case "DRAFT_ISSUE":
+            var w = n.content.flatMap { Work($0, fallbackId: n.id) } ?? Work(placeholder: n.id, title: "(제목 없음)", kind: .draft)
+            w.kind = .draft
+            work = w
+        default:
+            work = n.content.flatMap { Work($0, fallbackId: n.id) } ?? Work(placeholder: n.id, title: "(내용 없음)", kind: .hidden)
+        }
+        var s: [String: String] = [:], d: [String: String] = [:], it: [String: IterValue] = [:]
+        for v in n.fieldValues.list {
+            guard let fid = v.field?.id else { continue }
+            if let o = v.optionId { s[fid] = o }
+            else if let date = v.date { d[fid] = date }
+            else if let st = v.startDate { it[fid] = IterValue(start: st, duration: v.duration ?? 14) }
+        }
+        single = s
+        dates = d
+        iters = it
+    }
+
+    var lastChange: Date? { work.updated ?? updated }
+}
+
+struct Project: Identifiable, Hashable {
+    let id: String
+    let number: Int
+    let title: String
+    let desc: String
+    let url: URL?
+    let closed: Bool
+    let owner: String
+    let repos: [String]
+    let fields: [PField]
+    let items: [PItem]
+    let loadedAt: Date
+}
+
+/// 인사이트 추이용 일별 기록 (GitHub API 는 과거 추이를 주지 않는다).
+struct Snapshot: Codable, Hashable {
+    let day: String
+    let total: Int
+    let done: Int
+    let late: Int
+}

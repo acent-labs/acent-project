@@ -1,0 +1,100 @@
+import Foundation
+import Security
+
+enum AuthSource: String, CaseIterable, Identifiable {
+    case auto, gh, pat
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .auto: return "자동 (gh 로그인 우선, 없으면 저장한 토큰)"
+        case .gh: return "gh CLI 로그인만"
+        case .pat: return "저장한 개인 토큰만"
+        }
+    }
+}
+
+struct ResolvedToken: Sendable {
+    let token: String
+    let label: String
+}
+
+/// 토큰 찾기: gh CLI(`gh auth token`) 또는 키체인에 저장한 개인 토큰.
+enum Auth {
+    static let service = "app.git-desk.mac"
+    static let account = "github-token"
+
+    private static let searchPath = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin",
+                                     NSHomeDirectory() + "/.local/bin", NSHomeDirectory() + "/bin"]
+
+    static func ghExecutable() -> String? {
+        searchPath.map { $0 + "/gh" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    static func ghToken() -> String? {
+        guard let gh = ghExecutable() else { return nil }
+        let r = run(gh, ["auth", "token", "--hostname", "github.com"])
+        let t = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+        return r.code == 0 && !t.isEmpty ? t : nil
+    }
+
+    static func run(_ exe: String, _ args: [String]) -> (code: Int32, out: String, err: String) {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = args
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = (searchPath + [env["PATH"] ?? ""]).joined(separator: ":")
+        p.environment = env
+        let out = Pipe(), err = Pipe()
+        p.standardOutput = out
+        p.standardError = err
+        do { try p.run() } catch { return (-1, "", error.localizedDescription) }
+        let o = out.fileHandleForReading.readDataToEndOfFile()
+        let e = err.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return (p.terminationStatus, String(decoding: o, as: UTF8.self), String(decoding: e, as: UTF8.self))
+    }
+
+    // MARK: 키체인
+
+    private static var baseQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
+    }
+
+    static func readPAT() -> String? {
+        var q = baseQuery
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
+        let s = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.isEmpty ? nil : s
+    }
+
+    @discardableResult
+    static func savePAT(_ token: String) -> Bool {
+        deletePAT()
+        var q = baseQuery
+        q[kSecValueData as String] = Data(token.utf8)
+        q[kSecAttrLabel as String] = "Git Desk GitHub 토큰"
+        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func deletePAT() {
+        SecItemDelete(baseQuery as CFDictionary)
+    }
+
+    static func resolve(_ source: AuthSource) -> ResolvedToken? {
+        switch source {
+        case .gh:
+            return ghToken().map { ResolvedToken(token: $0, label: "gh 로그인") }
+        case .pat:
+            return readPAT().map { ResolvedToken(token: $0, label: "저장한 토큰") }
+        case .auto:
+            if let t = ghToken() { return ResolvedToken(token: t, label: "gh 로그인") }
+            return readPAT().map { ResolvedToken(token: $0, label: "저장한 토큰") }
+        }
+    }
+}
