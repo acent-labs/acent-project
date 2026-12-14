@@ -27,6 +27,41 @@ final class AppStore {
     }
     private(set) var issueOrigin: AppSection = .dashboard
     private(set) var issues: IssueWorkspace?
+    private(set) var workflows: WorkflowActions?
+    var pull: PullWorkspace?
+    private var queuedPull: PullTarget?
+    private(set) var pullRevision = 0
+
+    func openPull(_ work: Work, repository: String? = nil) {
+        guard work.kind == .pr, let repo = work.repo ?? repository, let number = work.number else { return }
+        let target = PullTarget(id: work.id, repo: repo, number: number)
+        if openItem != nil {
+            queuedPull = target
+            openItem = nil
+        } else {
+            presentPull(target)
+        }
+    }
+
+    func itemDismissed() {
+        if let target = queuedPull {
+            queuedPull = nil
+            presentPull(target)
+        }
+    }
+
+    private func presentPull(_ target: PullTarget) {
+        guard let client, auth == .ready, pull == nil else { return }
+        let connection = connectionID
+        pull = PullWorkspace(target: target, client: client) { [weak self] in
+            guard let self, self.connectionID == connection else { return }
+            self.pullRevision += 1
+            Task {
+                await self.loadDashboard(connection)
+                await self.refreshContainingProjects(target.id, connection: connection)
+            }
+        }
+    }
 
     func openIssues(repo: String, issueID: String? = nil) {
         guard let issues else { return }
@@ -99,6 +134,11 @@ final class AppStore {
     }) async {
         let id = UUID()
         connectionID = id
+        queuedPull = nil
+        pull?.invalidate()
+        pull = nil
+        workflows?.invalidate()
+        workflows = nil
         issues?.invalidate()
         issues = nil
         pendingField = [:]
@@ -124,6 +164,7 @@ final class AppStore {
             client = c
             login = who.login
             home = HomePreferences(account: login)
+            workflows = WorkflowActions(client: c)
             issues = IssueWorkspace(client: c, login: who.login) { [weak self] issueID in
                 Task { await self?.refreshContainingProjects(issueID, connection: id) }
             }
@@ -460,10 +501,16 @@ final class AppStore {
 
     func loadRepoWork(_ nwo: String) async throws -> RepoWork {
         guard let c = client else { throw GitHubError.graphQL("연결되지 않았습니다") }
+        let connection = connectionID
         let parts = nwo.split(separator: "/").map(String.init)
         guard parts.count == 2 else { throw GitHubError.graphQL("저장소 이름이 이상합니다") }
-        let (d, _): (RepoWorkData, [String]) = try await c.graphQL(Q.repoWork, ["o": parts[0], "n": parts[1]])
+        let (d, errors): (RepoWorkData, [String]) = try await c.graphQL(Q.repoWork, ["o": parts[0], "n": parts[1]])
+        guard connection == connectionID, !Task.isCancelled else { throw CancellationError() }
         guard let r = d.repository else { throw GitHubError.graphQL("저장소를 찾지 못했습니다") }
+        if errors.isEmpty, let index = repos?.firstIndex(where: { $0.nwo == nwo }) {
+            if let count = r.pullRequests.totalCount { repos?[index].openPRs = count }
+            if let count = r.issues.totalCount { repos?[index].openIssues = count }
+        }
         return RepoWork(prs: r.pullRequests.list.compactMap { Work($0) },
                         issues: r.issues.list.compactMap { Work($0) },
                         prTotal: r.pullRequests.totalCount ?? 0,
@@ -472,8 +519,12 @@ final class AppStore {
 
     func loadRuns(_ nwo: String) async throws -> [RunNode] {
         guard let c = client else { throw GitHubError.graphQL("연결되지 않았습니다") }
+        let connection = connectionID
         let r: RunsResponse = try await c.get("repos/\(nwo)/actions/runs?per_page=20")
-        return r.workflow_runs
+        guard connection == connectionID, !Task.isCancelled else { throw CancellationError() }
+        let matching = r.workflow_runs.filter { $0.repository.full_name == nwo }
+        for run in matching { workflows?.reconcile(run) }
+        return matching
     }
 
     // MARK: 파생 값

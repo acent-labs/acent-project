@@ -29,8 +29,11 @@ struct ContentView: View {
                 .disabled(store.auth != .ready || store.isRefreshing)
             }
         }
-        .sheet(item: $store.openItem) { ref in
+        .sheet(item: $store.openItem, onDismiss: store.itemDismissed) { ref in
             ItemDetailSheet(ref: ref)
+        }
+        .sheet(item: $store.pull) { desk in
+            PullDetailView(desk: desk)
         }
         .task {
             await store.connect()

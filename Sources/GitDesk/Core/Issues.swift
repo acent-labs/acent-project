@@ -247,18 +247,19 @@ extension GitHubClient {
         return try await issuePages(query, id: repositoryID) { (node: Options) in node.choices }
     }
 
-    private func issuePages<Node: Decodable & Sendable, Item: Decodable>(
+    func issuePages<Node: Decodable & Sendable, Item: Decodable>(
         _ query: String, id: String, pick: (Node) -> Conn<Item>
     ) async throws -> [Item] {
         var items: [Item] = []
         var cursor: Any = NSNull()
+        var seen = Set<String>()
         while true {
             try Task.checkCancellation()
             let (data, errors): (NodeData<Node>, [String]) = try await graphQL(query, ["id": id, "cursor": cursor])
             guard let node = data.node, errors.isEmpty else { throw GitHubError.graphQL(errors.first ?? "항목을 불러올 수 없습니다.") }
             let page = pick(node)
             items += page.list
-            guard let info = page.pageInfo, info.hasNextPage, let next = info.endCursor else { return items }
+            guard let next = try page.pageInfo?.next(seen: &seen) else { return items }
             cursor = next
         }
     }
