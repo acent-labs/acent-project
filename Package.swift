@@ -5,6 +5,7 @@ let package = Package(
     name: "GitDesk",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "GitDesk", path: "Sources/GitDesk")
+        .executableTarget(name: "GitDesk", path: "Sources/GitDesk"),
+        .testTarget(name: "GitDeskTests", dependencies: ["GitDesk"])
     ]
 )

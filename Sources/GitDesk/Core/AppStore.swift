@@ -42,7 +42,13 @@ final class AppStore {
     var warnings: [String] = []
     var isRefreshing = false
     var lastRefresh: Date?
-    var snapshots: [String: [Snapshot]] = SnapshotStore.load()
+    var snapshots: [String: [Snapshot]]
+    private let snapshotURL: URL
+
+    init(snapshotURL: URL = SnapshotStore.url) {
+        self.snapshotURL = snapshotURL
+        snapshots = SnapshotStore.load(from: snapshotURL)
+    }
 
     // 사용자 설정 (이 Mac 에만 저장)
     var authSource: AuthSource = AuthSource(rawValue: UserDefaults.standard.string(forKey: "authSource") ?? "") ?? .auto {
@@ -58,6 +64,7 @@ final class AppStore {
         didSet { UserDefaults.standard.set(groupPrefs, forKey: "groupPrefs") }
     }
 
+    @ObservationIgnored private var connectionID = UUID()
     @ObservationIgnored private var client: GitHubClient?
     /// 팔로업 계산에 미리 불러오는 프로젝트 수
     static let warmLimit = 10
@@ -69,29 +76,37 @@ final class AppStore {
         return scopes.contains { $0 == "project" || $0 == "read:project" }
     }
 
-    func connect() async {
+    func connect(resolve: (AuthSource) async -> (GitHubClient, String)? = { source in
+        await Task.detached { Auth.resolve(source) }.value.map { (GitHubClient(token: $0.token), $0.label) }
+    }) async {
+        let id = UUID()
+        connectionID = id
+        client = nil
+        isRefreshing = false
         auth = .checking
         let src = authSource
-        let resolved = await Task.detached { Auth.resolve(src) }.value
-        guard let r = resolved else {
-            client = nil
+        let resolved = await resolve(src)
+        guard id == connectionID else { return }
+        guard let (c, label) = resolved else {
+            resetAccountData()
             auth = .missing(src == .pat
                 ? "저장한 토큰이 없습니다. 아래에 GitHub 개인 토큰을 넣어 주세요."
                 : "gh 로그인을 찾지 못했습니다. 터미널에서 gh auth login 을 하거나 개인 토큰을 넣어 주세요.")
             return
         }
-        let c = GitHubClient(token: r.token)
         do {
             let who = try await c.whoami()
+            guard id == connectionID else { return }
             if who.login != login { resetAccountData() }
             client = c
             login = who.login
             scopes = who.scopes
-            authLabel = r.label
+            authLabel = label
             auth = .ready
             await refreshAll()
         } catch {
-            client = nil
+            guard id == connectionID else { return }
+            resetAccountData()
             auth = .missing(error.localizedDescription)
         }
     }
@@ -107,6 +122,9 @@ final class AppStore {
 
     /// 계정이 바뀌면 앞 계정의 데이터와 화면 선택을 모두 비운다.
     private func resetAccountData() {
+        login = ""
+        authLabel = ""
+        scopes = nil
         repos = nil
         reposError = nil
         dash = nil
@@ -128,24 +146,28 @@ final class AppStore {
     func refreshAll() async {
         guard let c = client, !isRefreshing else { return }
         isRefreshing = true
-        defer { isRefreshing = false }
+        let id = connectionID
+        defer { if id == connectionID { isRefreshing = false } }
         warnings = []
         do {
             let (d, w): (ViewerData, [String]) = try await c.graphQL(Q.viewer)
+            guard id == connectionID else { return }
             login = d.viewer.login
             orgs = d.viewer.organizations.list
             warnings += w
         } catch {
+            guard id == connectionID else { return }
             warnings.append(error.localizedDescription)
         }
-        async let a: Void = loadDashboard()
-        async let b: Void = loadProjects()
-        async let r: Void = loadRepos()
+        async let a: Void = loadDashboard(id)
+        async let b: Void = loadProjects(id)
+        async let r: Void = loadRepos(id)
         _ = await (a, b, r)
-        lastRefresh = Date()
+        if id == connectionID { lastRefresh = Date() }
     }
 
-    func loadDashboard() async {
+    private func loadDashboard(_ id: UUID) async {
+        guard id == connectionID else { return }
         guard let c = client else { return }
         dashError = nil
         let me = login
@@ -155,24 +177,28 @@ final class AppStore {
                 "b": "is:open is:pr author:\(me) archived:false sort:updated-desc",
                 "c": "is:open is:issue assignee:\(me) archived:false sort:updated-desc",
             ])
+            guard id == connectionID else { return }
             func m(_ s: SearchConn) -> SearchResult {
                 SearchResult(count: s.issueCount, items: (s.nodes ?? []).compactMap { node in node.flatMap { Work($0) } })
             }
             dash = Dashboard(review: m(d.review), mine: m(d.mine), assigned: m(d.assigned))
         } catch {
+            guard id == connectionID else { return }
             dashError = error.localizedDescription
             if dash == nil { dash = Dashboard(review: .init(count: 0, items: []), mine: .init(count: 0, items: []), assigned: .init(count: 0, items: [])) }
         }
     }
 
-    private func pageAll<T: Decodable>(_ query: String, _ vars: [String: Any], _ pick: (T) -> Conn<RepoNode>?) async throws -> [RepoNode] {
+    private func pageAll<T: Decodable & Sendable>(_ query: String, _ vars: [String: Any], _ pick: (T) -> Conn<RepoNode>?) async throws -> [RepoNode] {
         guard let c = client else { return [] }
+        let id = connectionID
         var out: [RepoNode] = []
         var after: Any = NSNull()
         for _ in 0..<15 {
             var v = vars
             v["after"] = after
             let (d, _): (T, [String]) = try await c.graphQL(query, v)
+            guard id == connectionID else { return [] }
             guard let conn = pick(d) else { break }
             out += conn.list
             guard let pi = conn.pageInfo, pi.hasNextPage, let cur = pi.endCursor else { break }
@@ -181,32 +207,39 @@ final class AppStore {
         return out
     }
 
-    func loadRepos() async {
+    private func loadRepos(_ id: UUID) async {
+        guard id == connectionID else { return }
         reposError = nil
         do {
             let mine: [RepoNode] = try await pageAll(Q.viewerRepos, [:]) { (d: ViewerReposData) in d.viewer.repositories }
+            guard id == connectionID else { return }
             var seen: [String: RepoNode] = [:]
             for r in mine { seen[r.nameWithOwner] = r }
             for o in orgs {
                 do {
                     let list: [RepoNode] = try await pageAll(Q.orgRepos, ["o": o.login]) { (d: OrgReposData) in d.organization?.repositories }
+                    guard id == connectionID else { return }
                     for r in list { seen[r.nameWithOwner] = r }
                 } catch {
+                    guard id == connectionID else { return }
                     warnings.append("\(o.login) 조직 저장소: \(error.localizedDescription)")
                 }
             }
             repos = seen.values.map(Repo.init).sorted { ($0.pushed ?? .distantPast) > ($1.pushed ?? .distantPast) }
         } catch {
+            guard id == connectionID else { return }
             reposError = error.localizedDescription
             if repos == nil { repos = [] }
         }
     }
 
-    func loadProjects() async {
+    private func loadProjects(_ id: UUID) async {
+        guard id == connectionID else { return }
         guard let c = client else { return }
         projectsError = nil
         do {
             let (d, w): (ProjectListData, [String]) = try await c.graphQL(Q.projects)
+            guard id == connectionID else { return }
             if !w.isEmpty { warnings.append(contentsOf: w.prefix(3).map { "프로젝트: \($0)" }) }
             var list = (d.viewer.projectsV2?.list ?? []).map { ProjectSummary($0, owner: login) }
             for o in d.viewer.organizations.list {
@@ -214,18 +247,25 @@ final class AppStore {
             }
             projects = list
         } catch {
+            guard id == connectionID else { return }
             let ge = error as? GitHubError
             projectsError = error.localizedDescription + ((ge?.isScopeProblem ?? false) ? " 프로젝트 읽기 권한(read:project)이 필요합니다." : "")
             if projects == nil { projects = [] }
         }
-        await warmProjects()
+        await warmProjects(id)
     }
 
     /// 팔로업 계산용으로 최근 열린 프로젝트를 미리 불러온다.
-    func warmProjects() async {
-        let open = (projects ?? []).filter { !$0.closed }.prefix(Self.warmLimit)
-        for p in open {
-            _ = await loadProject(p.id, force: true)
+    private func warmProjects(_ id: UUID) async {
+        let open = (projects ?? []).filter { !$0.closed }
+        var ids = open.prefix(Self.warmLimit).map(\.id)
+        if case let .project(selected) = section,
+           !ids.contains(selected), open.contains(where: { $0.id == selected }) {
+            ids.insert(selected, at: 0)
+        }
+        for projectID in ids {
+            guard id == connectionID else { return }
+            _ = await loadProject(projectID, force: true)
         }
     }
 
@@ -233,12 +273,14 @@ final class AppStore {
     func loadProject(_ id: String, force: Bool = false) async -> Project? {
         if !force, let p = projectCache[id] { return p }
         guard let c = client else { return nil }
+        let session = connectionID
         do {
             var first: ProjectDetailNode?
             var items: [ItemNode] = []
             var after: Any = NSNull()
             for _ in 0..<10 {
                 let (d, _): (NodeData<ProjectDetailNode>, [String]) = try await c.graphQL(Q.projectDetail, ["id": id, "after": after])
+                guard session == connectionID else { return nil }
                 guard let p = d.node else { break }
                 if first == nil { first = p }
                 items += p.items.list
@@ -259,6 +301,7 @@ final class AppStore {
             recordSnapshot(p)
             return p
         } catch {
+            guard session == connectionID else { return nil }
             projectErrors[id] = error.localizedDescription
             return nil
         }
@@ -345,7 +388,7 @@ final class AppStore {
         list.sort { $0.day < $1.day }
         if list.count > 180 { list.removeFirst(list.count - 180) }
         snapshots[p.id] = list
-        SnapshotStore.save(snapshots)
+        SnapshotStore.save(snapshots, to: snapshotURL)
     }
 }
 
@@ -357,12 +400,12 @@ enum SnapshotStore {
         return base.appendingPathComponent("GitDesk/snapshots.json")
     }
 
-    static func load() -> [String: [Snapshot]] {
+    static func load(from url: URL) -> [String: [Snapshot]] {
         guard let data = try? Data(contentsOf: url) else { return [:] }
         return (try? JSONDecoder().decode([String: [Snapshot]].self, from: data)) ?? [:]
     }
 
-    static func save(_ s: [String: [Snapshot]]) {
+    static func save(_ s: [String: [Snapshot]], to url: URL) {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(s) { try? data.write(to: url, options: .atomic) }
     }

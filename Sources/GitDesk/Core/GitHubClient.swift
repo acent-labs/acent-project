@@ -37,6 +37,15 @@ struct WhoAmI {
 /// GitHub REST · GraphQL 호출. 1단계는 GET 과 GraphQL query 만 쓴다.
 struct GitHubClient: Sendable {
     let token: String
+    private let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+    init(token: String, transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
+        try await URLSession.shared.data(for: $0)
+    }) {
+        self.token = token
+        self.transport = transport
+    }
+
     static let api = URL(string: "https://api.github.com/")!
 
     private func request(_ path: String, method: String = "GET", body: Data? = nil) -> URLRequest {
@@ -53,7 +62,7 @@ struct GitHubClient: Sendable {
     }
 
     private func send(_ req: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await transport(req)
         guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, "응답 없음") }
         if http.statusCode == 403 || http.statusCode == 429,
            http.value(forHTTPHeaderField: "x-ratelimit-remaining") == "0" {
