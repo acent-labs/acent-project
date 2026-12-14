@@ -86,6 +86,11 @@ final class WorkflowActions {
         do {
             let before = try await fetch(run, repo: repo)
             guard active, !Task.isCancelled else { return }
+            let observed = current(run)
+            guard observed.run_attempt == run.run_attempt, observed.canRetry else {
+                messages[id] = "실행 목록이 갱신되어 재실행하지 않았습니다."
+                return
+            }
             reconcile(before)
             guard before.run_attempt == run.run_attempt, before.canRetry else {
                 messages[id] = "실행 상태가 바뀌어 재실행하지 않았습니다."

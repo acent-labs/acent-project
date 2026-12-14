@@ -353,4 +353,18 @@ final class PullAndRunTests: XCTestCase {
             XCTAssertEqual(count, invalidate ? 0 : 1)
         }
     }
+
+    func testNewerRunFromListSupersedesOldPreflight() async {
+        let server = DeveloperServer(.delayed)
+        let actions = WorkflowActions(client: server.client)
+        let run = DeveloperServer.run()
+        let task = Task { await actions.retry(run, repo: target.repo, pollDelay: .zero) }
+        await fulfillment(of: [server.gate], timeout: 5)
+        actions.reconcile(DeveloperServer.run(2, status: "in_progress", result: nil))
+        server.resume.continuation.yield()
+        await task.value
+        let count = await server.writes
+        XCTAssertEqual(count, 0)
+        XCTAssertEqual(actions.current(run).run_attempt, 2)
+    }
 }
