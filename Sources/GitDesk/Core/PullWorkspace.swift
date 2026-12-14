@@ -1,0 +1,180 @@
+import Foundation
+import Observation
+
+enum PullAction: Equatable {
+    case comment
+    case approve
+    case merge(MergeMethod)
+
+    func blocked(by pull: PullDetail) -> String? {
+        switch self {
+        case .comment: return pull.canComment ? nil : "이 PR에 댓글을 남길 수 없습니다."
+        case .approve: return pull.approvalBlock
+        case .merge(let method):
+            return pull.mergeBlock ?? (pull.methods.contains(method) ? nil : "허용되지 않은 병합 방식입니다.")
+        }
+    }
+}
+
+@MainActor
+@Observable
+final class PullWorkspace: Identifiable {
+    let target: PullTarget
+    private let client: GitHubClient
+    private let onChange: () -> Void
+    private var active = true
+    private(set) var detail: PullDetail?
+    private(set) var comments: [IssueComment] = []
+    private(set) var files: [PullFile] = []
+    private(set) var nextPage: Int? = 1
+    private(set) var working = false
+    private(set) var needsRefresh = true
+    private(set) var problem: String?
+    private(set) var notice: String?
+    var draft = ""
+
+    init(target: PullTarget, client: GitHubClient, onChange: @escaping () -> Void = {}) {
+        self.target = target
+        self.client = client
+        self.onChange = onChange
+    }
+
+    func invalidate() {
+        active = false
+        draft = ""
+        detail = nil
+        comments = []
+        files = []
+    }
+
+    private func apply(_ pull: PullDetail) {
+        if detail?.sameRevision(as: pull) != true {
+            files = []
+            nextPage = 1
+        }
+        detail = pull
+    }
+
+    private func reload() async throws {
+        needsRefresh = true
+        let pull = try await client.pull(target)
+        guard active else { return }
+        apply(pull)
+        let thread = pull.comments.totalCount > 0 ? try await client.pullComments(target) : []
+        guard active else { return }
+        comments = thread
+        needsRefresh = false
+    }
+
+    func refresh() async {
+        guard active, !working else { return }
+        working = true
+        problem = nil
+        notice = nil
+        defer { working = false }
+        do { try await reload() }
+        catch { if active { problem = error.localizedDescription } }
+    }
+
+    func loadFiles() async {
+        guard active, !working, let detail, let page = nextPage else { return }
+        working = true
+        problem = nil
+        defer { working = false }
+        do {
+            let path = "repos/\(target.repo)/pulls/\(target.number)/files?per_page=100&page=\(page)"
+            let (batch, more): ([PullFile], Bool) = try await client.getPage(path)
+            guard active else { return }
+            let latest = try await client.pull(target)
+            guard active else { return }
+            guard detail.sameRevision(as: latest) else {
+                apply(latest)
+                needsRefresh = true
+                problem = "커밋이나 대상 브랜치가 바뀌었습니다. 새로고침 후 변경 파일을 다시 확인하세요."
+                return
+            }
+            var seen = Set(files.map(\.id))
+            files += batch.filter { seen.insert($0.id).inserted }
+            nextPage = more && !batch.isEmpty && files.count < latest.changedFiles ? page + 1 : nil
+        } catch {
+            if active { problem = error.localizedDescription }
+        }
+    }
+
+    func submit(_ action: PullAction, confirmed: PullDetail) async {
+        guard active, !working, !needsRefresh, confirmed.target == target,
+              let detail, detail.sameRevision(as: confirmed) else { return }
+        let text = draft
+        if action == .comment && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
+        if let reason = action.blocked(by: detail) { problem = reason; return }
+
+        working = true
+        notice = nil
+        problem = nil
+        defer { working = false }
+        var sent = false
+        var receipt: String?
+        do {
+            let fresh = try await client.pull(target)
+            guard active, !Task.isCancelled else { return }
+            apply(fresh)
+            if action != .comment && !confirmed.sameRevision(as: fresh) {
+                needsRefresh = true
+                problem = "커밋이나 대상 브랜치가 바뀌어 중단했습니다. 새로고침 후 다시 검토하세요."
+                return
+            }
+            if let reason = action.blocked(by: fresh) { problem = reason; return }
+            sent = true
+            switch action {
+            case .comment:
+                let saved = try await client.writeComment(target.id, editing: nil, body: text)
+                receipt = saved.id
+                if draft == text { draft = "" }
+            case .approve:
+                receipt = try await client.approve(fresh)
+            case .merge(let method):
+                try await client.merge(fresh, method: method)
+            }
+        } catch {
+            guard active else { return }
+            problem = error.localizedDescription
+            if !sent { needsRefresh = true; return }
+        }
+        guard active else { return }
+        do {
+            try await reload()
+            guard active, let current = self.detail else { return }
+            switch action {
+            case .comment:
+                if let receipt, comments.contains(where: { $0.id == receipt }) {
+                    notice = "댓글을 등록했습니다."
+                } else if problem == nil {
+                    problem = "댓글 요청을 보냈지만 목록에 아직 표시되지 않습니다. 새로고침해 주세요."
+                }
+            case .approve:
+                if !current.sameRevision(as: confirmed) {
+                    problem = "처리 중 커밋이 바뀌었습니다. 최신 커밋의 승인을 다시 확인하세요."
+                } else if current.approved && (receipt == nil || current.viewerLatestReview?.id == receipt) {
+                    notice = "커밋 \(current.headRefOid.prefix(8)) 승인을 확인했습니다."
+                    problem = nil
+                } else if problem == nil {
+                    problem = "GitHub에서 승인을 확인하지 못했습니다. 새로고침해 주세요."
+                }
+            case .merge:
+                if current.state == "MERGED" {
+                    notice = "\(current.baseRefName) 브랜치에 병합된 것을 확인했습니다."
+                    problem = nil
+                } else if problem == nil {
+                    problem = "병합 상태를 확인하지 못했습니다. 새로고침해 주세요."
+                }
+            }
+            if notice == nil { needsRefresh = true }
+        } catch {
+            if active {
+                problem = [problem, "재조회 실패 · \(error.localizedDescription)", "GitHub에서 결과를 확인한 뒤 새로고침하세요."]
+                    .compactMap { $0 }.joined(separator: "\n")
+            }
+        }
+        if active { onChange() }
+    }
+}

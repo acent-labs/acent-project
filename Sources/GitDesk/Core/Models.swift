@@ -225,7 +225,13 @@ struct RunsResponse: Decodable {
 }
 
 struct RunNode: Decodable, Identifiable, Hashable {
+    struct Repository: Decodable, Hashable { let full_name: String }
     let id: Int
+    let repository: Repository
+    let workflow_id: Int
+    let run_number: Int
+    let run_attempt: Int
+    let head_sha: String
     let name: String?
     let display_title: String?
     let status: String?
@@ -236,6 +242,9 @@ struct RunNode: Decodable, Identifiable, Hashable {
     let updated_at: String?
 
     var stateForDot: String { (conclusion ?? status ?? "").uppercased() }
+    var canRetry: Bool {
+        status == "completed" && ["failure", "timed_out"].contains(conclusion ?? "")
+    }
 }
 
 // MARK: - 앱 도메인 모델
@@ -256,8 +265,8 @@ struct Repo: Identifiable, Hashable {
     let language: String?
     let branch: String?
     let ci: String?
-    let openIssues: Int
-    let openPRs: Int
+    var openIssues: Int
+    var openPRs: Int
     let topics: [String]
 
     init(_ n: RepoNode) {

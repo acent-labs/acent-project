@@ -131,7 +131,7 @@ struct IssueDetail: View {
     }
 }
 
-private struct IssueBody: View {
+struct IssueBody: View {
     let text: String
     var body: some View {
         Group {

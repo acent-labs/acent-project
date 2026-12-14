@@ -90,9 +90,19 @@ struct GitHubClient: Sendable {
     }
 
     func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {
-        let (data, _) = try await send(request(path))
+        var req = request(path)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, _) = try await send(req)
         do { return try JSONDecoder().decode(T.self, from: data) }
         catch { throw GitHubError.decoding(String(describing: error)) }
+    }
+
+    func rerunFailedJobs(repo: String, runID: Int) async throws {
+        let path = "repos/\(repo)/actions/runs/\(runID)/rerun-failed-jobs"
+        let (_, response) = try await send(request(path, method: "POST"))
+        guard response.statusCode == 201 else {
+            throw GitHubError.http(response.statusCode, "재실행 접수 여부를 확인하지 못했습니다.")
+        }
     }
 
     func getPage<T: Decodable>(_ path: String) async throws -> ([T], Bool) {

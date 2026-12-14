@@ -185,8 +185,8 @@ struct RepoDetailView: View {
                     .foregroundStyle(repo.desc.isEmpty ? .secondary : .primary)
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
-                    stat("\(repo.openPRs)", "열린 PR")
-                    stat("\(repo.openIssues)", "열린 이슈")
+                    stat("\(work?.prTotal ?? repo.openPRs)", "열린 PR")
+                    stat("\(work?.issueTotal ?? repo.openIssues)", "열린 이슈")
                     stat(repo.branch ?? "–", "기본 브랜치")
                     stat(repo.language ?? "–", "언어")
                     stat("\(repo.stars)", "스타")
@@ -217,12 +217,29 @@ struct RepoDetailView: View {
             .padding(.vertical, 18)
         }
         // 저장소를 바꾸거나 새로고침(수동·10분 자동)이 끝나면 다시 불러온다.
-        .task(id: "\(repo.nwo)@\(store.lastRefresh?.timeIntervalSince1970 ?? 0)") { await load() }
+        .task(id: "\(repo.nwo)@\(store.lastRefresh?.timeIntervalSince1970 ?? 0)-\(store.pullRevision)") { await load() }
     }
 
     private func load() async {
-        do { work = try await store.loadRepoWork(repo.nwo); workError = nil } catch { workError = error.localizedDescription }
-        do { runs = try await store.loadRuns(repo.nwo); runsError = nil } catch { runsError = error.localizedDescription; runs = [] }
+        do {
+            let result = try await store.loadRepoWork(repo.nwo)
+            guard !Task.isCancelled else { return }
+            work = result
+            workError = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            workError = error.localizedDescription
+        }
+        do {
+            let result = try await store.loadRuns(repo.nwo)
+            guard !Task.isCancelled else { return }
+            runs = result
+            runsError = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            runsError = error.localizedDescription
+            runs = []
+        }
     }
 
     private func stat(_ v: String, _ l: String) -> some View {
@@ -245,11 +262,11 @@ struct RepoDetailView: View {
                 GridRow {
                     Panel(title: "열린 PR \(work.prTotal)") {
                         if work.prs.isEmpty { EmptyLine(text: "열린 PR이 없습니다") }
-                        ForEach(work.prs) { w in PanelDivider(); WorkRow(work: w, showRepo: false) }
+                        ForEach(work.prs) { w in PanelDivider(); WorkRow(work: w, showRepo: false, repository: repo.nwo) }
                     }
                     Panel(title: "열린 이슈 \(work.issueTotal)") {
                         if work.issues.isEmpty { EmptyLine(text: "열린 이슈가 없습니다") }
-                        ForEach(work.issues) { w in PanelDivider(); WorkRow(work: w, showRepo: false) }
+                        ForEach(work.issues) { w in PanelDivider(); WorkRow(work: w, showRepo: false, repository: repo.nwo) }
                     }
                 }
             }
@@ -268,7 +285,9 @@ struct RepoDetailView: View {
                 if runs.isEmpty { EmptyLine(text: "GitHub Actions 실행 기록이 없습니다") }
                 ForEach(limit.map { Array(runs.prefix($0)) } ?? runs) { r in
                     PanelDivider()
-                    RunRow(run: r)
+                    if let actions = store.workflows {
+                        RunRow(repo: repo.nwo, original: r, actions: actions)
+                    }
                 }
                 if let limit, runs.count > limit {
                     PanelDivider()
@@ -307,23 +326,66 @@ struct RepoDetailView: View {
 
 struct RunRow: View {
     @Environment(AppStore.self) private var store
-    let run: RunNode
+    let repo: String
+    let original: RunNode
+    let actions: WorkflowActions
+    @State private var confirmation: RunNode?
 
     var body: some View {
-        Button { store.open(URL(string: run.html_url)) } label: {
-            HStack(spacing: 10) {
-                Dot(color: ciColor(run.stateForDot))
-                Text("\(run.name ?? "워크플로") · \(run.display_title ?? "")").lineLimit(1)
-                Spacer()
-                Text(run.head_branch ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                Text(run.conclusion ?? run.status ?? "").font(.caption).foregroundStyle(.secondary)
-                Text(Fmt.rel(Fmt.date(run.updated_at))).font(.caption).foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
+        let run = actions.current(original)
+        let busy = actions.busy.contains(run.id)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button { store.open(URL(string: run.html_url)) } label: {
+                    HStack(spacing: 9) {
+                        Dot(color: ciColor(run.stateForDot))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(run.name ?? original.name ?? "워크플로") #\(run.run_number) · \(run.display_title ?? original.display_title ?? run.event ?? "Actions")")
+                                .lineLimit(1)
+                            Text(["\(run.head_branch ?? original.head_branch ?? "–")", String(run.head_sha.prefix(8)), "\(run.run_attempt)차", Fmt.rel(Fmt.date(run.updated_at))].filter { !$0.isEmpty }.joined(separator: " · "))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer()
+                        Text(run.conclusion ?? run.status ?? "").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("GitHub에서 실행 기록 열기")
+                if busy { ProgressView().controlSize(.small) }
+                if run.canRetry {
+                    Button("실패 작업 재실행") { confirmation = run }
+                        .controlSize(.small)
+                        .disabled(!actions.canRetry(run, repo: repo))
+                }
+                Button { Task { await actions.refresh(run, repo: repo) } } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless).disabled(busy).help("실행 상태 다시 조회")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
+            if let message = actions.messages[run.id] {
+                Text(message).font(.caption).foregroundStyle(.secondary)
+            }
+            if let error = actions.errors[run.id] {
+                Text(error).font(.caption).foregroundStyle(Palette.red)
+            }
         }
-        .buttonStyle(.plain)
-        .help("GitHub에서 실행 기록 열기")
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .alert(item: $confirmation) { snapshot in
+            let title = "\(snapshot.name ?? "워크플로") #\(snapshot.run_number)"
+            let text = "\(repo) · \(snapshot.head_branch ?? "–")\n\(title) · \(snapshot.run_attempt)차\n\(snapshot.head_sha)\n\n실패한 작업과 그에 의존하는 작업을 다시 실행합니다. 실행 시간과 비용이 발생할 수 있습니다."
+            return Alert(title: Text("실패한 작업을 다시 실행할까요?"), message: Text(text),
+                         primaryButton: .default(Text("재실행")) {
+                             Task { await actions.retry(snapshot, repo: repo) }
+                         }, secondaryButton: .cancel(Text("취소")))
+        }
+        .task(id: run.run_attempt) {
+            guard actions.messages[run.id] != nil, run.status != "completed" else { return }
+            for _ in 0..<12 {
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                guard actions.current(original).status != "completed" else { return }
+                await actions.refresh(run, repo: repo)
+            }
+        }
     }
 }

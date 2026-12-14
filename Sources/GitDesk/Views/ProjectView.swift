@@ -461,7 +461,9 @@ struct ItemDetailSheet: View {
             StatusNotice(project: p)
             Divider()
             HStack {
-                if w.kind == .issue, let repo = w.repo {
+                if w.kind == .pr {
+                    Button("PR 상세") { store.openPull(w) }.buttonStyle(.borderedProminent)
+                } else if w.kind == .issue, let repo = w.repo {
                     Button("이슈 상세") {
                         dismiss()
                         store.openIssues(repo: repo, issueID: w.id)

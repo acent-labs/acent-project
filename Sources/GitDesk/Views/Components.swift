@@ -141,10 +141,13 @@ struct WorkRow: View {
     @Environment(AppStore.self) private var store
     let work: Work
     var showRepo = true
+    var repository: String?
 
     var body: some View {
         Button {
-            if work.kind == .issue, let repo = work.repo ?? store.selectedRepo {
+            if work.kind == .pr {
+                store.openPull(work, repository: repository)
+            } else if work.kind == .issue, let repo = work.repo ?? repository {
                 store.openIssues(repo: repo, issueID: work.id)
             } else {
                 store.open(work.url)
