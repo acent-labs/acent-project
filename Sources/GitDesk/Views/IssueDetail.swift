@@ -1,0 +1,350 @@
+import SwiftUI
+
+struct IssueDetail: View {
+    @Environment(AppStore.self) private var store
+    @Bindable var desk: IssueWorkspace
+    let id: String
+    @State private var editing = false
+    @State private var editingComment: String?
+
+    var body: some View {
+        let row = desk.details[id]
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                if let row {
+                    Text(row.reference).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                }
+                Spacer()
+                if desk.busyID == id || desk.saving { ProgressView().controlSize(.small) }
+                if let row {
+                    Button { store.copy(row.url.absoluteString) } label: { Image(systemName: "link") }
+                        .help("이슈 링크 복사")
+                    Button { store.open(row.url) } label: { Image(systemName: "arrow.up.right.square") }
+                        .help("GitHub에서 열기")
+                }
+                Button { desk.closeDetail() } label: { Image(systemName: "xmark") }
+                    .help("상세 닫기")
+            }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 18).frame(height: 37)
+            Divider()
+            if let problem = desk.detailErrors[id] {
+                HStack {
+                    Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.red)
+                    Spacer()
+                    Button("다시 시도") { Task { await desk.show(id) } }
+                }
+                .font(.callout).padding()
+            }
+            if let row {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        summary(row)
+                        IssueProperties(desk: desk, issue: row)
+                        Divider()
+                        IssueBody(text: row.body ?? "")
+                        Divider()
+                        Label("댓글 \(row.comments.totalCount)", systemImage: "bubble.left")
+                            .font(.headline)
+                        ForEach(desk.threads[id] ?? []) { comment in
+                            thread(comment, row)
+                        }
+                    }
+                    .padding(20)
+                    .disabled(desk.saving || desk.detailErrors[id] != nil)
+                }
+                Divider()
+                if row.canComment {
+                    CommentEditor(desk: desk, issue: row, comment: nil) {}
+                        .padding(14)
+                        .disabled(desk.saving || desk.detailErrors[id] != nil)
+                } else {
+                    Label("읽기 전용", systemImage: "lock").foregroundStyle(.secondary).padding()
+                }
+            } else {
+                Spacer()
+                if desk.busyID == id { ProgressView("이슈를 불러오는 중").controlSize(.small) }
+                Spacer()
+            }
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .sheet(isPresented: $editing) {
+            if let row { IssueEditor(desk: desk, issue: row) }
+        }
+    }
+
+    private func summary(_ row: DeskIssue) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(row.title).font(.title2.weight(.semibold)).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                HStack(spacing: 4) {
+                    IssueStatusIcon(open: row.open)
+                    Text(row.open ? "열림" : "닫힘")
+                }
+                .fontWeight(.medium)
+                Text("@" + (row.author?.login ?? "ghost")).foregroundStyle(.secondary).lineLimit(1)
+                Text(Fmt.rel(Fmt.date(row.updatedAt))).foregroundStyle(.secondary).lineLimit(1)
+                Spacer()
+                if row.editable {
+                    Button("편집") {
+                        desk.saveError = nil
+                        editing = true
+                    }
+                }
+                if row.canSetState {
+                    Button(row.open ? "이슈 닫기" : "다시 열기") {
+                        Task { await desk.toggleState(row) }
+                    }
+                    .fixedSize()
+                }
+            }
+            .controlSize(.small)
+            .font(.callout)
+        }
+    }
+
+    private func thread(_ comment: IssueComment, _ row: DeskIssue) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("@" + (comment.author?.login ?? "ghost")).fontWeight(.semibold)
+                Text(Fmt.rel(Fmt.date(comment.updatedAt))).foregroundStyle(.secondary)
+                Spacer()
+                if desk.canEditComment(comment, on: row), editingComment != comment.id {
+                    Button("수정") {
+                        if desk.drafts[comment.id] == nil { desk.drafts[comment.id] = comment.body }
+                        editingComment = comment.id
+                    }.buttonStyle(.link)
+                }
+            }
+            .font(.callout)
+            if editingComment == comment.id {
+                CommentEditor(desk: desk, issue: row, comment: comment) { editingComment = nil }
+            } else {
+                IssueBody(text: comment.body)
+            }
+        }
+        .padding(12)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(.quaternary))
+    }
+}
+
+private struct IssueBody: View {
+    let text: String
+    var body: some View {
+        Group {
+            if text.isEmpty {
+                Text("본문이 없습니다.").foregroundStyle(.secondary)
+            } else {
+                let parsed = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
+                Text(parsed ?? AttributedString(text))
+                    .environment(\.openURL, OpenURLAction { url in
+                        ["https", "http"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
+                    })
+            }
+        }
+        .lineSpacing(4).textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct IssueProperties: View {
+    let desk: IssueWorkspace
+    let issue: DeskIssue
+    @State private var choosing: IssueField?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(IssueField.allCases) { field in
+                let values = issue.values(field)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Label(field.rawValue, systemImage: field.icon)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 84, alignment: .leading)
+                    Button {
+                        choosing = field
+                    } label: {
+                        HStack {
+                            if values.isEmpty {
+                                Text("없음").foregroundStyle(.secondary)
+                            } else if field == .labels {
+                                WrapLayout(spacing: 4) {
+                                    ForEach(values) { IssueLabel(label: $0) }
+                                }
+                            } else {
+                                Text(values.map { (field == .assignees ? "@" : "") + $0.name }.joined(separator: ", "))
+                                    .multilineTextAlignment(.leading)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: issue.canEdit(field) ? "chevron.down" : "lock")
+                                .foregroundStyle(.tertiary).font(.caption2)
+                        }
+                        .padding(.vertical, 3).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!issue.canEdit(field) || desk.saving)
+                    .help(issue.canEdit(field) ? "\(field.rawValue) 변경" : "읽기 전용")
+                    .popover(isPresented: Binding(get: { choosing == field }, set: { if !$0 { choosing = nil } })) {
+                        FieldPicker(desk: desk, issue: issue, field: field)
+                    }
+                }
+            }
+        }
+        .font(.callout)
+    }
+}
+
+private struct FieldPicker: View {
+    @Environment(\.dismiss) private var dismiss
+    let desk: IssueWorkspace
+    let issue: DeskIssue
+    let field: IssueField
+    @State private var options: IssueChoices?
+    @State private var problem: String?
+    @State private var search = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("\(field.rawValue) · \(issue.reference)").lineLimit(1).font(.headline)
+            if let options {
+                let existing = issue.values(field)
+                let all = existing + options.values.filter { candidate in !existing.contains { $0.id == candidate.id } }
+                TextField("찾기", text: $search)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        if field == .milestone && !existing.isEmpty {
+                            choice(nil, options, selected: false)
+                        }
+                        ForEach(all.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { item in
+                            choice(item, options, selected: existing.contains { $0.id == item.id })
+                        }
+                        if all.isEmpty { Text("선택 가능한 항목이 없습니다.").foregroundStyle(.secondary) }
+                    }
+                }
+            } else if let problem {
+                Text(problem).foregroundStyle(Palette.red)
+            } else {
+                ProgressView().controlSize(.small)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(width: 270, height: 260, alignment: .leading).padding(14)
+        .task(id: issue.repository.id) {
+            do { options = try await desk.choices(field, for: issue) }
+            catch { problem = error.localizedDescription }
+        }
+    }
+
+    private func choice(_ value: IssueOption?, _ options: IssueChoices, selected: Bool) -> some View {
+        Button {
+            dismiss()
+            Task { await desk.set(value, from: options, on: issue) }
+        } label: {
+            HStack {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                Text(value?.name ?? "마일스톤 해제").lineLimit(1)
+                Spacer()
+            }
+            .padding(6).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct CommentEditor: View {
+    @Bindable var desk: IssueWorkspace
+    let issue: DeskIssue
+    let comment: IssueComment?
+    let finished: () -> Void
+
+    var body: some View {
+        let key = comment?.id ?? issue.id
+        let draft = Binding(get: { desk.drafts[key] ?? "" }, set: { desk.drafts[key] = $0 })
+        VStack(alignment: .trailing, spacing: 8) {
+            TextField(comment == nil ? "댓글 작성" : "댓글 수정", text: draft, axis: .vertical)
+                .lineLimit(2...8).textFieldStyle(.plain).padding(10)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
+            HStack {
+                Text("@" + desk.login).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if comment != nil {
+                    Button("취소") { desk.drafts[key] = nil; finished() }
+                }
+                Button(comment == nil ? "댓글 등록" : "수정 저장") {
+                    Task {
+                        if await desk.submitComment(issue, editing: comment) { finished() }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(desk.saving || draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+    }
+}
+
+struct IssueEditor: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Bindable var desk: IssueWorkspace
+    let issue: DeskIssue?
+    @State private var edit = IssueText()
+    @State private var original: DeskIssue?
+
+    var body: some View {
+        let value = issue == nil ? $desk.newIssue : $edit
+        let repo = store.repos?.first { $0.nwo == desk.newRepository && $0.canCreateIssue && !$0.isArchived }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(issue == nil ? "새 이슈" : "이슈 편집").font(.title2.bold())
+                Spacer()
+                if let issue {
+                    Text(issue.reference).foregroundStyle(.secondary)
+                } else {
+                    RepoChoice(selection: $desk.newRepository, creating: true).frame(width: 280)
+                }
+            }
+            TextField("이슈 제목", text: value.title).font(.headline)
+            TextEditor(text: value.body).font(.body).padding(8)
+                .scrollContentBackground(.hidden)
+                .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
+                .accessibilityLabel("이슈 본문")
+            if let message = desk.saveError {
+                Text(message).foregroundStyle(Palette.red).font(.callout).textSelection(.enabled)
+            }
+            HStack {
+                if desk.saving { ProgressView().controlSize(.small) }
+                Text(issue == nil ? "선택한 저장소에 GitHub 이슈를 만듭니다." : "변경 사항은 GitHub에 저장됩니다.")
+                    .foregroundStyle(.secondary).font(.caption)
+                Spacer()
+                Button("취소") {
+                    if issue == nil { desk.newIssue = IssueText() }
+                    desk.saveError = nil
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+                Button(issue == nil ? "이슈 만들기" : "저장") {
+                    Task {
+                        if let original {
+                            if await desk.edit(original, text: edit) { dismiss() }
+                        } else if issue == nil, let repo, await desk.create(in: repo) { dismiss() }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!value.wrappedValue.valid || (issue == nil && repo == nil))
+            }
+        }
+        .padding(22).frame(width: 580, height: 400)
+        .disabled(desk.saving)
+        .interactiveDismissDisabled()
+        .onAppear {
+            original = issue
+            if let issue { edit = IssueText(title: issue.title, body: issue.body ?? "") }
+        }
+    }
+}

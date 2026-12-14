@@ -46,6 +46,10 @@ struct ContentView: View {
     private var detail: some View {
         switch store.section ?? .dashboard {
         case .dashboard: DashboardView()
+        case .issues:
+            if let issues = store.issues {
+                IssuesView(desk: issues).id(ObjectIdentifier(issues))
+            }
         case .repos: ReposView()
         case let .project(id): ProjectView(projectId: id).id(id)
         }
@@ -66,6 +70,8 @@ struct Sidebar: View {
                 Label("현황·팔로업", systemImage: "square.grid.2x2")
                     .badge(hot)
                     .tag(AppSection.dashboard)
+                Label("이슈", systemImage: "circle.circle")
+                    .tag(AppSection.issues)
                 Label("저장소", systemImage: "books.vertical")
                     .badge(store.repos?.count ?? 0)
                     .tag(AppSection.repos)
@@ -111,7 +117,7 @@ struct ConnectView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("저장소와 프로젝트를 한 창에서").font(.title.bold())
-            Text("Git Desk는 이 Mac의 gh CLI 로그인이나 GitHub 개인 토큰으로 GitHub를 읽습니다. 상태 변경은 GitHub에 바로 반영됩니다.")
+            Text("이 Mac의 gh CLI 로그인이나 개인 토큰으로 연결합니다. 저장한 이슈와 댓글, 프로젝트 상태는 GitHub에 반영됩니다.")
                 .foregroundStyle(.secondary)
             Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.orange)
             AuthSettings()

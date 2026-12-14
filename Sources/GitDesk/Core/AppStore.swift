@@ -4,6 +4,7 @@ import AppKit
 
 enum AppSection: Hashable {
     case dashboard
+    case issues
     case repos
     case project(String)
 }
@@ -18,7 +19,21 @@ enum AuthState: Equatable {
 @Observable
 final class AppStore {
     // 화면 이동
-    var section: AppSection? = .dashboard
+    var section: AppSection? = .dashboard {
+        didSet {
+            if section == .issues, oldValue != .issues { issueOrigin = oldValue ?? .dashboard }
+        }
+    }
+    private(set) var issueOrigin: AppSection = .dashboard
+    private(set) var issues: IssueWorkspace?
+
+    func openIssues(repo: String, issueID: String? = nil) {
+        guard let issues else { return }
+        issues.filter = IssueFilter(repo: repo)
+        issues.closeDetail()
+        section = .issues
+        if let issueID { Task { await issues.show(issueID) } }
+    }
     var selectedRepo: String?
     var openItem: FollowRef?
 
@@ -83,6 +98,8 @@ final class AppStore {
     }) async {
         let id = UUID()
         connectionID = id
+        issues?.invalidate()
+        issues = nil
         pendingStatus = [:]
         statusErrors = [:]
         projectLoads = [:]
@@ -107,6 +124,7 @@ final class AppStore {
             login = who.login
             scopes = who.scopes
             authLabel = label
+            issues = IssueWorkspace(client: c, login: who.login)
             auth = .ready
             await refreshAll()
         } catch {
@@ -167,8 +185,14 @@ final class AppStore {
         async let a: Void = loadDashboard(id)
         async let b: Void = loadProjects(id)
         async let r: Void = loadRepos(id)
-        _ = await (a, b, r)
+        async let i: Void = refreshIssues(id)
+        _ = await (a, b, r, i)
         if id == connectionID { lastRefresh = Date() }
+    }
+
+    private func refreshIssues(_ id: UUID) async {
+        guard id == connectionID, section == .issues, let issues, issues.loaded else { return }
+        await issues.refresh()
     }
 
     private func loadDashboard(_ id: UUID) async {

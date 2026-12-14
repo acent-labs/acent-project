@@ -55,7 +55,7 @@ struct GitHubClient: Sendable {
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
-        req.setValue("GitDesk/0.1", forHTTPHeaderField: "User-Agent")
+        req.setValue("GitDesk/0.3", forHTTPHeaderField: "User-Agent")
         if body != nil { req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         return req
     }
@@ -88,6 +88,15 @@ struct GitHubClient: Sendable {
     func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {
         let (data, _) = try await send(request(path))
         do { return try JSONDecoder().decode(T.self, from: data) }
+        catch { throw GitHubError.decoding(String(describing: error)) }
+    }
+
+    func getPage<T: Decodable>(_ path: String) async throws -> ([T], Bool) {
+        var req = request(path)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await send(req)
+        let more = response.value(forHTTPHeaderField: "Link")?.contains("rel=\"next\"") == true
+        do { return (try JSONDecoder().decode([T].self, from: data), more) }
         catch { throw GitHubError.decoding(String(describing: error)) }
     }
 

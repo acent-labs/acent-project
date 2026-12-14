@@ -196,6 +196,7 @@ struct RepoDetailView: View {
                 HStack(spacing: 8) {
                     Button("GitHub에서 열기") { store.open(repo.url) }.buttonStyle(.borderedProminent)
                     Button("클론 URL 복사") { store.copy((repo.url?.absoluteString ?? "") + ".git") }
+                    Button("이슈 보기") { store.openIssues(repo: repo.nwo) }
                     Button("연결된 프로젝트 \(linkedProjects.count)") { tab = .projects }
                 }
 
