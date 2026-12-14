@@ -12,6 +12,8 @@ private actor IssueServer {
     private var state = "OPEN"
     private var comment = "Existing"
     private var posted: String?
+    private var extraLabels: [String] = []
+    private var assignees = ["alice", "bob"]
 
     init(_ scenario: Scenario = .usual) { self.scenario = scenario }
 
@@ -31,9 +33,10 @@ private actor IssueServer {
 
     private func row(_ id: String) -> [String: Any] {
         let can = scenario != .restricted
-        let names = id == "A" ? ["alice", "bob"] : []
+        let names = id == "A" ? assignees : []
         let users = names.map { ["id": "id-" + $0, "name": $0] }
-        let labels = [["name": "bug", "id": "label-" + id, "color": "cc5533"]]
+        var labels = [["name": "bug", "id": "label-" + id, "color": "cc5533"]]
+        if id == "A" { labels += extraLabels.map { ["name": $0, "id": $0] } }
         let repo: [String: Any] = ["nameWithOwner": "demo/" + id, "id": "repo-" + id, "isArchived": !can]
         return [
             "id": id, "repository": repo, "number": 12, "title": id == "A" ? title : "Second",
@@ -127,6 +130,18 @@ private actor IssueServer {
             comment = try XCTUnwrap(input["body"] as? String)
             return try response(["data": ["result": ["issueComment": message("mine", comment)]]])
         default:
+            if input["labelableId"] as? String == "A" {
+                let ids = try XCTUnwrap(input["labelIds"] as? [String])
+                XCTAssertEqual(ids, ["qa"])
+                extraLabels = ids
+                return try response(["data": ["result": ["issue": row("A")]]])
+            }
+            if input["assignableId"] as? String == "A" {
+                let ids = try XCTUnwrap(input["assigneeIds"] as? [String])
+                XCTAssertEqual(ids, ["id-alice"])
+                assignees.removeAll { ids.contains("id-" + $0) }
+                return try response(["data": ["result": ["issue": row("A")]]])
+            }
             throw URLError(.unsupportedURL)
         }
     }
@@ -293,5 +308,23 @@ final class IssueTests: XCTestCase {
             let total = await server.writes
             XCTAssertEqual(total, mode == .denied ? 2 : 0)
         }
+    }
+
+    func testFieldDeltasPreserveUnrelatedValues() async throws {
+        let server = IssueServer()
+        let desk = workspace(server)
+        await desk.show("A")
+        let original = try XCTUnwrap(desk.selected)
+        let qa = IssueOption(id: "qa", name: "qa", color: nil)
+        let labels = IssueChoices(field: .labels, repositoryID: "repo-A", values: [qa])
+        await desk.set(qa, from: labels, on: original)
+        let labeled = try XCTUnwrap(desk.selected)
+        XCTAssertEqual(labeled.labels.list.map(\.name), ["bug", "qa"])
+        XCTAssertEqual(labeled.assignees.list.count, 2)
+        let people = IssueChoices(field: .assignees, repositoryID: "repo-A", values: labeled.assignees.list)
+        await desk.set(labeled.assignees.list.first, from: people, on: labeled)
+        XCTAssertEqual(desk.selected?.assignees.list.map(\.name), ["bob"])
+        XCTAssertEqual(desk.rows.first?.labels.list.map(\.name), ["bug", "qa"])
+        XCTAssertEqual(desk.rows.first?.milestone?.id, "ms-A")
     }
 }

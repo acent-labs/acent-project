@@ -34,6 +34,7 @@ final class AppStore {
         section = .issues
         if let issueID { Task { await issues.show(issueID) } }
     }
+
     var selectedRepo: String?
     var openItem: FollowRef?
 
@@ -191,7 +192,7 @@ final class AppStore {
     }
 
     private func refreshIssues(_ id: UUID) async {
-        guard id == connectionID, section == .issues, let issues, issues.loaded else { return }
+        guard id == connectionID, section == .issues, let issues, !issues.loading else { return }
         await issues.refresh()
     }
 
