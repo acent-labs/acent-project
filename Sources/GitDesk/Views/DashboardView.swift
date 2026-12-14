@@ -4,6 +4,8 @@ import SwiftUI
 struct DashboardView: View {
     @Environment(AppStore.self) private var store
 
+    @State private var expanded: Set<String> = []
+
     private enum Anchor: Hashable { case review, mineAction, late, fails, soon, owner, mine, assigned }
 
     var body: some View {
@@ -15,7 +17,7 @@ struct DashboardView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    WarningBanner(messages: [store.dashError].compactMap { $0 } + store.warnings)
+                    WarningBanner(messages: [store.dashError].compactMap { $0 } + store.homeWarnings + store.warnings)
 
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
                         Tile(value: d.map { "\($0.review.count)" } ?? "–", label: "내 리뷰를 기다리는 PR", hot: (d?.review.count ?? 0) > 0) { proxy.scrollTo(Anchor.review, anchor: .top) }
@@ -42,7 +44,7 @@ struct DashboardView: View {
                         favoritesPanel
                     }
 
-                    Text("프로젝트 팔로업은 최근 열린 프로젝트 \(AppStore.warmLimit)개 기준입니다. 기한은 프로젝트의 날짜 필드(예: Target date)나 반복 주기 필드로 계산합니다.")
+                    Text("팔로업은 조회된 전체 프로젝트 카드 기준입니다. 기한은 프로젝트별 종료일 또는 반복 주기에서 가져옵니다.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -66,10 +68,11 @@ struct DashboardView: View {
         Panel(title: title, count: items.map { "\($0.count)" } ?? "", hot: hot && !(items?.isEmpty ?? true)) {
             if let items {
                 if items.isEmpty { EmptyLine(text: empty) }
-                ForEach(items.prefix(6)) { w in
+                ForEach(items.prefix(expanded.contains(title) ? items.count : 6)) { w in
                     PanelDivider()
                     WorkRow(work: w)
                 }
+                expandButton(title, count: items.count)
             } else {
                 LoadingLine()
             }
@@ -82,10 +85,11 @@ struct DashboardView: View {
             if refs.isEmpty {
                 if warming { LoadingLine(text: "프로젝트 불러오는 중") } else { EmptyLine(text: empty) }
             }
-            ForEach(refs.prefix(6)) { r in
+            ForEach(refs.prefix(expanded.contains(title) ? refs.count : 6)) { r in
                 PanelDivider()
                 FollowRow(ref: r, trailing: trailing(r), trailingHot: hot)
             }
+            expandButton(title, count: refs.count)
         }
     }
 
@@ -94,25 +98,38 @@ struct DashboardView: View {
         Panel(title: "CI 실패 저장소", count: store.repos == nil ? "" : "\(fails.count)", hot: !fails.isEmpty) {
             if store.repos == nil { LoadingLine(text: "개인·조직 저장소 불러오는 중") }
             else if fails.isEmpty { EmptyLine(text: "기본 브랜치가 모두 정상입니다") }
-            ForEach(fails.prefix(6)) { r in
+            ForEach(fails.prefix(expanded.contains("ci") ? fails.count : 6)) { r in
                 PanelDivider()
                 RepoMiniRow(repo: r)
             }
+            expandButton("ci", count: fails.count)
         }
     }
 
     @ViewBuilder
     private func ownerStalePanel(_ fu: Followups, warming: Bool) -> some View {
-        let merged = Array((fu.noOwner + fu.stale.filter { s in !fu.noOwner.contains(s) }).prefix(6))
-        Panel(title: "담당자 없음 · 14일 이상 멈춤", count: warming && merged.isEmpty ? "" : "\(fu.noOwner.count + fu.stale.count)") {
+        let unassigned = Set(fu.noOwner.map(\.id))
+        let merged = fu.noOwner + fu.stale.filter { !unassigned.contains($0.id) }
+        Panel(title: "담당자 없음 · 14일 이상 멈춤", count: warming && merged.isEmpty ? "" : "\(merged.count)") {
             if merged.isEmpty {
                 if warming { LoadingLine(text: "프로젝트 불러오는 중") } else { EmptyLine(text: "담당자 없거나 멈춘 항목이 없습니다") }
             }
-            ForEach(merged) { r in
+            ForEach(merged.prefix(expanded.contains("owner") ? merged.count : 6)) { r in
                 PanelDivider()
                 let stale = r.item.lastChange.map { Day.between($0, Date()) } ?? 0
                 FollowRow(ref: r, trailing: stale >= 14 ? "\(stale)일 멈춤" : Fmt.rel(r.item.lastChange))
             }
+            expandButton("owner", count: merged.count)
+        }
+    }
+
+    @ViewBuilder
+    private func expandButton(_ key: String, count: Int) -> some View {
+        if count > 6 {
+            Button(expanded.contains(key) ? "접기" : "전체 \(count)건 보기") {
+                if !expanded.insert(key).inserted { expanded.remove(key) }
+            }
+            .buttonStyle(.link).padding(10)
         }
     }
 

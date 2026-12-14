@@ -101,6 +101,8 @@ struct OrgReposData: Decodable {
 
 /// Issue · PullRequest · DraftIssue 공통 노드. `kind` 는 __typename 별칭.
 struct WorkNode: Decodable {
+    struct Dependencies: Decodable { let blockedBy: Int }
+    let issueDependenciesSummary: Dependencies?
     let kind: String?
     let id: String?
     let title: String?
@@ -124,6 +126,7 @@ struct WorkNode: Decodable {
 }
 
 struct SearchConn: Decodable {
+    let pageInfo: PageInfo?
     let issueCount: Int
     let nodes: [WorkNode?]?
 }
@@ -304,6 +307,7 @@ struct Work: Identifiable, Hashable {
     var repo: String?
     var updated: Date?
     var author: String?
+    var blockedBy = 0
     var isDraft = false
     var review: String?
     var ci: String?
@@ -331,6 +335,7 @@ struct Work: Identifiable, Hashable {
         repo = n.repository?.nameWithOwner
         updated = Fmt.date(n.updatedAt)
         author = n.author?.login
+        blockedBy = n.issueDependenciesSummary?.blockedBy ?? 0
         isDraft = n.isDraft ?? false
         review = n.reviewDecision
         ci = n.commits?.list.first?.commit.statusCheckRollup?.state
@@ -432,7 +437,7 @@ struct PItem: Identifiable, Hashable {
     let work: Work
     let updated: Date?
     var single: [String: String]
-    let dates: [String: String]
+    var dates: [String: String]
     let iters: [String: IterValue]
 
     init(_ n: ItemNode) {
@@ -461,7 +466,7 @@ struct PItem: Identifiable, Hashable {
         iters = it
     }
 
-    var lastChange: Date? { work.updated ?? updated }
+    var lastChange: Date? { [work.updated, updated].compactMap { $0 }.max() }
 }
 
 struct Project: Identifiable, Hashable {

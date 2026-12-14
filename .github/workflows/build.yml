@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Swift version
         run: swift --version
       - name: Test
@@ -19,6 +21,12 @@ jobs:
         run: swift build -c release
       - name: Make app bundle
         run: ./scripts/make-app.sh
+      - name: Check packaged version
+        run: |
+          plist="build/Git Desk.app/Contents/Info.plist"
+          build=$(plutil -extract CFBundleVersion raw "$plist")
+          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "0.5.$build"
+          codesign --verify --deep --strict 'build/Git Desk.app'
       - name: Upload app
         uses: actions/upload-artifact@v4
         with:

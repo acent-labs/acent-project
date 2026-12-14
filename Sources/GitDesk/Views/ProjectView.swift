@@ -124,11 +124,11 @@ private struct StatusNotice: View {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.red)
             } else if store.isSavingStatus(project.id) {
                 ProgressView().controlSize(.small)
-            } else if project.explicitStatus != nil {
-                if store.canEditStatus(project) {
-                    Label("상태 변경은 GitHub에 바로 반영됩니다.", systemImage: "arrow.triangle.2.circlepath")
+            } else if project.explicitStatus != nil || project.priorityField != nil || !project.dateFields.isEmpty {
+                if store.canEditFields(project) {
+                    Label("프로젝트 필드 변경은 GitHub에 바로 반영됩니다.", systemImage: "arrow.triangle.2.circlepath")
                 } else {
-                    Label("읽기 전용 · 상태를 변경하려면 프로젝트 쓰기 권한이 필요합니다.", systemImage: "lock")
+                    Label("읽기 전용 · 필드를 변경하려면 프로젝트 쓰기 권한이 필요합니다.", systemImage: "lock")
                 }
             }
         }
@@ -407,21 +407,21 @@ struct ItemDetailSheet: View {
                 if let s = w.state { Chip(text: ["OPEN": "열림", "CLOSED": "닫힘", "MERGED": "병합됨"][s] ?? s) }
                 CIChip(state: w.ci)
                 ReviewChip(decision: w.review)
-                if p.isLate(x, cfg), let sp = ref.span { Chip(text: "\(Day.between(sp.end, Day.today))일 지남", tone: .bad) }
+                if p.isLate(x, cfg), let sp = p.dueSpan(x, cfg) { Chip(text: "\(Day.between(sp.end, Day.today))일 지남", tone: .bad) }
             }
             Divider()
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 ForEach(p.singleFields) { f in
-                    if f.id == p.explicitStatus?.id {
+                    if f.id == p.explicitStatus?.id || f.id == p.priorityField?.id {
                         GridRow {
-                            Text("상태").foregroundStyle(.secondary)
-                            let card = current.flatMap { store.statusCard(p, $0) }
+                            Text(f.id == p.explicitStatus?.id ? "상태" : "우선순위").foregroundStyle(.secondary)
+                            let card = current.flatMap { store.fieldTarget(p, $0, f) }
                             let selected = p.option(f, x)
-                            if store.canEditStatus(p) && x.work.kind != .hidden {
+                            if store.canEditFields(p) && x.work.kind != .hidden {
                                 Menu(selected?.name ?? "미지정") {
                                     ForEach(f.options) { option in
                                         Button(option.name) {
-                                            if let card { Task { await store.changeStatus(card, to: option.id) } }
+                                            if let card { Task { await store.changeField(card, to: option.id) } }
                                         }
                                         .disabled(option.id == selected?.id)
                                     }
@@ -437,7 +437,14 @@ struct ItemDetailSheet: View {
                     }
                 }
                 ForEach(p.dateFields) { f in
-                    if let d = x.dates[f.id], let day = Fmt.day(d) { fieldRow(f.name, Fmt.md(day)) }
+                    GridRow {
+                        Text(f.name).foregroundStyle(.secondary)
+                        if let target = current.flatMap({ store.fieldTarget(p, $0, f) }) {
+                            ProjectDateButton(target: target, name: f.name)
+                        } else {
+                            Text(x.dates[f.id] ?? "미지정")
+                        }
+                    }
                 }
                 ForEach(p.iterationFields) { f in
                     if let v = x.iters[f.id], let s = Fmt.day(v.start) {
@@ -446,6 +453,7 @@ struct ItemDetailSheet: View {
                 }
                 fieldRow("담당", w.assignees.isEmpty ? "없음" : w.assignees.map { "@" + $0 }.joined(separator: ", "))
                 if !w.labels.isEmpty { fieldRow("라벨", w.labels.map(\.name).joined(separator: ", ")) }
+                if w.blockedBy > 0 { fieldRow("선행 이슈", "미완료 \(w.blockedBy)건") }
                 fieldRow("프로젝트", p.title)
                 fieldRow("변경", Fmt.rel(x.lastChange))
             }
@@ -453,7 +461,14 @@ struct ItemDetailSheet: View {
             StatusNotice(project: p)
             Divider()
             HStack {
-                Button("GitHub에서 열기") { store.open(w.url ?? p.url) }.buttonStyle(.borderedProminent)
+                if w.kind == .issue, let repo = w.repo {
+                    Button("이슈 상세") {
+                        dismiss()
+                        store.openIssues(repo: repo, issueID: w.id)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                Button("GitHub에서 열기") { store.open(w.url ?? p.url) }
                 Button("닫기") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
             }
@@ -466,6 +481,44 @@ struct ItemDetailSheet: View {
         GridRow {
             Text(k).foregroundStyle(.secondary)
             Text(v).textSelection(.enabled)
+        }
+    }
+}
+
+
+private struct ProjectDateButton: View {
+    @Environment(AppStore.self) private var store
+    let target: StatusCard
+    let name: String
+    @State private var date = Date()
+    @State private var editing: StatusCard?
+
+    var body: some View {
+        Button {
+            date = target.original.flatMap(Fmt.day) ?? Day.today
+            editing = target
+        } label: {
+            Label(target.original ?? "날짜 설정", systemImage: "calendar")
+        }
+        .popover(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(name).font(.headline)
+                DatePicker(name, selection: $date, displayedComponents: .date)
+                    .labelsHidden().datePickerStyle(.graphical)
+                HStack {
+                    Spacer()
+                    Button("취소") { editing = nil }
+                    Button("저장") {
+                        guard let editing, editing == target else { return }
+                        let day = Fmt.dayString(date)
+                        self.editing = nil
+                        Task { await store.changeField(editing, to: day) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(editing != target || Fmt.dayString(date) == target.original)
+                }
+            }
+            .padding(14)
         }
     }
 }
