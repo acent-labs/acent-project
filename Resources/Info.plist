@@ -15,12 +15,5 @@
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>gh 로그인·권한 추가 명령을 터미널에서 열기 위해 사용합니다.</string>
-  <key>UTExportedTypeDeclarations</key>
-  <array>
-    <dict>
-      <key>UTTypeIdentifier</key><string>app.git-desk.mac.status-card</string>
-      <key>UTTypeConformsTo</key><array><string>public.data</string></array>
-    </dict>
-  </array>
 </dict>
 </plist>

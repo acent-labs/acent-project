@@ -138,7 +138,31 @@ private struct StatusNotice: View {
 }
 
 struct BoardView: View {
-    @State private var target: String?
+    @GestureState private var drag: (item: String, point: CGPoint)?
+    @State private var bounds: [String: CGRect] = [:]
+    @State private var viewport: CGSize = .zero
+
+    private struct ColumnFrames: PreferenceKey {
+        static var defaultValue: [String: CGRect] { [:] }
+        static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+            value.merge(nextValue()) { _, new in new }
+        }
+    }
+
+    private func move(_ source: StatusCard) -> some Gesture {
+        DragGesture(minimumDistance: 5, coordinateSpace: .named("statusBoard"))
+            .updating($drag) { value, state, _ in
+                state = (source.itemID, value.location)
+            }
+            .onEnded { value in
+                guard CGRect(origin: .zero, size: viewport).contains(value.location),
+                      source.fieldID == store.groupField(project)?.id,
+                      let option = bounds.first(where: { $0.value.contains(value.location) })?.key,
+                      !option.isEmpty, option != source.original else { return }
+                Task { await store.changeStatus(source, to: option) }
+            }
+    }
+
     @Environment(AppStore.self) private var store
     let project: Project
     let items: [PItem]
@@ -171,7 +195,8 @@ struct BoardView: View {
                                     ForEach(c.items) { x in
                                         let card = BoardCard(project: project, item: x, span: project.span(x, cfg), late: project.isLate(x, cfg))
                                         if gf.id == project.explicitStatus?.id, let source = store.statusCard(project, x) {
-                                            card.draggable(source)
+                                            card.highPriorityGesture(move(source))
+                                                .opacity(drag?.item == x.id ? 0.45 : 1)
                                         } else {
                                             card
                                         }
@@ -183,31 +208,39 @@ struct BoardView: View {
                         .frame(width: 250)
                         .frame(maxHeight: .infinity, alignment: .top)
                         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-                        .overlay {
-                            if target == c.id {
-                                RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 2)
+                        .background {
+                            GeometryReader { proxy in
+                                Color.clear.preference(key: ColumnFrames.self,
+                                    value: [c.id: proxy.frame(in: .named("statusBoard"))])
                             }
                         }
-                        .contentShape(Rectangle())
-                        .dropDestination(for: StatusCard.self) { cards, _ in
-                            guard cards.count == 1, let card = cards.first,
-                                  card.projectID == project.id, gf.id == card.fieldID,
-                                  !c.id.isEmpty, card.original != c.id,
-                                  let item = items.first(where: { $0.id == card.itemID }),
-                                  store.statusCard(project, item) == card else { return false }
-                            Task { await store.changeStatus(card, to: c.id) }
-                            return true
-                        } isTargeted: { active in
-                            if active && !c.id.isEmpty && gf.id == project.explicitStatus?.id {
-                                target = c.id
-                            } else if target == c.id {
-                                target = nil
+                        .overlay {
+                            if let drag, !c.id.isEmpty, bounds[c.id]?.contains(drag.point) == true {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                                    .allowsHitTesting(false)
                             }
                         }
                     }
                 }
                 .padding(16)
             }
+            .coordinateSpace(name: "statusBoard")
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+            .onPreferenceChange(ColumnFrames.self) { bounds = $0 }
+            .overlay(alignment: .topLeading) {
+                if let drag, let item = items.first(where: { $0.id == drag.item }) {
+                    Text(item.work.title)
+                        .lineLimit(1)
+                        .padding(10)
+                        .frame(width: 220, alignment: .leading)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .shadow(radius: 4, y: 2)
+                        .position(drag.point)
+                        .allowsHitTesting(false)
+                }
+            }
+            .clipped()
         } else {
             ContentUnavailableView("보드를 그릴 수 없습니다", systemImage: "rectangle.split.3x1",
                                    description: Text("이 프로젝트에는 단일 선택 필드(예: Status)가 없습니다. 표나 간트 보기를 쓰세요."))
