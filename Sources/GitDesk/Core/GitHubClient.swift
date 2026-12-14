@@ -1,0 +1,107 @@
+import Foundation
+
+enum GitHubError: LocalizedError {
+    case http(Int, String)
+    case graphQL(String)
+    case decoding(String)
+    case rateLimited(Date?)
+
+    var errorDescription: String? {
+        switch self {
+        case .http(401, _):
+            return "GitHub가 토큰을 거부했습니다. 터미널에서 gh auth login 을 다시 하거나 설정에서 새 토큰을 넣어 주세요."
+        case let .http(code, msg):
+            return "GitHub 요청 실패 (\(code)): \(msg)"
+        case let .graphQL(msg):
+            return msg
+        case let .decoding(msg):
+            return "응답을 읽지 못했습니다: \(msg)"
+        case let .rateLimited(reset):
+            if let reset { return "GitHub 요청 한도를 다 썼습니다. \(Fmt.rel(reset)) 다시 시도하세요." }
+            return "GitHub 요청 한도를 다 썼습니다. 잠시 뒤 다시 시도하세요."
+        }
+    }
+
+    var isScopeProblem: Bool {
+        let m = (errorDescription ?? "").lowercased()
+        return m.contains("scope") || m.contains("read:project") || m.contains("insufficient")
+    }
+}
+
+struct WhoAmI {
+    let login: String
+    /// classic 토큰과 gh 토큰은 X-OAuth-Scopes 헤더로 스코프를 알려 준다. fine-grained 토큰은 nil.
+    let scopes: [String]?
+}
+
+/// GitHub REST · GraphQL 호출. 1단계는 GET 과 GraphQL query 만 쓴다.
+struct GitHubClient: Sendable {
+    let token: String
+    private let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+    init(token: String, transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
+        try await URLSession.shared.data(for: $0)
+    }) {
+        self.token = token
+        self.transport = transport
+    }
+
+    static let api = URL(string: "https://api.github.com/")!
+
+    private func request(_ path: String, method: String = "GET", body: Data? = nil) -> URLRequest {
+        var req = URLRequest(url: URL(string: path, relativeTo: Self.api)?.absoluteURL ?? Self.api)
+        req.httpMethod = method
+        req.httpBody = body
+        req.timeoutInterval = 60
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        req.setValue("GitDesk/0.1", forHTTPHeaderField: "User-Agent")
+        if body != nil { req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+        return req
+    }
+
+    private func send(_ req: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, resp) = try await transport(req)
+        guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, "응답 없음") }
+        if http.statusCode == 403 || http.statusCode == 429,
+           http.value(forHTTPHeaderField: "x-ratelimit-remaining") == "0" {
+            let reset = http.value(forHTTPHeaderField: "x-ratelimit-reset").flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }
+            throw GitHubError.rateLimited(reset)
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
+            throw GitHubError.http(http.statusCode, msg ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
+        }
+        return (data, http)
+    }
+
+    func whoami() async throws -> WhoAmI {
+        let (data, http) = try await send(request("user"))
+        struct U: Decodable { let login: String }
+        let u = try JSONDecoder().decode(U.self, from: data)
+        let scopes = http.value(forHTTPHeaderField: "X-OAuth-Scopes").map {
+            $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        return WhoAmI(login: u.login, scopes: scopes)
+    }
+
+    func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {
+        let (data, _) = try await send(request(path))
+        do { return try JSONDecoder().decode(T.self, from: data) }
+        catch { throw GitHubError.decoding(String(describing: error)) }
+    }
+
+    /// GraphQL query. 일부 오류(예: 접근 제한된 조직)는 데이터와 함께 경고로 돌려준다.
+    func graphQL<T: Decodable>(_ query: String, _ variables: [String: Any] = [:], as: T.Type = T.self) async throws -> (T, [String]) {
+        let payload: [String: Any] = ["query": query, "variables": variables]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        let (data, _) = try await send(request("graphql", method: "POST", body: body))
+        let env: GQLEnvelope<T>
+        do { env = try JSONDecoder().decode(GQLEnvelope<T>.self, from: data) }
+        catch { throw GitHubError.decoding(String(describing: error)) }
+        let warnings = (env.errors ?? []).map(\.message)
+        guard let d = env.data else { throw GitHubError.graphQL(warnings.first ?? "GraphQL 응답에 데이터가 없습니다") }
+        return (d, warnings)
+    }
+}

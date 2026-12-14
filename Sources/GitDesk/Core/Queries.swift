@@ -1,0 +1,128 @@
+import Foundation
+
+/// GraphQL 쿼리 모음. 1단계는 읽기 전용이라 mutation 이 없다.
+enum Q {
+    static let viewer = """
+    query { viewer { id login organizations(first: 100) { nodes { id login } } } }
+    """
+
+    private static let repoFragment = """
+    fragment R on Repository {
+      id name nameWithOwner owner { login } description url homepageUrl
+      isPrivate isArchived isFork stargazerCount pushedAt
+      primaryLanguage { name color }
+      defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } }
+      issues(states: OPEN) { totalCount }
+      pullRequests(states: OPEN) { totalCount }
+      repositoryTopics(first: 10) { nodes { topic { name } } }
+    }
+    """
+
+    static let viewerRepos = """
+    query($after: String) {
+      viewer {
+        repositories(first: 100, after: $after, ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], orderBy: {field: PUSHED_AT, direction: DESC}) {
+          pageInfo { hasNextPage endCursor }
+          nodes { ...R }
+        }
+      }
+    }
+    """ + repoFragment
+
+    static let orgRepos = """
+    query($o: String!, $after: String) {
+      organization(login: $o) {
+        repositories(first: 100, after: $after, orderBy: {field: PUSHED_AT, direction: DESC}) {
+          pageInfo { hasNextPage endCursor }
+          nodes { ...R }
+        }
+      }
+    }
+    """ + repoFragment
+
+    private static let searchNodes = """
+    nodes {
+      ... on Issue { kind: __typename id title number url updatedAt state repository { nameWithOwner } author { login } assignees(first: 4) { nodes { login } } }
+      ... on PullRequest { kind: __typename id title number url updatedAt state isDraft reviewDecision mergeable repository { nameWithOwner } author { login } assignees(first: 4) { nodes { login } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+    }
+    """
+
+    static let dashboard = """
+    query($a: String!, $b: String!, $c: String!) {
+      review: search(query: $a, type: ISSUE, first: 30) { issueCount \(searchNodes) }
+      mine: search(query: $b, type: ISSUE, first: 30) { issueCount \(searchNodes) }
+      assigned: search(query: $c, type: ISSUE, first: 30) { issueCount \(searchNodes) }
+    }
+    """
+
+    static let repoWork = """
+    query($o: String!, $n: String!) {
+      repository(owner: $o, name: $n) {
+        issues(first: 30, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) {
+          totalCount
+          nodes { kind: __typename id number title url updatedAt state author { login } assignees(first: 3) { nodes { login } } labels(first: 4) { nodes { name color } } comments { totalCount } }
+        }
+        pullRequests(first: 30, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) {
+          totalCount
+          nodes { kind: __typename id number title url updatedAt state isDraft reviewDecision mergeable headRefName baseRefName additions deletions author { login } assignees(first: 3) { nodes { login } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+        }
+      }
+    }
+    """
+
+    private static let projectFragment = """
+    fragment P on ProjectV2 {
+      id number title shortDescription url closed updatedAt
+      items { totalCount }
+      repositories(first: 20) { nodes { nameWithOwner } }
+    }
+    """
+
+    static let projects = """
+    query {
+      viewer {
+        projectsV2(first: 50, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...P } }
+        organizations(first: 50) {
+          nodes { id login projectsV2(first: 40, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...P } } }
+        }
+      }
+    }
+    """ + projectFragment
+
+    static let projectDetail = """
+    query($id: ID!, $after: String) {
+      node(id: $id) {
+        ... on ProjectV2 {
+          id number title shortDescription url closed
+          owner { ... on User { login } ... on Organization { login } }
+          repositories(first: 50) { nodes { nameWithOwner } }
+          fields(first: 50) {
+            nodes {
+              ... on ProjectV2SingleSelectField { id name dataType options { id name color } }
+              ... on ProjectV2Field { id name dataType }
+              ... on ProjectV2IterationField { id name dataType }
+            }
+          }
+          items(first: 100, after: $after) {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              id type isArchived updatedAt
+              fieldValues(first: 40) {
+                nodes {
+                  ... on ProjectV2ItemFieldSingleSelectValue { optionId field { ... on ProjectV2SingleSelectField { id } } }
+                  ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2Field { id } } }
+                  ... on ProjectV2ItemFieldIterationValue { startDate duration field { ... on ProjectV2IterationField { id } } }
+                }
+              }
+              content {
+                ... on DraftIssue { kind: __typename title }
+                ... on Issue { kind: __typename id title number url state updatedAt repository { nameWithOwner } assignees(first: 4) { nodes { login } } labels(first: 4) { nodes { name color } } }
+                ... on PullRequest { kind: __typename id title number url state isDraft updatedAt reviewDecision repository { nameWithOwner } assignees(first: 4) { nodes { login } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+              }
+            }
+          }
+        }
+      }
+    }
+    """
+}

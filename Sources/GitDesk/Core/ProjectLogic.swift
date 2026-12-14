@@ -1,0 +1,112 @@
+import Foundation
+
+/// 간트·기한 계산에 쓰는 기간 기준.
+enum SpanConfig: Hashable {
+    case dates(start: PField?, end: PField?)
+    case iteration(PField)
+
+    /// UserDefaults 저장용 문자열 ("d:<시작>|<종료>" 또는 "it:<필드>")
+    var key: String {
+        switch self {
+        case let .dates(a, b): return "d:\(a?.id ?? "")|\(b?.id ?? "")"
+        case let .iteration(f): return "it:\(f.id)"
+        }
+    }
+}
+
+struct Span: Hashable {
+    let start: Date
+    let end: Date
+}
+
+private let doneWords = ["done", "완료", "closed", "shipped", "종료", "released", "merged"]
+
+extension Project {
+    var singleFields: [PField] { fields.filter { $0.dataType == "SINGLE_SELECT" } }
+    var dateFields: [PField] { fields.filter { $0.dataType == "DATE" } }
+    var iterationFields: [PField] { fields.filter { $0.dataType == "ITERATION" } }
+
+    var statusField: PField? {
+        let s = singleFields
+        return s.first { let n = $0.name.lowercased(); return n == "status" || n.contains("상태") } ?? s.first
+    }
+
+    func field(_ id: String?) -> PField? {
+        guard let id else { return nil }
+        return fields.first { $0.id == id }
+    }
+
+    /// 사용자가 고른 기준이 있으면 그것, 없으면 이름으로 추정 (Start/Target date 등).
+    func spanConfig(_ pref: String?) -> SpanConfig? {
+        let ds = dateFields, its = iterationFields
+        if let pref {
+            if pref.hasPrefix("it:"), let f = its.first(where: { "it:" + $0.id == pref }) { return .iteration(f) }
+            if pref.hasPrefix("d:") {
+                let parts = pref.dropFirst(2).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                let a = ds.first { $0.id == parts.first }
+                let b = ds.first { $0.id == (parts.count > 1 ? parts[1] : "") }
+                if a != nil || b != nil { return .dates(start: a, end: b) }
+            }
+        }
+        let st = ds.first { let n = $0.name.lowercased(); return n.contains("start") || n.contains("시작") }
+        let en = ds.first { f in
+            let n = f.name.lowercased()
+            return ["target", "end", "due", "마감", "종료", "목표"].contains { n.contains($0) }
+        }
+        if st != nil || en != nil { return .dates(start: st ?? en, end: en ?? st) }
+        if let first = ds.first { return .dates(start: first, end: ds.count > 1 ? ds[1] : first) }
+        if let it = its.first { return .iteration(it) }
+        return nil
+    }
+
+    func span(_ x: PItem, _ cfg: SpanConfig?) -> Span? {
+        guard let cfg else { return nil }
+        switch cfg {
+        case let .iteration(f):
+            guard let v = x.iters[f.id], let s = Fmt.day(v.start) else { return nil }
+            return Span(start: s, end: Day.add(s, max(v.duration - 1, 0)))
+        case let .dates(a, b):
+            let av = a.flatMap { x.dates[$0.id] }, bv = b.flatMap { x.dates[$0.id] }
+            guard let s = Fmt.day(av ?? bv), let e = Fmt.day(bv ?? av) else { return nil }
+            return e < s ? Span(start: e, end: s) : Span(start: s, end: e)
+        }
+    }
+
+    func option(_ f: PField?, _ x: PItem) -> OptionNode? {
+        guard let f, let oid = x.single[f.id] else { return nil }
+        return f.options.first { $0.id == oid }
+    }
+
+    func optionName(_ f: PField?, _ x: PItem) -> String { option(f, x)?.name ?? "" }
+
+    func isDone(_ x: PItem) -> Bool {
+        if x.work.isClosed { return true }
+        guard let name = option(statusField, x)?.name.lowercased() else { return false }
+        return doneWords.contains { name.contains($0) }
+    }
+
+    func isLate(_ x: PItem, _ cfg: SpanConfig?) -> Bool {
+        guard !isDone(x), let sp = span(x, cfg) else { return false }
+        return sp.end < Day.today
+    }
+
+    var assignees: [String] { Array(Set(items.flatMap(\.work.assignees))).sorted() }
+    var itemRepos: [String] { Array(Set(items.compactMap(\.work.repo))).sorted() }
+}
+
+struct FollowRef: Identifiable, Hashable {
+    let project: Project
+    let item: PItem
+    let span: Span?
+    var id: String { project.id + "/" + item.id }
+
+    static func == (a: FollowRef, b: FollowRef) -> Bool { a.id == b.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
+}
+
+struct Followups {
+    var late: [FollowRef] = []
+    var soon: [FollowRef] = []
+    var noOwner: [FollowRef] = []
+    var stale: [FollowRef] = []
+}

@@ -1,0 +1,328 @@
+import SwiftUI
+
+/// 2. 저장소: 왼쪽 목록 + 오른쪽 상세 (PR·이슈 / CI / 프로젝트)
+struct ReposView: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        HSplitView {
+            RepoListView()
+                .frame(minWidth: 320, idealWidth: 380, maxWidth: 520)
+            Group {
+                if let nwo = store.selectedRepo, let r = store.repos?.first(where: { $0.nwo == nwo }) {
+                    RepoDetailView(repo: r).id(r.nwo)
+                } else {
+                    ContentUnavailableView("저장소를 고르세요", systemImage: "books.vertical",
+                                           description: Text("왼쪽에서 저장소를 고르면 PR·이슈·CI가 여기에 나옵니다."))
+                }
+            }
+            .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationTitle("저장소")
+        .navigationSubtitle(store.repos.map { "개인·조직 \($0.count)개" } ?? "")
+    }
+}
+
+private enum RepoSort: String, CaseIterable, Identifiable {
+    case pushed = "최근 푸시순", name = "이름순", work = "이슈·PR 많은 순", stars = "스타순"
+    var id: String { rawValue }
+}
+
+private enum Visibility: String, CaseIterable, Identifiable {
+    case all = "공개·비공개", pub = "공개만", priv = "비공개만"
+    var id: String { rawValue }
+}
+
+struct RepoListView: View {
+    @Environment(AppStore.self) private var store
+    @State private var query = ""
+    @State private var owner = ""
+    @State private var visibility: Visibility = .all
+    @State private var sort: RepoSort = .pushed
+    @State private var favOnly = false
+    @State private var showArchived = false
+
+    private var filtered: [Repo] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        var list = (store.repos ?? []).filter { r in
+            (showArchived || !r.isArchived)
+                && (owner.isEmpty || r.owner == owner)
+                && (visibility == .all || (visibility == .priv) == r.isPrivate)
+                && (!favOnly || store.favorites.contains(r.nwo))
+                && (q.isEmpty || "\(r.nwo) \(r.desc) \(r.topics.joined(separator: " ")) \(r.language ?? "")".lowercased().contains(q))
+        }
+        switch sort {
+        case .pushed: list.sort { ($0.pushed ?? .distantPast) > ($1.pushed ?? .distantPast) }
+        case .name: list.sort { $0.nwo.localizedCaseInsensitiveCompare($1.nwo) == .orderedAscending }
+        case .work: list.sort { $0.openIssues + $0.openPRs > $1.openIssues + $1.openPRs }
+        case .stars: list.sort { $0.stars > $1.stars }
+        }
+        return list
+    }
+
+    var body: some View {
+        @Bindable var store = store
+        let owners = Array(Set((store.repos ?? []).map(\.owner))).sorted()
+
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("이름, 설명, 토픽, 언어로 찾기", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                HStack(spacing: 6) {
+                    Picker("소유자", selection: $owner) {
+                        Text("모든 소유자").tag("")
+                        ForEach(owners, id: \.self) { Text($0).tag($0) }
+                    }
+                    Picker("공개 범위", selection: $visibility) {
+                        ForEach(Visibility.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    Picker("정렬", selection: $sort) {
+                        ForEach(RepoSort.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                }
+                .labelsHidden()
+                .controlSize(.small)
+                HStack(spacing: 14) {
+                    Toggle("즐겨찾기만", isOn: $favOnly)
+                    Toggle("보관됨 포함", isOn: $showArchived)
+                }
+                .toggleStyle(.checkbox)
+                .font(.caption)
+            }
+            .padding(10)
+            .background(.bar)
+            Divider()
+
+            if store.repos == nil {
+                Spacer()
+                ProgressView("개인·조직 저장소를 불러오는 중").controlSize(.small)
+                Spacer()
+            } else if let err = store.reposError, (store.repos ?? []).isEmpty {
+                Spacer()
+                Text(err).foregroundStyle(Palette.red).padding()
+                Spacer()
+            } else {
+                let list = filtered
+                if list.isEmpty {
+                    ContentUnavailableView("조건에 맞는 저장소가 없습니다", systemImage: "magnifyingglass")
+                } else {
+                    List(list, id: \.nwo, selection: $store.selectedRepo) { r in
+                        RepoListRow(repo: r)
+                    }
+                    .listStyle(.inset)
+                }
+            }
+        }
+    }
+}
+
+struct RepoListRow: View {
+    @Environment(AppStore.self) private var store
+    let repo: Repo
+
+    var body: some View {
+        let fav = store.favorites.contains(repo.nwo)
+        HStack(alignment: .top, spacing: 8) {
+            Button { store.toggleFavorite(repo.nwo) } label: {
+                Image(systemName: fav ? "star.fill" : "star")
+                    .foregroundStyle(fav ? Palette.yellow : .secondary)
+            }
+            .buttonStyle(.plain)
+            .help(fav ? "즐겨찾기 해제" : "즐겨찾기 (이 Mac에만 저장)")
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 4) {
+                    Text(repo.owner + "/").foregroundStyle(.secondary)
+                    Text(repo.name).fontWeight(.semibold)
+                    if repo.isPrivate { Chip(text: "비공개") }
+                    if repo.isArchived { Chip(text: "보관됨") }
+                }
+                .lineLimit(1)
+                HStack(spacing: 8) {
+                    if repo.ci != nil { Dot(color: ciColor(repo.ci)).help(ciLabel(repo.ci)) }
+                    if let l = repo.language { Text(l) }
+                    Text("이슈 \(repo.openIssues)")
+                    Text("PR \(repo.openPRs)")
+                    if let p = repo.pushed { Text(Fmt.rel(p) + " 푸시") }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 3)
+    }
+}
+
+private enum RepoTab: String, CaseIterable, Identifiable {
+    case work = "PR·이슈", ci = "CI", projects = "프로젝트"
+    var id: String { rawValue }
+}
+
+struct RepoDetailView: View {
+    @Environment(AppStore.self) private var store
+    let repo: Repo
+    @State private var tab: RepoTab = .work
+    @State private var work: RepoWork?
+    @State private var workError: String?
+    @State private var runs: [RunNode]?
+    @State private var runsError: String?
+
+    private var linkedProjects: [ProjectSummary] {
+        (store.projects ?? []).filter { $0.repos.contains(repo.nwo) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
+                    Text(repo.nwo).font(.system(size: 18, weight: .bold)).textSelection(.enabled)
+                    if repo.isPrivate { Chip(text: "비공개") }
+                    if repo.isFork { Chip(text: "포크") }
+                    if repo.isArchived { Chip(text: "보관됨") }
+                    CIChip(state: repo.ci)
+                    ForEach(repo.topics.prefix(4), id: \.self) { Chip(text: $0) }
+                }
+                Text(repo.desc.isEmpty ? "설명 없음" : repo.desc)
+                    .foregroundStyle(repo.desc.isEmpty ? .secondary : .primary)
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
+                    stat("\(repo.openPRs)", "열린 PR")
+                    stat("\(repo.openIssues)", "열린 이슈")
+                    stat(repo.branch ?? "–", "기본 브랜치")
+                    stat(repo.language ?? "–", "언어")
+                    stat("\(repo.stars)", "스타")
+                    stat(repo.pushed.map { Fmt.rel($0) } ?? "–", "최근 푸시")
+                }
+
+                HStack(spacing: 8) {
+                    Button("GitHub에서 열기") { store.open(repo.url) }.buttonStyle(.borderedProminent)
+                    Button("클론 URL 복사") { store.copy((repo.url?.absoluteString ?? "") + ".git") }
+                    Button("연결된 프로젝트 \(linkedProjects.count)") { tab = .projects }
+                }
+
+                Picker("", selection: $tab) {
+                    ForEach(RepoTab.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+
+                switch tab {
+                case .work: workTab
+                case .ci: ciTab(limit: nil)
+                case .projects: projectsTab
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 18)
+        }
+        // 저장소를 바꾸거나 새로고침(수동·10분 자동)이 끝나면 다시 불러온다.
+        .task(id: "\(repo.nwo)@\(store.lastRefresh?.timeIntervalSince1970 ?? 0)") { await load() }
+    }
+
+    private func load() async {
+        do { work = try await store.loadRepoWork(repo.nwo); workError = nil } catch { workError = error.localizedDescription }
+        do { runs = try await store.loadRuns(repo.nwo); runsError = nil } catch { runsError = error.localizedDescription; runs = [] }
+    }
+
+    private func stat(_ v: String, _ l: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(v).font(.system(size: 15, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
+            Text(l).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
+    }
+
+    @ViewBuilder
+    private var workTab: some View {
+        if let workError {
+            Text(workError).foregroundStyle(Palette.red)
+        } else if let work {
+            Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 14) {
+                GridRow {
+                    Panel(title: "열린 PR \(work.prTotal)") {
+                        if work.prs.isEmpty { EmptyLine(text: "열린 PR이 없습니다") }
+                        ForEach(work.prs) { w in PanelDivider(); WorkRow(work: w, showRepo: false) }
+                    }
+                    Panel(title: "열린 이슈 \(work.issueTotal)") {
+                        if work.issues.isEmpty { EmptyLine(text: "열린 이슈가 없습니다") }
+                        ForEach(work.issues) { w in PanelDivider(); WorkRow(work: w, showRepo: false) }
+                    }
+                }
+            }
+            ciTab(limit: 3)
+        } else {
+            LoadingLine(text: "PR·이슈를 불러오는 중")
+        }
+    }
+
+    @ViewBuilder
+    private func ciTab(limit: Int?) -> some View {
+        Panel(title: limit == nil ? "GitHub Actions 실행 기록" : "최근 CI 실행 (GitHub Actions)") {
+            if let runsError {
+                EmptyLine(text: runsError)
+            } else if let runs {
+                if runs.isEmpty { EmptyLine(text: "GitHub Actions 실행 기록이 없습니다") }
+                ForEach(limit.map { Array(runs.prefix($0)) } ?? runs) { r in
+                    PanelDivider()
+                    RunRow(run: r)
+                }
+                if let limit, runs.count > limit {
+                    PanelDivider()
+                    Button("CI 탭에서 전체 보기") { tab = .ci }
+                        .buttonStyle(.link)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                }
+            } else {
+                LoadingLine(text: "실행 기록을 불러오는 중")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var projectsTab: some View {
+        Panel(title: "이 저장소가 연결된 프로젝트", count: "\(linkedProjects.count)") {
+            if linkedProjects.isEmpty { EmptyLine(text: "연결된 프로젝트가 없습니다") }
+            ForEach(linkedProjects) { p in
+                PanelDivider()
+                Button { store.section = .project(p.id) } label: {
+                    HStack {
+                        Image(systemName: "rectangle.split.3x1").foregroundStyle(Palette.blue)
+                        Text(p.title)
+                        Text(p.owner).font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("항목 \(p.itemCount)").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+struct RunRow: View {
+    @Environment(AppStore.self) private var store
+    let run: RunNode
+
+    var body: some View {
+        Button { store.open(URL(string: run.html_url)) } label: {
+            HStack(spacing: 10) {
+                Dot(color: ciColor(run.stateForDot))
+                Text("\(run.name ?? "워크플로") · \(run.display_title ?? "")").lineLimit(1)
+                Spacer()
+                Text(run.head_branch ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(run.conclusion ?? run.status ?? "").font(.caption).foregroundStyle(.secondary)
+                Text(Fmt.rel(Fmt.date(run.updated_at))).font(.caption).foregroundStyle(.secondary).frame(width: 70, alignment: .trailing)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("GitHub에서 실행 기록 열기")
+    }
+}
