@@ -152,7 +152,9 @@ final class HomePreferences {
     }
 
     func review(_ rows: [HomeProject]) {
-        for row in rows { settings.checked[row.id] = row.project.loadedAt }
+        var checked = settings.checked
+        for row in rows { checked[row.id] = row.project.loadedAt }
+        settings.checked = checked
     }
 
     func save(name: String) {

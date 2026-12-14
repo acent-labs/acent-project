@@ -55,8 +55,8 @@ struct ProjectHomeView: View {
                 } label: {
                     Label(home.checked.isEmpty ? "확인 기준 설정" : "여기까지 확인", systemImage: "checkmark.circle")
                 }
-                .disabled(!complete || all.isEmpty)
-                .help("모든 프로젝트를 마지막으로 불러온 시점을 기준으로 이후 변경된 카드를 모아 봅니다.")
+                .disabled(store.isRefreshing || store.projectsError != nil || all.isEmpty)
+                .help("조회에 성공한 프로젝트별로 마지막으로 불러온 시점 이후 변경된 카드를 모아 봅니다.")
             }
             .padding(.horizontal, 18).padding(.vertical, 12)
             .background(.bar)

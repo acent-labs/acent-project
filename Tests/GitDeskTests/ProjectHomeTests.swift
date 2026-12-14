@@ -8,6 +8,7 @@ private actor ProjectServer {
     var date = "2026-12-13"
     var writes = 0
     var cardLoads = 0
+    var issueState = "OPEN"
 
     init(_ mode: Mode) { self.mode = mode }
 
@@ -73,7 +74,7 @@ private actor ProjectServer {
                 ["field":["id":"priority"], "optionId":target ? priority : "low"],
                 ["field":["id":"due"], "date":target ? date : "2026-12-13"]
             ]
-            let content = ["id":"work", "kind":"Issue", "title":"Shared issue", "state":"OPEN"]
+            let content = ["id":"work", "kind":"Issue", "title":"Shared issue", "state":issueState]
             let item: [String: Any] = ["id":"card-\(index)", "type":"ISSUE", "isArchived":false, "fieldValues":page(values), "content":content]
             let next = mode == .pages && id == "A" && index < 11 ? "\(index + 1)" : nil
             node["fields"] = page(fields)
@@ -82,6 +83,21 @@ private actor ProjectServer {
             if mode == .partial { node["items"] = ["nodes":[item,NSNull()] as [Any]] }
             cardLoads += 1
             data = ["node":node]
+        case IssueAPI.detail, IssueAPI.update:
+            if variables["input"] != nil {
+                let input = try XCTUnwrap(variables["input"] as? [String: Any])
+                XCTAssertEqual(input["id"] as? String, "work")
+                issueState = try XCTUnwrap(input["state"] as? String)
+            }
+            let row: [String: Any] = [
+                "id":"work", "title":"Shared issue", "number":42, "state":issueState,
+                "repository":["id":"repo", "nameWithOwner":"demo/app", "isArchived":false] as [String:Any],
+                "url":"https://example.org/issues/42", "updatedAt":"2026-12-14T12:00:00Z",
+                "labels":page([]), "assignees":page([]), "comments":["totalCount":0],
+                "locked":false, "viewerCanUpdate":true, "viewerCanAssign":true, "viewerCanLabel":true,
+                "viewerCanSetMilestone":true, "viewerCanClose":true, "viewerCanReopen":true
+            ]
+            data = variables["input"] != nil ? ["result":["issue":row]] : ["node":row]
         case Q.updateStatus:
             let input = try XCTUnwrap(variables["input"] as? [String: Any])
             XCTAssertEqual(input["projectId"] as? String, "A")
@@ -136,6 +152,20 @@ final class ProjectHomeTests: XCTestCase {
             let loads = await server.cardLoads
             XCTAssertLessThanOrEqual(loads, 2)
         }
+    }
+
+    func testClosingLinkedIssueRefreshesHomeWithoutManualReload() async throws {
+        let (store, _) = await setup(.noAccess)
+        let desk = try XCTUnwrap(store.issues)
+        await desk.show("work")
+        XCTAssertEqual(store.homeProjects.first?.count(.open), 1)
+        await desk.toggleState(try XCTUnwrap(desk.selected))
+        XCTAssertEqual(desk.selected?.state, "CLOSED")
+        for _ in 0..<100 where store.homeProjects.first?.count(.done) != 1 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(store.homeProjects.first?.count(.done), 1)
+        XCTAssertEqual(store.homeProjects.first?.count(.open), 0)
     }
 
     func testFieldWritesAreVerifiedEvenAfterLostResponse() async throws {

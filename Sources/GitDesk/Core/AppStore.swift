@@ -124,12 +124,11 @@ final class AppStore {
             client = c
             login = who.login
             home = HomePreferences(account: login)
-            issues?.onIssueSaved = { [weak self] issueID in
+            issues = IssueWorkspace(client: c, login: who.login) { [weak self] issueID in
                 Task { await self?.refreshContainingProjects(issueID, connection: id) }
             }
             scopes = who.scopes
             authLabel = label
-            issues = IssueWorkspace(client: c, login: who.login)
             auth = .ready
             await refreshAll()
         } catch {

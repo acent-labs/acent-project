@@ -18,7 +18,7 @@ struct IssueChoices {
 final class IssueWorkspace {
     let login: String
     private let client: GitHubClient
-    var onIssueSaved: ((String) -> Void)?
+    private let onIssueSaved: ((String) -> Void)?
     private var active = true
     var filter = IssueFilter()
     private(set) var rows: [DeskIssue] = []
@@ -45,9 +45,10 @@ final class IssueWorkspace {
     private var loadedState: IssueStateFilter?
     private(set) var retryPage = false
 
-    init(client: GitHubClient, login: String) {
+    init(client: GitHubClient, login: String, onIssueSaved: ((String) -> Void)? = nil) {
         self.client = client
         self.login = login
+        self.onIssueSaved = onIssueSaved
     }
 
     var selected: DeskIssue? { selectedID.flatMap { details[$0] } }
