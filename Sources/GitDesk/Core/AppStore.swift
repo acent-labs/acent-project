@@ -83,6 +83,7 @@ final class AppStore {
         let c = GitHubClient(token: r.token)
         do {
             let who = try await c.whoami()
+            if who.login != login { resetAccountData() }
             client = c
             login = who.login
             scopes = who.scopes
@@ -99,8 +100,27 @@ final class AppStore {
         let t = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         Auth.savePAT(t)
-        if authSource == .gh { authSource = .auto }
+        // 방금 넣은 토큰을 실제로 쓰도록 (자동이면 gh 로그인이 먼저 잡힌다)
+        authSource = .pat
         await connect()
+    }
+
+    /// 계정이 바뀌면 앞 계정의 데이터와 화면 선택을 모두 비운다.
+    private func resetAccountData() {
+        repos = nil
+        reposError = nil
+        dash = nil
+        dashError = nil
+        projects = nil
+        projectsError = nil
+        projectCache = [:]
+        projectErrors = [:]
+        orgs = []
+        warnings = []
+        selectedRepo = nil
+        openItem = nil
+        section = .dashboard
+        lastRefresh = nil
     }
 
     // MARK: 불러오기

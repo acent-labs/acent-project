@@ -215,12 +215,13 @@ struct RepoDetailView: View {
             .padding(.horizontal, 22)
             .padding(.vertical, 18)
         }
-        .task(id: repo.nwo) { await load() }
+        // 저장소를 바꾸거나 새로고침(수동·10분 자동)이 끝나면 다시 불러온다.
+        .task(id: "\(repo.nwo)@\(store.lastRefresh?.timeIntervalSince1970 ?? 0)") { await load() }
     }
 
     private func load() async {
-        do { work = try await store.loadRepoWork(repo.nwo) } catch { workError = error.localizedDescription }
-        do { runs = try await store.loadRuns(repo.nwo) } catch { runsError = error.localizedDescription; runs = [] }
+        do { work = try await store.loadRepoWork(repo.nwo); workError = nil } catch { workError = error.localizedDescription }
+        do { runs = try await store.loadRuns(repo.nwo); runsError = nil } catch { runsError = error.localizedDescription; runs = [] }
     }
 
     private func stat(_ v: String, _ l: String) -> some View {
