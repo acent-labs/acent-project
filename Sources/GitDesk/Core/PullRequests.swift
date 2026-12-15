@@ -22,6 +22,27 @@ enum MergeMethod: String, CaseIterable, Identifiable {
 }
 
 struct PullDetail: Decodable {
+    struct CheckRestriction: OptionSet, Decodable {
+        let rawValue: Int
+        static let rollup = Self(rawValue: 1)
+        static let reviewCommit = Self(rawValue: 2)
+        static let unscoped = Self(rawValue: 4)
+
+        var omitted: Self {
+            contains(.unscoped) ? [.rollup, .reviewCommit] : self
+        }
+
+        var message: String {
+            if contains(.unscoped) {
+                return "부분 조회 · 읽기 전용 · 오류 경로가 불분명해 최근 리뷰 커밋과 검사 결과를 제외했습니다."
+            }
+            var missing: [String] = []
+            if contains(.reviewCommit) { missing.append("내 최근 리뷰의 커밋 (node.viewerLatestReview.commit)") }
+            if contains(.rollup) { missing.append("검사 결과 (node.statusCheckRollup)") }
+            return "부분 조회 · 읽기 전용 · \(missing.joined(separator: " 및 ")) 확인 불가"
+        }
+    }
+
     struct Repository: Decodable {
         let nameWithOwner: String
         let isArchived: Bool
@@ -36,7 +57,7 @@ struct PullDetail: Decodable {
         struct Commit: Decodable { let oid: String }
         let id: String
         let state: String
-        let commit: Commit?
+        var commit: Commit?
     }
 
     let id: String
@@ -54,9 +75,10 @@ struct PullDetail: Decodable {
     let isDraft: Bool
     let locked: Bool
     let viewerDidAuthor: Bool
-    let viewerLatestReview: Review?
+    private(set) var viewerLatestReview: Review?
     let reviewDecision: String?
-    let statusCheckRollup: RollupNode?
+    private(set) var statusCheckRollup: RollupNode?
+    private(set) var checkRestriction: CheckRestriction?
     let mergeable: String
     let mergeStateStatus: String
     let isInMergeQueue: Bool
@@ -66,7 +88,14 @@ struct PullDetail: Decodable {
     let comments: CountNode
 
     var target: PullTarget { PullTarget(id: id, repo: repository.nameWithOwner, number: number) }
-    var canComment: Bool { !repository.isArchived && (!locked || repository.writable) }
+    var canComment: Bool { checkRestriction == nil && !repository.isArchived && (!locked || repository.writable) }
+
+    mutating func restrictChecks(_ reason: CheckRestriction) {
+        if reason.omitted.contains(.rollup) { statusCheckRollup = nil }
+        if reason.omitted.contains(.reviewCommit) { viewerLatestReview?.commit = nil }
+        checkRestriction = reason
+    }
+
     var approved: Bool {
         viewerLatestReview?.state == "APPROVED" && viewerLatestReview?.commit?.oid == headRefOid
     }
@@ -82,6 +111,7 @@ struct PullDetail: Decodable {
     }
 
     var approvalBlock: String? {
+        if checkRestriction != nil { return "부분 조회 중에는 승인할 수 없습니다." }
         if repository.isArchived || state != "OPEN" { return "열린 PR만 승인할 수 있습니다." }
         if viewerDidAuthor { return "본인이 작성한 PR입니다." }
         if isDraft { return "초안 상태입니다." }
@@ -91,6 +121,7 @@ struct PullDetail: Decodable {
     }
 
     var mergeBlock: String? {
+        if checkRestriction != nil { return "부분 조회 중에는 병합할 수 없습니다." }
         if state != "OPEN" { return state == "MERGED" ? "병합된 PR입니다." : "닫힌 PR입니다." }
         if !repository.writable { return "저장소에 쓰기 권한이 필요합니다." }
         if isDraft { return "초안 상태입니다." }
@@ -126,12 +157,12 @@ struct PullFile: Decodable, Identifiable {
 
 enum PullAPI {
     static let detail = """
-    query PullDetail($id: ID!) {
+    query PullDetail($id: ID!, $withChecks: Boolean!, $withReviewCommit: Boolean!) {
       node(id: $id) { ... on PullRequest {
         id number title url author { login } state body isDraft locked
         headRefName headRefOid baseRefName baseRefOid viewerDidAuthor
-        viewerLatestReview { id state commit { oid } }
-        reviewDecision statusCheckRollup { state } mergeable mergeStateStatus isInMergeQueue
+        viewerLatestReview { id state commit @include(if: $withReviewCommit) { oid } }
+        reviewDecision statusCheckRollup @include(if: $withChecks) { state } mergeable mergeStateStatus isInMergeQueue
         changedFiles additions deletions comments { totalCount }
         repository { nameWithOwner viewerPermission isArchived mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed }
       } }
@@ -158,16 +189,49 @@ enum PullAPI {
 
 extension GitHubClient {
     func pull(_ target: PullTarget) async throws -> PullDetail {
-        let (response, errors): (NodeData<PullDetail>, [String]) = try await graphQL(PullAPI.detail, ["id": target.id])
-        guard let detail = response.node, detail.target == target, errors.isEmpty else {
-            throw GitHubError.graphQL(errors.first ?? "저장소와 PR 번호를 확인할 수 없습니다.")
+        func fetch(omitting fields: PullDetail.CheckRestriction = []) async throws -> GQLEnvelope<NodeData<PullDetail>> {
+            try Task.checkCancellation()
+            let variables: [String: Any] = ["id": target.id, "withChecks": !fields.contains(.rollup),
+                                            "withReviewCommit": !fields.contains(.reviewCommit)]
+            let result = try await graphQLEnvelope(PullAPI.detail, variables, as: NodeData<PullDetail>.self)
+            if let node = result.data?.node, node.target != target {
+                throw GitHubError.graphQL("저장소와 PR 번호를 확인할 수 없습니다.")
+            }
+            return result
         }
-        return detail
+
+        let result = try await fetch()
+        var restrictions: PullDetail.CheckRestriction = []
+        for error in result.errors ?? [] {
+            guard let field = error.optionalPullField else { throw GitHubError.graphQL(error.pullDiagnostic) }
+            restrictions.insert(field)
+        }
+        if restrictions.isEmpty {
+            guard let node = result.data?.node else { throw GitHubError.graphQL("PR을 확인할 수 없습니다.") }
+            return node
+        }
+        if !restrictions.contains(.unscoped), var node = result.data?.node {
+            node.restrictChecks(restrictions)
+            return node
+        }
+        let omitted = restrictions.omitted
+        let reduced = try await fetch(omitting: omitted)
+        for error in reduced.errors ?? [] {
+            guard let field = error.optionalPullField, field != .unscoped, !omitted.contains(field) else {
+                throw GitHubError.graphQL(error.pullDiagnostic)
+            }
+            restrictions.insert(field)
+        }
+        guard var node = reduced.data?.node else { throw GitHubError.graphQL("PR 기본 정보를 확인할 수 없습니다.") }
+        node.restrictChecks(restrictions)
+        return node
     }
 
     func pullComments(_ target: PullTarget) async throws -> [IssueComment] {
         struct Thread: Decodable { let comments: Conn<IssueComment> }
-        return try await issuePages(PullAPI.comments, id: target.id) { (node: Thread) in node.comments }
+        return try await issuePages(PullAPI.comments, id: target.id, describeError: { $0.pullDiagnostic }) {
+            (node: Thread) in node.comments
+        }
     }
 
     func approve(_ pull: PullDetail) async throws -> String {
@@ -197,5 +261,29 @@ extension GitHubClient {
         guard errors.isEmpty, let saved = result.mergePullRequest?.pullRequest, saved.id == pull.id, saved.merged else {
             throw GitHubError.graphQL(errors.first ?? "GitHub에서 병합을 확인하지 못했습니다.")
         }
+    }
+}
+
+private extension GQLErrorItem {
+    var optionalPullField: PullDetail.CheckRestriction? {
+        guard isAccessDenied else { return nil }
+        guard let path, !path.isEmpty else { return .unscoped }
+        let rollup: [PathPart] = [.field("node"), .field("statusCheckRollup")]
+        let commit: [PathPart] = [.field("node"), .field("viewerLatestReview"), .field("commit")]
+        if path == rollup || path == rollup + [.field("state")] { return .rollup }
+        if path == commit || path == commit + [.field("oid")] { return .reviewCommit }
+        return nil
+    }
+
+    var pullDiagnostic: String {
+        let location = (path ?? []).map { part -> String in
+            switch part {
+            case .field(let name): return name
+            case .index(let index): return String(index)
+            case .unknown: return "?"
+            }
+        }.joined(separator: ".")
+        let reason = isAccessDenied ? "현재 연결로 이 정보를 읽을 수 없습니다." : message
+        return location.isEmpty ? reason : "\(reason) (\(location))"
     }
 }

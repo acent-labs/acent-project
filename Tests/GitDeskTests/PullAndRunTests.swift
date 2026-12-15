@@ -73,6 +73,7 @@ private actor DeveloperServer {
             return (try JSONSerialization.data(withJSONObject:body), http)
         }
         if url.path == "/user" { return try response(["login":"tester"]) }
+        if url.path == "/user/repos" { return try response([]) }
         if url.path == "/repos/demo/git-desk/actions/runs/67" {
             XCTAssertEqual(request.httpMethod, "GET")
             reads += 1

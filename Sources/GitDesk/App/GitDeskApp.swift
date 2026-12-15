@@ -3,21 +3,39 @@ import AppKit
 
 @main
 struct GitDeskApp: App {
-    @State private var store = AppStore()
+    @State private var store: AppStore
+    #if GIT_DESK_UPDATER
+    @StateObject private var updates = GitDeskUpdater()
+    #endif
 
     init() {
+        #if GIT_DESK_SPARKLE_TEST
+        GitDeskUpdater.verifyTestBundle()
+        #else
+        _store = State(initialValue: AppStore())
         // swift run 으로 띄울 때도 일반 앱처럼 Dock·메뉴가 보이게 한다.
         NSApplication.shared.setActivationPolicy(.regular)
+        #endif
     }
 
     var body: some Scene {
         WindowGroup("Git Desk") {
             ContentView()
                 .environment(store)
+                .modifier(DeskTypography())
                 .frame(minWidth: 1100, minHeight: 700)
+                #if GIT_DESK_UPDATER
+                .onAppear { updates.start() }
+                #endif
         }
         .defaultSize(width: 1280, height: 820)
         .commands {
+            #if GIT_DESK_UPDATER
+            CommandGroup(after: .appInfo) {
+                Button("업데이트 확인…") { updates.check() }
+                    .disabled(!updates.canCheck)
+            }
+            #endif
             CommandGroup(after: .toolbar) {
                 Button("새로고침") { Task { await store.refreshAll() } }
                     .keyboardShortcut("r")
@@ -28,7 +46,9 @@ struct GitDeskApp: App {
         }
 
         Settings {
-            SettingsView().environment(store)
+            SettingsView()
+                .environment(store)
+                .modifier(DeskTypography())
         }
     }
 }

@@ -1,0 +1,83 @@
+name: Git Desk signed update
+
+on:
+  push:
+    tags: ['v0.5.*']
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: git-desk-stable-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.repository == 'acent-labs/git-desk' &&
+      github.event.repository.private == false &&
+      vars.GIT_DESK_UPDATES_ENABLED == 'true' &&
+      github.ref_type == 'tag' && github.ref_protected
+    runs-on: macos-15
+    environment: git-desk-release
+    permissions:
+      contents: write
+    timeout-minutes: 20
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require reviewed main commit and existing tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/prepare-update.sh plan "$GITHUB_REPOSITORY" "$RELEASE_TAG" 9
+          test "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
+          bash scripts/test-update.sh
+          swift test --disable-automatic-resolution
+      - name: Verify existing draft and publish only matching assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_PUBLIC_KEY: ${{ vars.GIT_DESK_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          test -n "$UPDATE_PUBLIC_KEY"
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo" --jq .visibility)" = public
+          work="$(mktemp -d "$RUNNER_TEMP/gitdesk-verify.XXXXXXXX")"
+          trap 'rm -rf "$work"' EXIT
+          printf '%s' "$UPDATE_PUBLIC_KEY" > "$work/verify.pub"
+          gh api --paginate "$repo/releases?per_page=100" --jq '.[] | {id,tag_name,draft,prerelease}' > "$work/releases"
+          draft="$(jq -sre --arg tag "$RELEASE_TAG" 'map(select(.draft and (.prerelease|not) and .tag_name == $tag)) | if length == 1 then .[0].id else error("Expected one draft") end' "$work/releases")"
+          previous="$(jq -sr '[.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v0\\.5\\.[1-9][0-9]{0,3}$")) | split(".")[2] | tonumber] + [9] | max' "$work/releases")"
+          swiftc -parse-as-library Sources/GitDesk/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
+          release=("$GITHUB_REPOSITORY" "$RELEASE_TAG" "$previous")
+          "$work/check" plan "${release[@]}"
+          feed="$work/appcast.xml"
+          zip="$work/Git-Desk-${RELEASE_TAG#v}-macOS.zip"
+          gh api "$repo/releases/$draft" > "$work/draft.json"
+          jq -e '.draft and (.assets|length == 2)' "$work/draft.json" >/dev/null
+          for asset in "$zip" "$feed"; do
+            asset_id="$(jq -er --arg n "${asset##*/}" '.assets[] | select(.name == $n and .state == "uploaded") | .id' "$work/draft.json")"
+            gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$asset_id" > "$asset"
+            sha="sha256:$(shasum -a 256 "$asset" | cut -d ' ' -f1)"
+            jq -e --arg sha "$sha" --arg id "$asset_id" '.assets[] | select((.id|tostring) == $id) | .digest == $sha' "$work/draft.json" >/dev/null
+          done
+          "$work/check" verify-asset "${release[@]}" "$work/verify.pub" "$feed" "$zip"
+          ditto -x -k "$zip" "$work/extracted"
+          app="$work/extracted/Git Desk.app"
+          source scripts/sparkle-bundle.sh
+          verify_sparkle_bundle "$app" developer-id
+          bash scripts/verify-update-app.sh "$app" "${RELEASE_TAG##*.}"
+          "$work/check" verify-source "${release[@]}" "$app/Contents/Info.plist" "$(git rev-parse HEAD)"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute "$app"
+          "$work/check" verify "${release[@]}" "$app/Contents/Info.plist" "$feed" "$zip"
+          gh api "$repo/releases/$draft" | jq -e --slurpfile before "$work/draft.json" '.draft and (.prerelease|not) and .tag_name == $before[0].tag_name and (.assets | map([.id,.name,.digest,.state])) == ($before[0].assets | map([.id,.name,.digest,.state]))' >/dev/null
+          gh api --method PATCH "$repo/releases/$draft" -F draft=false -f make_latest=true --silent

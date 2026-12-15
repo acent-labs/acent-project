@@ -1,5 +1,65 @@
 import SwiftUI
 
+struct DeskSegments<Value: Hashable>: View {
+    @Environment(\.deskFonts) private var fonts
+    let title: String
+    @Binding var selection: Value
+    let options: [(id: Value, name: String)]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.id) { option in
+                let selected = selection == option.id
+                Button { selection = option.id } label: {
+                    Text(option.name)
+                        .font(fonts.body.weight(selected ? .semibold : .regular))
+                        .foregroundStyle(Color.primary)
+                        .padding(.horizontal, 12).padding(.vertical, 5)
+                        .background(selected ? Color(nsColor: .controlBackgroundColor) : .clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .fixedSize()
+        .padding(3)
+        .background(.quaternary, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+}
+
+struct DeskMenu<Value: Hashable>: View {
+    @Environment(\.deskFonts) private var fonts
+    let title: String
+    @Binding var selection: Value
+    let options: [(id: Value, name: String)]
+
+    var body: some View {
+        let name = options.first { $0.id == selection }?.name ?? title
+        Menu {
+            Picker(title, selection: $selection) {
+                ForEach(options, id: \.id) { option in Text(option.name).tag(option.id) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 7) {
+                Text(name).font(fonts.callout).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(fonts.badge.weight(.medium))
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .foregroundStyle(Color.primary)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(name)
+        .help(name)
+    }
+}
+
 // MARK: - 색
 
 enum Palette {
@@ -53,12 +113,13 @@ func optionColor(_ name: String?) -> Color {
 enum ChipTone { case plain, bad, ok, warn }
 
 struct Chip: View {
+    @Environment(\.deskFonts) private var fonts
     let text: String
     var tone: ChipTone = .plain
 
     var body: some View {
         Text(text)
-            .font(.caption2)
+            .font(fonts.badge)
             .lineLimit(1)
             .padding(.horizontal, 6)
             .padding(.vertical, 1.5)
@@ -138,6 +199,7 @@ struct KindIcon: View {
 }
 
 struct WorkRow: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let work: Work
     var showRepo = true
@@ -154,7 +216,7 @@ struct WorkRow: View {
             }
         } label: {
             HStack(alignment: .top, spacing: 10) {
-                KindIcon(kind: work.kind).font(.system(size: 13)).frame(width: 16).padding(.top, 1)
+                KindIcon(kind: work.kind).font(fonts.body).frame(width: 16).padding(.top, 1)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(work.title).lineLimit(1)
                     HStack(spacing: 6) {
@@ -167,11 +229,11 @@ struct WorkRow: View {
                         ForEach(work.labels.prefix(2), id: \.name) { Chip(text: $0.name) }
                         if let a = work.author { Text("@\(a)") }
                     }
-                    .font(.caption)
+                    .font(fonts.caption)
                     .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                Text(Fmt.rel(work.updated)).font(.caption).foregroundStyle(.secondary)
+                Text(Fmt.rel(work.updated)).font(fonts.caption).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -184,6 +246,7 @@ struct WorkRow: View {
 
 /// 프로젝트 항목 한 줄 (팔로업 목록). 누르면 상세 시트.
 struct FollowRow: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let ref: FollowRef
     var trailing: String = ""
@@ -192,7 +255,7 @@ struct FollowRow: View {
     var body: some View {
         Button { store.openItem = ref } label: {
             HStack(alignment: .top, spacing: 10) {
-                KindIcon(kind: ref.item.work.kind).font(.system(size: 13)).frame(width: 16).padding(.top, 1)
+                KindIcon(kind: ref.item.work.kind).font(fonts.body).frame(width: 16).padding(.top, 1)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(ref.item.work.title).lineLimit(1)
                     HStack(spacing: 6) {
@@ -204,12 +267,12 @@ struct FollowRow: View {
                             Text(ref.item.work.assignees.map { "@" + $0 }.joined(separator: " "))
                         }
                     }
-                    .font(.caption)
+                    .font(fonts.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Text(trailing).font(.caption).foregroundStyle(trailingHot ? Palette.red : .secondary)
+                Text(trailing).font(fonts.caption).foregroundStyle(trailingHot ? Palette.red : .secondary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -220,6 +283,7 @@ struct FollowRow: View {
 }
 
 struct Panel<Content: View>: View {
+    @Environment(\.deskFonts) private var fonts
     let title: String
     var count: String = ""
     var hot = false
@@ -228,9 +292,9 @@ struct Panel<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(title).font(.system(size: 13, weight: .bold))
+                Text(title).font(fonts.headline)
                 Spacer()
-                Text(count).font(.system(size: 12, weight: .semibold)).foregroundStyle(hot ? Palette.red : .secondary)
+                Text(count).font(fonts.callout.weight(.semibold)).foregroundStyle(hot ? Palette.red : .secondary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
@@ -246,10 +310,11 @@ struct PanelDivider: View {
 }
 
 struct EmptyLine: View {
+    @Environment(\.deskFonts) private var fonts
     let text: String
     var body: some View {
         Text(text)
-            .font(.callout)
+            .font(fonts.callout)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
@@ -258,46 +323,50 @@ struct EmptyLine: View {
 }
 
 struct LoadingLine: View {
+    @Environment(\.deskFonts) private var fonts
     var text = "불러오는 중"
     var body: some View {
         HStack(spacing: 8) { ProgressView().controlSize(.small); Text(text).foregroundStyle(.secondary) }
-            .font(.callout)
+            .font(fonts.callout)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
     }
 }
 
 struct Tile: View {
+    @Environment(\.deskFonts) private var fonts
     let value: String
     let label: String
     var hot = false
     var action: (() -> Void)?
 
     var body: some View {
-        Button { action?() } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(value).font(.system(size: 26, weight: .bold)).foregroundStyle(hot ? Palette.red : .primary)
-                Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(hot ? Palette.red.opacity(0.07) : Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(hot ? Palette.red.opacity(0.25) : Color.primary.opacity(0.08)))
-            .contentShape(Rectangle())
+        let card = VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(fonts.metric).foregroundStyle(hot ? Palette.red : .primary)
+            Text(label).font(fonts.caption).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
         }
-        .buttonStyle(.plain)
-        .disabled(action == nil)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(hot ? Palette.red.opacity(0.07) : Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(hot ? Palette.red.opacity(0.25) : Color.primary.opacity(0.08)))
+        .contentShape(Rectangle())
+        if let action {
+            Button(action: action) { card }.buttonStyle(.plain)
+        } else {
+            card
+        }
     }
 }
 
 struct WarningBanner: View {
+    @Environment(\.deskFonts) private var fonts
     let messages: [String]
     var body: some View {
         if !messages.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(messages.prefix(4).enumerated()), id: \.offset) { _, m in
-                    Label(m, systemImage: "exclamationmark.triangle").font(.caption)
+                    Label(m, systemImage: "exclamationmark.triangle").font(fonts.caption)
                 }
             }
             .foregroundStyle(Palette.orange)

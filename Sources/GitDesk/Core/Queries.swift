@@ -7,7 +7,7 @@ enum Q {
 
     private static let repoFragment = """
     fragment R on Repository {
-      id name nameWithOwner owner { login } description url homepageUrl
+      id name nameWithOwner owner { login __typename } description url homepageUrl
       isPrivate isArchived isFork stargazerCount pushedAt hasIssuesEnabled viewerCanCreateIssues
       primaryLanguage { name color }
       defaultBranchRef { name target { ... on Commit { statusCheckRollup { state } } } }
@@ -103,6 +103,17 @@ enum Q {
     }
     """ + projectFragment
 
+    static let orgProjects = """
+    query($login: String!) {
+      organization(login: $login) {
+        id login
+        projectsV2(first: 40, orderBy: {field: UPDATED_AT, direction: DESC}) {
+          pageInfo { hasNextPage endCursor } nodes { ...P }
+        }
+      }
+    }
+    """ + projectFragment
+
     static let moreOrgProjects = """
     query($id: ID!, $after: String!) {
       node(id: $id) {
@@ -150,8 +161,13 @@ enum Q {
               }
               content {
                 ... on DraftIssue { kind: __typename title }
-                ... on Issue { kind: __typename id title number url state updatedAt issueDependenciesSummary { blockedBy } repository { nameWithOwner } assignees(first: 30) { nodes { login } } labels(first: 100) { nodes { name color } } }
-                ... on PullRequest { kind: __typename id title number url state isDraft updatedAt reviewDecision repository { nameWithOwner } assignees(first: 30) { nodes { login } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+                ... on Issue { kind: __typename id title number url state updatedAt repository { nameWithOwner } assignees(first: 30) { nodes { login } } labels(first: 100) { nodes { name color } } }
+                ... on PullRequest { kind: __typename id title number url state isDraft updatedAt repository { nameWithOwner } assignees(first: 30) { nodes { login } } }
+              }
+              activity: content {
+                ... on DraftIssue { id }
+                ... on Issue { id issueDependenciesSummary { blockedBy } }
+                ... on PullRequest { id reviewDecision commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
               }
             }
           }

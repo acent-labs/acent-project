@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum AppVersion {
     static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.1"
@@ -39,24 +40,42 @@ struct WhoAmI {
 }
 
 struct GitHubClient: Sendable {
-    let token: String
+    private let active = OSAllocatedUnfairLock(initialState: true)
+    private let bearer: @Sendable () async throws -> String
+    private let usesGitHubApp: Bool
     private let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     init(token: String, transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
         try await URLSession.shared.data(for: $0)
     }) {
-        self.token = token
+        self.bearer = { token }
+        self.usesGitHubApp = false
+        self.transport = transport
+    }
+
+    init(webToken: @escaping @Sendable () async throws -> String,
+         transport: @escaping GitHubDeviceFlow.Transport) {
+        self.bearer = webToken
+        self.usesGitHubApp = true
         self.transport = transport
     }
 
     static let api = URL(string: "https://api.github.com/")!
+
+    func invalidate() {
+        active.withLock { $0 = false }
+    }
+
+    private func checkConnection() throws {
+        try Task.checkCancellation()
+        guard active.withLock({ $0 }) else { throw CancellationError() }
+    }
 
     private func request(_ path: String, method: String = "GET", body: Data? = nil) -> URLRequest {
         var req = URLRequest(url: URL(string: path, relativeTo: Self.api)?.absoluteURL ?? Self.api)
         req.httpMethod = method
         req.httpBody = body
         req.timeoutInterval = 60
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         req.setValue("GitDesk/\(AppVersion.current)", forHTTPHeaderField: "User-Agent")
@@ -64,9 +83,18 @@ struct GitHubClient: Sendable {
         return req
     }
 
-    private func send(_ req: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        var req = request
+        guard let url = req.url, url.scheme == "https", url.host == Self.api.host,
+              url.user == nil, url.password == nil, url.port == nil else { throw URLError(.badURL) }
+        try checkConnection()
+        let token = try await bearer()
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        try checkConnection()
         let (data, resp) = try await transport(req)
+        try checkConnection()
         guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, "응답 없음") }
+        if usesGitHubApp, http.statusCode == 401 { throw GitHubLoginError.signInAgain }
         if http.statusCode == 403 || http.statusCode == 429,
            http.value(forHTTPHeaderField: "x-ratelimit-remaining") == "0" {
             let reset = http.value(forHTTPHeaderField: "x-ratelimit-reset").flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }
@@ -86,7 +114,7 @@ struct GitHubClient: Sendable {
         let scopes = http.value(forHTTPHeaderField: "X-OAuth-Scopes").map {
             $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
-        return WhoAmI(login: u.login, scopes: scopes)
+        return WhoAmI(login: u.login, scopes: usesGitHubApp ? nil : scopes)
     }
 
     func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {
@@ -135,14 +163,21 @@ struct GitHubClient: Sendable {
 
     /// GraphQL query. 일부 오류(예: 접근 제한된 조직)는 데이터와 함께 경고로 돌려준다.
     func graphQL<T: Decodable>(_ query: String, _ variables: [String: Any] = [:], as: T.Type = T.self) async throws -> (T, [String]) {
+        let (result, errors) = try await graphQLResult(query, variables, as: T.self)
+        return (result, errors.map(\.message))
+    }
+
+    func graphQLResult<T: Decodable>(_ query: String, _ variables: [String: Any], as: T.Type = T.self) async throws -> (T, [GQLErrorItem]) {
+        let env = try await graphQLEnvelope(query, variables, as: T.self)
+        guard let d = env.data else { throw GitHubError.graphQL(env.errors?.first?.message ?? "GraphQL 응답에 데이터가 없습니다") }
+        return (d, env.errors ?? [])
+    }
+
+    func graphQLEnvelope<T: Decodable>(_ query: String, _ variables: [String: Any], as: T.Type) async throws -> GQLEnvelope<T> {
         let payload: [String: Any] = ["query": query, "variables": variables]
         let body = try JSONSerialization.data(withJSONObject: payload)
         let (data, _) = try await send(request("graphql", method: "POST", body: body))
-        let env: GQLEnvelope<T>
-        do { env = try JSONDecoder().decode(GQLEnvelope<T>.self, from: data) }
+        do { return try JSONDecoder().decode(GQLEnvelope<T>.self, from: data) }
         catch { throw GitHubError.decoding(String(describing: error)) }
-        let warnings = (env.errors ?? []).map(\.message)
-        guard let d = env.data else { throw GitHubError.graphQL(warnings.first ?? "GraphQL 응답에 데이터가 없습니다") }
-        return (d, warnings)
     }
 }

@@ -20,6 +20,10 @@ struct ContentView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
+                SettingsLink { Label("설정", systemImage: "gearshape") }
+                    .help("설정 (⌘,)")
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     Task { await store.refreshAll() }
                 } label: {
@@ -36,7 +40,7 @@ struct ContentView: View {
             PullDetailView(desk: desk)
         }
         .task {
-            await store.connect()
+            await store.connectOnLaunch()
             // 10분마다 자동 새로고침
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(600))
@@ -61,7 +65,16 @@ struct ContentView: View {
 }
 
 struct Sidebar: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
+
+    private func row(_ title: String, systemImage: String) -> some View {
+        Label {
+            Text(title).font(fonts.body).lineLimit(1)
+        } icon: {
+            Image(systemName: systemImage)
+        }
+    }
 
     private enum Selection: Hashable {
         case page(AppSection)
@@ -97,21 +110,21 @@ struct Sidebar: View {
 
         List(selection: selection) {
             Section("Git Desk") {
-                Label("프로젝트 홈", systemImage: "square.grid.2x2.fill")
+                row("프로젝트 홈", systemImage: "square.grid.2x2.fill")
                     .tag(Selection.page(.home))
-                Label("현황·팔로업", systemImage: "tray.full")
+                row("현황·팔로업", systemImage: "tray.full")
                     .badge(hot)
                     .tag(Selection.page(.dashboard))
-                Label("이슈", systemImage: "circle.circle")
+                row("이슈", systemImage: "circle.circle")
                     .tag(Selection.page(.issues))
-                Label("저장소", systemImage: "books.vertical")
+                row("저장소", systemImage: "books.vertical")
                     .badge(store.repos?.count ?? 0)
                     .tag(Selection.page(.repos))
             }
             if !store.home.views.isEmpty {
                 Section("저장한 보기") {
                     ForEach(store.home.views) { view in
-                        Label(view.name, systemImage: "bookmark").lineLimit(1)
+                        row(view.name, systemImage: "bookmark")
                             .tag(Selection.saved(view.id))
                             .contextMenu {
                                 Button("보기 삭제") { store.home.remove(view.id) }
@@ -123,12 +136,12 @@ struct Sidebar: View {
                 if store.projects == nil, store.auth == .ready {
                     Text("불러오는 중").foregroundStyle(.secondary)
                 } else if let err = store.projectsError, open.isEmpty {
-                    Text(err).font(.caption).foregroundStyle(Palette.red)
+                    Text(err).font(fonts.caption).foregroundStyle(Palette.red)
                 } else if open.isEmpty {
                     Text("열린 프로젝트가 없습니다").foregroundStyle(.secondary)
                 }
                 ForEach(open) { p in
-                    Label(p.title, systemImage: "rectangle.split.3x1")
+                    row(p.title, systemImage: "rectangle.split.3x1")
                         .help("\(p.owner) · 항목 \(p.itemCount)")
                         .tag(Selection.page(.project(p.id)))
                 }
@@ -137,16 +150,18 @@ struct Sidebar: View {
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Git Desk  \(AppVersion.current)").font(.caption.weight(.semibold)).monospacedDigit()
+                Text("Git Desk  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
                 if store.auth == .ready {
                     Text("\(store.login) · \(store.authLabel)")
-                    Text("조직 \(store.orgs.count)곳 · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))
+                    let unknown = store.orgs.isEmpty && (store.projects == nil || store.projectsError != nil)
+                    let organizationCount = unknown ? "조직 미확인" : "조직 \(store.orgs.count)곳"
+                    Text(organizationCount + " · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))
                     if !store.hasProjectScope {
                         Text("프로젝트 권한 없음 (설정 참고)").foregroundStyle(Palette.orange)
                     }
                 }
             }
-            .font(.caption)
+            .font(fonts.caption)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
@@ -156,14 +171,15 @@ struct Sidebar: View {
 
 /// 연결 전 화면 (토큰 없음 · 거부됨)
 struct ConnectView: View {
+    @Environment(\.deskFonts) private var fonts
     let message: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("저장소와 프로젝트를 한 창에서").font(.title.bold())
-            Text("이 Mac의 gh CLI 로그인이나 개인 토큰으로 연결합니다. 저장한 이슈와 댓글, 프로젝트 상태는 GitHub에 반영됩니다.")
+            Text("저장소와 프로젝트를 한 창에서").font(fonts.title)
+            Text("저장한 이슈와 댓글, 프로젝트 상태는 GitHub에 반영됩니다.")
                 .foregroundStyle(.secondary)
-            Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.orange)
+            if !message.isEmpty { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.orange) }
             AuthSettings()
         }
         .padding(32)
@@ -173,62 +189,130 @@ struct ConnectView: View {
 
 /// 인증 설정 (설정 창과 연결 화면에서 함께 씀)
 struct AuthSettings: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     @State private var pat = ""
+    @State private var showOptions = false
 
     var body: some View {
-        @Bindable var store = store
         Form {
-            LabeledContent("Git Desk 버전", value: AppVersion.current)
-            Picker("인증 방식", selection: $store.authSource) {
-                ForEach(AuthSource.allCases) { Text($0.label).tag($0) }
-            }
-
-            LabeledContent("gh CLI") {
-                if let gh = Auth.ghExecutable() {
-                    Text(gh).foregroundStyle(.secondary)
-                } else {
-                    Text("설치되지 않음 (brew install gh)").foregroundStyle(.secondary)
-                }
-            }
-
-            LabeledContent("개인 토큰") {
-                HStack {
-                    SecureField("ghp_… 또는 github_pat_…", text: $pat)
-                    Button("키체인에 저장하고 연결") { Task { await store.savePATAndConnect(pat); pat = "" } }
-                        .disabled(pat.trimmingCharacters(in: .whitespaces).isEmpty)
-                    Button("삭제") { Auth.deletePAT() }
-                }
-            }
-
             if store.auth == .ready {
-                LabeledContent("연결됨") { Text("\(store.login) · \(store.authLabel)") }
-                if let scopes = store.scopes {
-                    LabeledContent("토큰 스코프") { Text(scopes.isEmpty ? "없음" : scopes.joined(separator: ", ")).foregroundStyle(.secondary) }
+                Section {
+                    LabeledContent("연결됨") { Text("\(store.login) · \(store.authLabel)") }
+                    if let scopes = store.scopes {
+                        LabeledContent("토큰 스코프") { Text(scopes.isEmpty ? "없음" : scopes.joined(separator: ", ")) }
+                    }
+                    if !store.hasProjectScope && store.authLabel == "gh 로그인" {
+                        Text("프로젝트를 읽으려면 터미널에서 다음 명령을 실행한 후 다시 연결하세요.")
+                        HStack {
+                            Text("gh auth refresh -s read:project").font(.system(size: fonts.points, design: .monospaced)).textSelection(.enabled)
+                            Button("복사") { store.copy("gh auth refresh -s read:project") }
+                        }
+                    }
+                    Button("다시 연결") { Task { await store.connect() } }
+                        .disabled(store.signIn.busy)
                 }
             }
 
-            if !store.hasProjectScope {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("프로젝트를 읽으려면 read:project 권한이 필요합니다. 터미널에서 아래 명령을 실행한 뒤 다시 연결하세요.")
+            Section {
+                switch store.signIn {
+                case .requesting:
                     HStack {
-                        Text("gh auth refresh -s read:project").font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                        Button("복사") { store.copy("gh auth refresh -s read:project") }
+                        ProgressView("인증 코드를 요청하는 중").controlSize(.small)
+                        Spacer()
+                        Button("취소") { store.cancelGitHubLogin() }
+                    }
+                case .waiting(let prompt):
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("브라우저에서 아래 코드를 입력하고 Git Desk 연결을 승인하세요. 코드는 다른 사람에게 보내지 마세요.")
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            Text(prompt.code).font(.system(size: fonts.points + 8, weight: .bold, design: .monospaced))
+                                .tracking(2).textSelection(.enabled)
+                            Spacer()
+                            Text("만료 \(prompt.expires, style: .time)").foregroundStyle(.secondary)
+                        }
+                        .padding(12)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        HStack {
+                            Link(destination: GitHubDeviceFlow.verificationURL) {
+                                Label("GitHub에서 코드 입력", systemImage: "arrow.up.right.square")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            Button("취소") { store.cancelGitHubLogin() }
+                        }
+                        Text(GitHubDeviceFlow.verificationURL.absoluteString)
+                            .font(fonts.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                case .verifying:
+                    ProgressView("GitHub 계정 확인 중").controlSize(.small)
+                case .idle, .failed:
+                    if store.canRetryConnection {
+                        Button("다시 연결") { Task { await store.connect() } }
+                    }
+                    Button { store.startGitHubLogin() } label: {
+                        Label("GitHub로 로그인", systemImage: "person.crop.circle")
+                            .font(fonts.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(!store.canSignInWithGitHub || store.auth == .checking)
+                    if !store.canSignInWithGitHub {
+                        Text(GitHubLoginError.notConfigured.localizedDescription)
+                            .font(fonts.callout).foregroundStyle(.secondary)
+                    }
+                    if case .failed(let reason) = store.signIn {
+                        Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.orange)
                     }
                 }
-                .font(.callout)
             }
 
-            Button("다시 연결") { Task { await store.connect() } }
+            Section {
+                DisclosureGroup("다른 로그인 방법", isExpanded: $showOptions) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if Auth.ghExecutable() != nil {
+                            Button("gh CLI 로그인") { Task { await store.useAlternative(.gh) } }
+                        } else {
+                            Text("gh CLI가 설치되어 있지 않습니다.").foregroundStyle(.secondary)
+                        }
+                        Divider()
+                        Text("개인 액세스 토큰(PAT)").font(fonts.callout.bold())
+                        SecureField("ghp_… 또는 github_pat_…", text: $pat)
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel("개인 액세스 토큰(PAT)")
+                        HStack {
+                            Button("키체인에 저장하고 연결") {
+                                let value = pat
+                                pat = ""
+                                Task { await store.useAlternative(.pat, newPAT: value) }
+                            }
+                            .disabled(pat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            Button("저장한 토큰 사용") { Task { await store.useAlternative(.pat) } }
+                            Spacer()
+                            Button("삭제", role: .destructive) { Auth.deletePAT() }
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                .disabled(store.signIn.busy || store.auth == .checking)
+            }
+            TypographySettings()
+            LabeledContent("Git Desk 버전", value: AppVersion.current)
         }
         .formStyle(.grouped)
+        .onAppear {
+            if !store.canSignInWithGitHub { showOptions = true }
+        }
     }
 }
 
 struct SettingsView: View {
     var body: some View {
         AuthSettings()
-            .frame(width: 560)
+            .frame(width: 640, height: 580)
             .padding(.vertical, 8)
     }
 }

@@ -5,6 +5,7 @@
   <key>CFBundleName</key><string>Git Desk</string>
   <key>CFBundleDisplayName</key><string>Git Desk</string>
   <key>CFBundleIdentifier</key><string>app.git-desk.mac</string>
+  <key>GitDeskGitHubClientID</key><string>Iv23ctj7ja4i2ru63KeE</string>
   <key>CFBundleExecutable</key><string>GitDesk</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.5.1</string>

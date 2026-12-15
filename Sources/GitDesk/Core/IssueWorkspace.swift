@@ -19,6 +19,10 @@ final class IssueWorkspace {
     let login: String
     private let client: GitHubClient
     private let onIssueSaved: ((String) -> Void)?
+    let relations: RelationWorkspace
+    var showingRelations = false
+    private(set) var relationHistory: [String] = []
+    private(set) var relationRevision = 0
     private var active = true
     var filter = IssueFilter()
     private(set) var rows: [DeskIssue] = []
@@ -47,11 +51,15 @@ final class IssueWorkspace {
 
     init(client: GitHubClient, login: String, onIssueSaved: ((String) -> Void)? = nil) {
         self.client = client
+        self.relations = RelationWorkspace(client: client, onIssueSaved: onIssueSaved)
         self.login = login
         self.onIssueSaved = onIssueSaved
     }
 
     var selected: DeskIssue? { selectedID.flatMap { details[$0] } }
+    var blockedRows: [DeskIssue] {
+        rows.filter { $0.open && (relations.summaries[$0.id]?.issueDependenciesSummary.blockedBy ?? 0) > 0 }
+    }
 
     func loadIfNeeded() async {
         if !loaded || loadedRepo != filter.repo || loadedState != filter.state {
@@ -61,6 +69,8 @@ final class IssueWorkspace {
 
     func invalidate() {
         active = false
+        relations.invalidate()
+        relationHistory = []
         listRequest = UUID()
         detailRequest = UUID()
         rows.removeAll()
@@ -84,6 +94,7 @@ final class IssueWorkspace {
             scrollID = nil
             loadedRepo = repo
             loadedState = state
+            relations.refreshSummaries()
         }
         let request = UUID()
         listRequest = request
@@ -107,6 +118,7 @@ final class IssueWorkspace {
                 }
                 page += 1
                 rows = result.filter(filter.includes)
+                relations.refreshSummaries()
                 warnings = Array(Set(alerts)).sorted()
                 nextPage = page
                 more = batch.more
@@ -122,20 +134,39 @@ final class IssueWorkspace {
     }
 
     func refresh() async {
-        guard active, !saving else { return }
+        guard active, !saving, !relations.saving else { return }
         async let list: Void = load()
         if let id = selectedID { await show(id) }
         await list
     }
 
     func closeDetail() {
+        showingRelations = false
+        relationHistory = []
+        relations.focus(nil)
         selectedID = nil
         busyID = nil
         detailRequest = UUID()
     }
 
-    func show(_ id: String) async {
+    func follow(_ issue: RelatedIssue) async {
+        guard let selectedID, selectedID != issue.id, !relations.saving else { return }
+        relationHistory.append(selectedID)
+        await show(issue.id, viaRelation: true)
+    }
+
+    func previousIssue() async {
+        guard !relations.saving, let id = relationHistory.popLast() else { return }
+        await show(id, viaRelation: true)
+    }
+
+    func show(_ id: String, viaRelation: Bool = false) async {
         guard active else { return }
+        if selectedID != id {
+            if !viaRelation { relationHistory = [] }
+            showingRelations = viaRelation
+            relations.focus(id)
+        }
         let request = UUID()
         selectedID = id
         detailRequest = request
@@ -146,6 +177,7 @@ final class IssueWorkspace {
             let issue = try await client.issue(id)
             guard detailRequest == request else { return }
             apply(issue)
+            relationRevision += 1
             if issue.comments.totalCount > 0 {
                 let comments = try await client.issueComments(id)
                 guard detailRequest == request else { return }
@@ -166,6 +198,7 @@ final class IssueWorkspace {
             else { rows.remove(at: index) }
         } else if filter.includes(issue) {
             rows.insert(issue, at: 0)
+            if !saving { relations.refreshSummaries() }
         }
     }
 
@@ -177,7 +210,7 @@ final class IssueWorkspace {
     }
 
     private func save(_ id: String?, operation: () async throws -> DeskIssue) async -> Bool {
-        guard active, !saving else { return false }
+        guard active, !saving, !relations.saving else { return false }
         saving = true
         saveError = nil
         defer { saving = false }
@@ -190,12 +223,14 @@ final class IssueWorkspace {
             loading = false
             if id == nil {
                 if !filter.includes(changed) { filter.repo = changed.repo; filter.state = .open }
+                filter.blockedOnly = false
                 filter.search = ""
                 filter.person = ""
                 filter.label = ""
                 filter.milestone = ""
             }
             apply(changed)
+            relations.refreshSummaries()
             onIssueSaved?(changed.id)
             if id == nil || selectedID == changed.id {
                 await show(changed.id)
@@ -210,17 +245,42 @@ final class IssueWorkspace {
         }
     }
 
-    func create(in repo: Repo) async -> Bool {
+    func create(in repo: Repo, parent: RelatedIssue? = nil) async -> Bool {
         let text = newIssue
         guard text.valid, !repo.isArchived, repo.canCreateIssue, newRepository == repo.nwo else { return false }
+        if let parent {
+            guard parent.id == selectedID, relations.canEdit(.child),
+                  let group = relations.groups[.child], group.items.count < 100 else {
+                saveError = "상위 이슈, 하위 이슈 개수와 변경 권한을 다시 확인하세요."
+                return false
+            }
+        }
+        var parentConfirmed = true
         let ok = await save(nil) {
-            let row = try await client.writeIssue(IssueAPI.create, [
+            var input: [String: Any] = [
                 "repositoryId": repo.id, "title": text.title, "body": text.body
-            ])
+            ]
+            if let parent {
+                try await relations.checkNewChild(parent)
+                guard active, selectedID == parent.id, !Task.isCancelled else { throw CancellationError() }
+                input["parentIssueId"] = parent.id
+            }
+            let row: DeskIssue
+            do {
+                row = try await client.writeIssue(parent == nil ? IssueAPI.create : IssueAPI.createChild, input)
+            } catch {
+                if parent != nil { throw RelationError.message(RelationError.explain(error)) }
+                throw error
+            }
             guard row.repository.id == repo.id else { throw GitHubError.graphQL("대상 저장소를 확인해 주세요.") }
+            if let parent {
+                parentConfirmed = row.createdParent?.id == parent.id
+                if active { onIssueSaved?(parent.id) }
+            }
             return row
         }
         if ok { newIssue = IssueText() }
+        if ok && !parentConfirmed { saveError = "이슈가 생성됐지만 상위 연결은 확인되지 않았습니다. 관계 탭을 확인하세요." }
         return ok
     }
 

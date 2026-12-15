@@ -17,6 +17,8 @@ jobs:
         run: swift --version
       - name: Test
         run: swift test
+      - name: Test update policy and feed structure offline
+        run: bash scripts/test-update.sh
       - name: Build (release)
         run: swift build -c release
       - name: Make app bundle
