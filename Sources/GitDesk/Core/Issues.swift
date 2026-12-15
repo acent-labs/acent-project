@@ -27,6 +27,7 @@ enum IssueField: String, CaseIterable, Identifiable {
 }
 
 struct DeskIssue: Decodable, Identifiable {
+    struct ParentID: Decodable { let id: String }
     struct Repository: Decodable {
         let id: String
         let nameWithOwner: String
@@ -34,6 +35,7 @@ struct DeskIssue: Decodable, Identifiable {
         let viewerPermission: String?
     }
     let id: String
+    let createdParent: ParentID?
     let repository: Repository
     let number: Int
     let title: String
@@ -115,6 +117,7 @@ struct IssueFilter: Equatable {
     var milestone = ""
     var grouping: IssueGrouping = .none
     var newest = true
+    var blockedOnly = false
 
     func includes(_ issue: DeskIssue) -> Bool {
         (repo.isEmpty || repo == issue.repo) && (state == .all || issue.open == (state == .open))
@@ -179,6 +182,11 @@ enum IssueAPI {
     static let create = """
     mutation CreateDeskIssue($input: CreateIssueInput!) {
       result: createIssue(input: $input) { issue { \(fields) body } }
+    }
+    """
+    static let createChild = """
+    mutation CreateChildIssue($input: CreateIssueInput!) {
+      result: createIssue(input: $input) { issue { \(fields) body createdParent: parent { id } } }
     }
     """
     static let update = """
@@ -248,15 +256,17 @@ extension GitHubClient {
     }
 
     func issuePages<Node: Decodable & Sendable, Item: Decodable>(
-        _ query: String, id: String, pick: (Node) -> Conn<Item>
+        _ query: String, id: String, describeError: (GQLErrorItem) -> String = { $0.message },
+        pick: (Node) -> Conn<Item>
     ) async throws -> [Item] {
         var items: [Item] = []
         var cursor: Any = NSNull()
         var seen = Set<String>()
         while true {
             try Task.checkCancellation()
-            let (data, errors): (NodeData<Node>, [String]) = try await graphQL(query, ["id": id, "cursor": cursor])
-            guard let node = data.node, errors.isEmpty else { throw GitHubError.graphQL(errors.first ?? "항목을 불러올 수 없습니다.") }
+            let result = try await graphQLEnvelope(query, ["id": id, "cursor": cursor], as: NodeData<Node>.self)
+            if let error = result.errors?.first { throw GitHubError.graphQL(describeError(error)) }
+            guard let node = result.data?.node else { throw GitHubError.graphQL("항목을 불러올 수 없습니다.") }
             let page = pick(node)
             items += page.list
             guard let next = try page.pageInfo?.next(seen: &seen) else { return items }

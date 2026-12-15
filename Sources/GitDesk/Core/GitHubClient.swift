@@ -135,14 +135,21 @@ struct GitHubClient: Sendable {
 
     /// GraphQL query. 일부 오류(예: 접근 제한된 조직)는 데이터와 함께 경고로 돌려준다.
     func graphQL<T: Decodable>(_ query: String, _ variables: [String: Any] = [:], as: T.Type = T.self) async throws -> (T, [String]) {
+        let (result, errors) = try await graphQLResult(query, variables, as: T.self)
+        return (result, errors.map(\.message))
+    }
+
+    func graphQLResult<T: Decodable>(_ query: String, _ variables: [String: Any], as: T.Type = T.self) async throws -> (T, [GQLErrorItem]) {
+        let env = try await graphQLEnvelope(query, variables, as: T.self)
+        guard let d = env.data else { throw GitHubError.graphQL(env.errors?.first?.message ?? "GraphQL 응답에 데이터가 없습니다") }
+        return (d, env.errors ?? [])
+    }
+
+    func graphQLEnvelope<T: Decodable>(_ query: String, _ variables: [String: Any], as: T.Type) async throws -> GQLEnvelope<T> {
         let payload: [String: Any] = ["query": query, "variables": variables]
         let body = try JSONSerialization.data(withJSONObject: payload)
         let (data, _) = try await send(request("graphql", method: "POST", body: body))
-        let env: GQLEnvelope<T>
-        do { env = try JSONDecoder().decode(GQLEnvelope<T>.self, from: data) }
+        do { return try JSONDecoder().decode(GQLEnvelope<T>.self, from: data) }
         catch { throw GitHubError.decoding(String(describing: error)) }
-        let warnings = (env.errors ?? []).map(\.message)
-        guard let d = env.data else { throw GitHubError.graphQL(warnings.first ?? "GraphQL 응답에 데이터가 없습니다") }
-        return (d, warnings)
     }
 }

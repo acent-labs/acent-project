@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PullDetailView: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(\.dismiss) private var dismiss
     @Environment(AppStore.self) private var store
     @Bindable var desk: PullWorkspace
@@ -23,7 +24,7 @@ struct PullDetailView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: "arrow.triangle.pull").foregroundStyle(Palette.green)
-                Text(desk.target.reference).font(.headline).textSelection(.enabled)
+                Text(desk.target.reference).font(fonts.headline).textSelection(.enabled)
                 Spacer()
                 if desk.working { ProgressView().controlSize(.small) }
                 if let pull = desk.detail {
@@ -49,6 +50,11 @@ struct PullDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10)
             }
             if let pull = desk.detail {
+                if let restriction = pull.checkRestriction {
+                    Label(restriction.message, systemImage: "lock")
+                        .font(fonts.caption).foregroundStyle(Palette.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10)
+                }
                 header(pull)
                 Divider()
                 if filesTab {
@@ -82,7 +88,7 @@ struct PullDetailView: View {
 
     private func header(_ pull: PullDetail) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(pull.title).font(.title2.weight(.semibold)).lineLimit(2).textSelection(.enabled)
+            Text(pull.title).font(fonts.title.weight(.semibold)).lineLimit(2).textSelection(.enabled)
             HStack {
                 Chip(text: pull.state == "MERGED" ? "병합됨" : pull.state == "CLOSED" ? "닫힘" : pull.isDraft ? "초안" : "열림")
                 Text("@" + (pull.author?.login ?? "ghost"))
@@ -103,7 +109,7 @@ struct PullDetailView: View {
                 Text("+\(pull.additions)").foregroundStyle(Palette.green)
                 Text("−\(pull.deletions)").foregroundStyle(Palette.red)
             }
-            .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            .font(fonts.callout).foregroundStyle(.secondary).textSelection(.enabled)
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
     }
@@ -115,14 +121,15 @@ struct PullDetailView: View {
                     IssueBody(text: pull.body)
                     Divider()
                     if desk.comments.isEmpty {
-                        Text("등록된 일반 댓글이 없습니다.").foregroundStyle(.secondary)
+                        Text(pull.comments.totalCount > 0 ? "댓글을 모두 불러오지 못했습니다." : "등록된 일반 댓글이 없습니다.")
+                            .foregroundStyle(.secondary)
                     }
                     ForEach(desk.comments) { comment in
                         VStack(alignment: .leading, spacing: 7) {
                             HStack {
                                 Text("@" + (comment.author?.login ?? "ghost")).fontWeight(.semibold)
                                 Text(Fmt.rel(Fmt.date(comment.updatedAt))).foregroundStyle(.secondary)
-                            }.font(.callout)
+                            }.font(fonts.callout)
                             IssueBody(text: comment.body)
                         }
                         .padding(12)
@@ -155,7 +162,7 @@ struct PullDetailView: View {
                     DisclosureGroup {
                         if let patch = file.patch {
                             ScrollView(.horizontal) {
-                                Text(verbatim: patch).font(.system(.callout, design: .monospaced))
+                                Text(verbatim: patch).font(.system(size: fonts.points - 1, design: .monospaced))
                                     .fixedSize().textSelection(.enabled).padding(10)
                             }
                         } else {
@@ -190,7 +197,7 @@ struct PullDetailView: View {
                 if let reason = pull.approvalBlock { Text(reason) }
                 Text(pull.mergeBlock ?? "\(pull.baseRefName) 브랜치에 병합할 수 있습니다.")
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(fonts.caption).foregroundStyle(.secondary)
             Spacer()
             Button("리뷰 승인") { prompt = Prompt(action: .approve, snapshot: pull) }
                 .disabled(pull.approvalBlock != nil)

@@ -55,12 +55,20 @@ final class PullWorkspace: Identifiable {
         detail = pull
     }
 
+    private func readDetail() async throws -> PullDetail {
+        do { return try await client.pull(target) }
+        catch { throw GitHubError.graphQL("PR 상세 조회 실패 (PullDetail) · \(error.localizedDescription)") }
+    }
+
     private func reload() async throws {
         needsRefresh = true
-        let pull = try await client.pull(target)
+        let pull = try await readDetail()
         guard active else { return }
         apply(pull)
-        let thread = pull.comments.totalCount > 0 ? try await client.pullComments(target) : []
+        comments = []
+        let thread: [IssueComment]
+        do { thread = pull.comments.totalCount > 0 ? try await client.pullComments(target) : [] }
+        catch { throw GitHubError.graphQL("PR 댓글 조회 실패 (PullComments) · \(error.localizedDescription)") }
         guard active else { return }
         comments = thread
         needsRefresh = false
@@ -83,12 +91,14 @@ final class PullWorkspace: Identifiable {
         defer { working = false }
         do {
             let path = "repos/\(target.repo)/pulls/\(target.number)/files?per_page=100&page=\(page)"
-            let (batch, more): ([PullFile], Bool) = try await client.getPage(path)
+            let batch: [PullFile], more: Bool
+            do { (batch, more) = try await client.getPage(path) }
+            catch { throw GitHubError.graphQL("변경 파일 조회 실패 (GET /repos/\(target.repo)/pulls/\(target.number)/files) · \(error.localizedDescription)") }
             guard active else { return }
-            let latest = try await client.pull(target)
+            let latest = try await readDetail()
             guard active else { return }
+            apply(latest)
             guard detail.sameRevision(as: latest) else {
-                apply(latest)
                 needsRefresh = true
                 problem = "커밋이나 대상 브랜치가 바뀌었습니다. 새로고침 후 변경 파일을 다시 확인하세요."
                 return
@@ -115,7 +125,7 @@ final class PullWorkspace: Identifiable {
         var sent = false
         var receipt: String?
         do {
-            let fresh = try await client.pull(target)
+            let fresh = try await readDetail()
             guard active, !Task.isCancelled else { return }
             apply(fresh)
             if action != .comment && !confirmed.sameRevision(as: fresh) {

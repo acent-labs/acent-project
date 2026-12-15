@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct IssueDetail: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     @Bindable var desk: IssueWorkspace
     let id: String
@@ -11,12 +12,18 @@ struct IssueDetail: View {
         let row = desk.details[id]
         VStack(spacing: 0) {
             HStack(spacing: 10) {
+                if !desk.relationHistory.isEmpty {
+                    Button { Task { await desk.previousIssue() } } label: {
+                        Image(systemName: "chevron.left")
+                    }
+                    .help("이전 이슈로 돌아가기").disabled(desk.relations.saving)
+                }
                 if let row {
-                    Text(row.reference).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+                    Text(row.reference).font(fonts.callout.weight(.medium)).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 }
                 Spacer()
-                if desk.busyID == id || desk.saving { ProgressView().controlSize(.small) }
+                if desk.busyID == id || desk.saving || desk.relations.saving { ProgressView().controlSize(.small) }
                 if let row {
                     Button { store.copy(row.url.absoluteString) } label: { Image(systemName: "link") }
                         .help("이슈 링크 복사")
@@ -27,7 +34,7 @@ struct IssueDetail: View {
                     .help("상세 닫기")
             }
             .buttonStyle(.borderless)
-            .padding(.horizontal, 18).frame(height: 37)
+            .padding(.horizontal, 18).frame(minHeight: fonts.points + 24)
             Divider()
             if let problem = desk.detailErrors[id] {
                 HStack {
@@ -35,32 +42,16 @@ struct IssueDetail: View {
                     Spacer()
                     Button("다시 시도") { Task { await desk.show(id) } }
                 }
-                .font(.callout).padding()
+                .font(fonts.callout).padding()
             }
             if let row {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 16) {
-                        summary(row)
-                        IssueProperties(desk: desk, issue: row)
-                        Divider()
-                        IssueBody(text: row.body ?? "")
-                        Divider()
-                        Label("댓글 \(row.comments.totalCount)", systemImage: "bubble.left")
-                            .font(.headline)
-                        ForEach(desk.threads[id] ?? []) { comment in
-                            thread(comment, row)
-                        }
-                    }
-                    .padding(20)
-                    .disabled(desk.saving || desk.detailErrors[id] != nil)
-                }
-                Divider()
-                if row.canComment {
-                    CommentEditor(desk: desk, issue: row, comment: nil) {}
-                        .padding(14)
-                        .disabled(desk.saving || desk.detailErrors[id] != nil)
+                DeskSegments(title: "이슈 상세", selection: $desk.showingRelations, options: [(false, "본문·댓글"), (true, "계층·의존성")])
+                    .padding(.horizontal, 18).padding(.top, 12)
+                    .disabled(desk.saving || desk.relations.saving)
+                if desk.showingRelations {
+                    IssueRelationsView(desk: desk, issue: row)
                 } else {
-                    Label("읽기 전용", systemImage: "lock").foregroundStyle(.secondary).padding()
+                    discussion(row)
                 }
             } else {
                 Spacer()
@@ -74,9 +65,44 @@ struct IssueDetail: View {
         }
     }
 
+    private func discussion(_ row: DeskIssue) -> some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    summary(row)
+                    if let summary = desk.relations.summaries[id], summary.hasLinks {
+                        Button { desk.showingRelations = true } label: {
+                            RelationBadges(summary: summary, open: row.open)
+                        }
+                        .buttonStyle(.plain).help("계층과 의존성 보기")
+                    }
+                    IssueProperties(desk: desk, issue: row)
+                    Divider()
+                    IssueBody(text: row.body ?? "")
+                    Divider()
+                    Label("댓글 \(row.comments.totalCount)", systemImage: "bubble.left")
+                        .font(fonts.headline)
+                    ForEach(desk.threads[id] ?? []) { comment in
+                        thread(comment, row)
+                    }
+                }
+                .padding(20)
+                .disabled(desk.saving || desk.detailErrors[id] != nil)
+            }
+            Divider()
+            if row.canComment {
+                CommentEditor(desk: desk, issue: row, comment: nil) {}
+                    .padding(14)
+                    .disabled(desk.saving || desk.detailErrors[id] != nil)
+            } else {
+                Label("읽기 전용", systemImage: "lock").foregroundStyle(.secondary).padding()
+            }
+        }
+    }
+
     private func summary(_ row: DeskIssue) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(row.title).font(.title2.weight(.semibold)).textSelection(.enabled)
+            Text(row.title).font(fonts.title.weight(.semibold)).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 HStack(spacing: 4) {
@@ -100,8 +126,7 @@ struct IssueDetail: View {
                     .fixedSize()
                 }
             }
-            .controlSize(.small)
-            .font(.callout)
+            .font(fonts.callout)
         }
     }
 
@@ -118,7 +143,7 @@ struct IssueDetail: View {
                     }.buttonStyle(.link)
                 }
             }
-            .font(.callout)
+            .font(fonts.callout)
             if editingComment == comment.id {
                 CommentEditor(desk: desk, issue: row, comment: comment) { editingComment = nil }
             } else {
@@ -152,6 +177,7 @@ struct IssueBody: View {
 }
 
 struct IssueProperties: View {
+    @Environment(\.deskFonts) private var fonts
     let desk: IssueWorkspace
     let issue: DeskIssue
     @State private var choosing: IssueField?
@@ -180,7 +206,7 @@ struct IssueProperties: View {
                             }
                             Spacer(minLength: 4)
                             Image(systemName: issue.canEdit(field) ? "chevron.down" : "lock")
-                                .foregroundStyle(.tertiary).font(.caption2)
+                                .foregroundStyle(.tertiary).font(fonts.badge)
                         }
                         .padding(.vertical, 3).contentShape(Rectangle())
                     }
@@ -193,11 +219,12 @@ struct IssueProperties: View {
                 }
             }
         }
-        .font(.callout)
+        .font(fonts.callout)
     }
 }
 
 private struct FieldPicker: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(\.dismiss) private var dismiss
     let desk: IssueWorkspace
     let issue: DeskIssue
@@ -208,7 +235,7 @@ private struct FieldPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("\(field.rawValue) · \(issue.reference)").lineLimit(1).font(.headline)
+            Text("\(field.rawValue) · \(issue.reference)").lineLimit(1).font(fonts.headline)
             if let options {
                 let existing = issue.values(field)
                 let all = existing + options.values.filter { candidate in !existing.contains { $0.id == candidate.id } }
@@ -256,6 +283,7 @@ private struct FieldPicker: View {
 }
 
 private struct CommentEditor: View {
+    @Environment(\.deskFonts) private var fonts
     @Bindable var desk: IssueWorkspace
     let issue: DeskIssue
     let comment: IssueComment?
@@ -270,7 +298,7 @@ private struct CommentEditor: View {
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
             HStack {
-                Text("@" + desk.login).font(.caption).foregroundStyle(.secondary)
+                Text("@" + desk.login).font(fonts.caption).foregroundStyle(.secondary)
                 Spacer()
                 if comment != nil {
                     Button("취소") { desk.drafts[key] = nil; finished() }
@@ -288,10 +316,12 @@ private struct CommentEditor: View {
 }
 
 struct IssueEditor: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Bindable var desk: IssueWorkspace
     let issue: DeskIssue?
+    var parent: RelatedIssue? = nil
     @State private var edit = IssueText()
     @State private var original: DeskIssue?
 
@@ -300,7 +330,7 @@ struct IssueEditor: View {
         let repo = store.repos?.first { $0.nwo == desk.newRepository && $0.canCreateIssue && !$0.isArchived }
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(issue == nil ? "새 이슈" : "이슈 편집").font(.title2.bold())
+                Text(parent != nil ? "새 하위 이슈" : issue == nil ? "새 이슈" : "이슈 편집").font(fonts.title)
                 Spacer()
                 if let issue {
                     Text(issue.reference).foregroundStyle(.secondary)
@@ -308,19 +338,23 @@ struct IssueEditor: View {
                     RepoChoice(selection: $desk.newRepository, creating: true).frame(width: 280)
                 }
             }
-            TextField("이슈 제목", text: value.title).font(.headline)
-            TextEditor(text: value.body).font(.body).padding(8)
+            if let parent {
+                Label("상위 이슈 · \(parent.reference)  \(parent.title)", systemImage: "arrow.turn.up.left")
+                    .font(fonts.callout).lineLimit(2)
+            }
+            TextField("이슈 제목", text: value.title).font(fonts.headline)
+            TextEditor(text: value.body).font(fonts.body).padding(8)
                 .scrollContentBackground(.hidden)
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
                 .accessibilityLabel("이슈 본문")
             if let message = desk.saveError {
-                Text(message).foregroundStyle(Palette.red).font(.callout).textSelection(.enabled)
+                Text(message).foregroundStyle(Palette.red).font(fonts.callout).textSelection(.enabled)
             }
             HStack {
                 if desk.saving { ProgressView().controlSize(.small) }
                 Text(issue == nil ? "선택한 저장소에 GitHub 이슈를 만듭니다." : "변경 사항은 GitHub에 저장됩니다.")
-                    .foregroundStyle(.secondary).font(.caption)
+                    .foregroundStyle(.secondary).font(fonts.caption)
                 Spacer()
                 Button("취소") {
                     if issue == nil { desk.newIssue = IssueText() }
@@ -332,7 +366,7 @@ struct IssueEditor: View {
                     Task {
                         if let original {
                             if await desk.edit(original, text: edit) { dismiss() }
-                        } else if issue == nil, let repo, await desk.create(in: repo) { dismiss() }
+                        } else if issue == nil, let repo, await desk.create(in: repo, parent: parent) { dismiss() }
                     }
                 }
                 .buttonStyle(.borderedProminent)

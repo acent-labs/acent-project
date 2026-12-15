@@ -8,6 +8,7 @@ enum ProjectMode: String, CaseIterable, Identifiable {
 
 /// 3~5. 프로젝트 (보드 · 표 · 간트 · 인사이트)
 struct ProjectView: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let projectId: String
     @State private var mode: ProjectMode = .board
@@ -32,7 +33,7 @@ struct ProjectView: View {
     private func filtered(_ p: Project) -> [PItem] {
         p.items.filter { x in
             (repoFilter.isEmpty || x.work.repo == repoFilter || (repoFilter == Self.draftKey && x.work.kind == .draft))
-                && (whoFilter.isEmpty || (whoFilter == Self.noneKey ? x.work.assignees.isEmpty : x.work.assignees.contains(whoFilter)))
+                && (whoFilter.isEmpty || (whoFilter == Self.noneKey ? x.work.kind != .hidden && x.work.assignees.isEmpty : x.work.assignees.contains(whoFilter)))
         }
     }
 
@@ -42,7 +43,8 @@ struct ProjectView: View {
         let done = p.items.filter { p.isDone($0) }.count
         VStack(spacing: 0) {
             filterBar(p)
-            if mode == .board || store.statusErrors[p.id] != nil || store.isSavingStatus(p.id) {
+            if mode == .board || p.cardAccess.isPartial || store.projectErrors[p.id] != nil ||
+                store.statusErrors[p.id] != nil || store.isSavingStatus(p.id) {
                 StatusNotice(project: p)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 18)
@@ -62,50 +64,34 @@ struct ProjectView: View {
 
     private func filterBar(_ p: Project) -> some View {
         let repos = p.itemRepos, who = p.assignees
-        return HStack(spacing: 10) {
-            Picker("보기", selection: $mode) {
-                ForEach(ProjectMode.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-
-            Picker("저장소", selection: $repoFilter) {
-                Text("모든 저장소 (\(repos.count))").tag("")
-                ForEach(repos, id: \.self) { Text($0).tag($0) }
-                Text("메모(초안)만").tag(Self.draftKey)
-            }
-            .labelsHidden()
-            .fixedSize()
-
-            Picker("담당자", selection: $whoFilter) {
-                Text("모든 담당자").tag("")
-                ForEach(who, id: \.self) { Text("@" + $0).tag($0) }
-                Text("담당자 없음").tag(Self.noneKey)
-            }
-            .labelsHidden()
-            .fixedSize()
-
+        return WrapLayout(spacing: 10) {
+            DeskSegments(title: "보기", selection: $mode, options: ProjectMode.allCases.map { ($0, $0.rawValue) })
+            DeskMenu(title: "저장소", selection: $repoFilter,
+                     options: [("", "모든 저장소 (\(repos.count))")] + repos.map { ($0, $0) } + [(Self.draftKey, "메모(초안)만")])
+                .frame(maxWidth: 240)
+            DeskMenu(title: "담당자", selection: $whoFilter,
+                     options: [("", "모든 담당자")] + who.map { ($0, "@" + $0) } + [(Self.noneKey, "담당자 없음")])
+                .frame(maxWidth: 180)
             if mode == .board, p.singleFields.count > 1 {
-                Picker("그룹", selection: Binding(
+                DeskMenu(title: "그룹", selection: Binding(
                     get: { store.groupField(p)?.id ?? "" },
-                    set: { store.groupPrefs[p.id] = $0 })) {
-                    ForEach(p.singleFields) { Text("\($0.name)별").tag($0.id) }
-                }
-                .labelsHidden()
-                .fixedSize()
+                    set: { store.groupPrefs[p.id] = $0 }),
+                    options: p.singleFields.map { ($0.id, "\($0.name)별") })
+                    .frame(maxWidth: 180)
             }
 
-            if !p.repos.isEmpty {
-                Text("연결 저장소: " + p.repos.map { $0.split(separator: "/").last.map(String.init) ?? $0 }.joined(separator: ", "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            HStack(spacing: 10) {
+                if !p.repos.isEmpty {
+                    Text("연결 저장소: " + p.repos.map { $0.split(separator: "/").last.map(String.init) ?? $0 }.joined(separator: ", "))
+                        .font(fonts.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .help(p.repos.joined(separator: ", "))
+                }
+                Button("GitHub에서 열기") { store.open(p.url) }.buttonStyle(.link).fixedSize()
             }
-            Spacer()
-            Button("GitHub에서 열기") { store.open(p.url) }.buttonStyle(.link)
         }
-        .controlSize(.small)
+        .font(fonts.body)
         .padding(.horizontal, 18)
         .padding(.vertical, 9)
         .background(.bar)
@@ -115,6 +101,7 @@ struct ProjectView: View {
 // MARK: - 보드
 
 private struct StatusNotice: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let project: Project
 
@@ -124,6 +111,9 @@ private struct StatusNotice: View {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.red)
             } else if store.isSavingStatus(project.id) {
                 ProgressView().controlSize(.small)
+            } else if let notice = project.cardAccess.notice(for: project.items) {
+                Label("부분 조회 · 프로젝트 필드 읽기 전용 · " + notice, systemImage: "lock")
+                    .foregroundStyle(Palette.orange)
             } else if project.explicitStatus != nil || project.priorityField != nil || !project.dateFields.isEmpty {
                 if store.canEditFields(project) {
                     Label("프로젝트 필드 변경은 GitHub에 바로 반영됩니다.", systemImage: "arrow.triangle.2.circlepath")
@@ -132,12 +122,14 @@ private struct StatusNotice: View {
                 }
             }
         }
-        .font(.caption)
+        .font(fonts.caption)
         .foregroundStyle(.secondary)
     }
 }
 
 struct BoardView: View {
+    @Environment(\.deskFonts) private var fonts
+    private var columnWidth: CGFloat { max(250, fonts.points * 17) }
     @GestureState private var drag: (item: String, point: CGPoint)?
     @State private var bounds: [String: CGRect] = [:]
     @State private var viewport: CGSize = .zero
@@ -186,9 +178,9 @@ struct BoardView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 6) {
                                 Dot(color: c.color, size: 9)
-                                Text(c.name).font(.system(size: 13, weight: .bold))
+                                Text(c.name).font(fonts.headline)
                                 Spacer()
-                                Text("\(c.items.count)").font(.caption).foregroundStyle(.secondary)
+                                Text("\(c.items.count)").font(fonts.caption).foregroundStyle(.secondary)
                             }
                             ScrollView {
                                 LazyVStack(spacing: 8) {
@@ -205,7 +197,7 @@ struct BoardView: View {
                             }
                         }
                         .padding(10)
-                        .frame(width: 250)
+                        .frame(width: columnWidth)
                         .frame(maxHeight: .infinity, alignment: .top)
                         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                         .background {
@@ -233,7 +225,7 @@ struct BoardView: View {
                     Text(item.work.title)
                         .lineLimit(1)
                         .padding(10)
-                        .frame(width: 220, alignment: .leading)
+                        .frame(width: columnWidth - 30, alignment: .leading)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
                         .shadow(radius: 4, y: 2)
                         .position(drag.point)
@@ -249,6 +241,7 @@ struct BoardView: View {
 }
 
 struct BoardCard: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let project: Project
     let item: PItem
@@ -259,9 +252,18 @@ struct BoardCard: View {
         let w = item.work
         Button { store.openItem = FollowRef(project: project, item: item, span: span) } label: {
             VStack(alignment: .leading, spacing: 6) {
-                Text(w.title).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                FlowChips(work: w, span: span, late: late)
+                if w.kind == .hidden {
+                    Label(w.title, systemImage: "lock").font(fonts.callout).foregroundStyle(.secondary)
+                    if let updated = item.updated {
+                        Text(Fmt.rel(updated) + " 변경").font(fonts.caption).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text(w.title).font(fonts.body).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    FlowChips(work: w, span: span, late: late)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
             .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(late ? Palette.red.opacity(0.45) : Color.primary.opacity(0.1)))
@@ -273,13 +275,14 @@ struct BoardCard: View {
 
 /// 카드 아래 메타 정보 (여러 줄로 감긴다)
 struct FlowChips: View {
+    @Environment(\.deskFonts) private var fonts
     let work: Work
     let span: Span?
     let late: Bool
 
     var body: some View {
         WrapLayout(spacing: 6) {
-            if work.kind != .hidden { KindIcon(kind: work.kind).font(.caption) }
+            if work.kind != .hidden { KindIcon(kind: work.kind).font(fonts.caption) }
             if !work.shortRef.isEmpty { Text(work.shortRef) }
             CIChip(state: work.ci)
             ReviewChip(decision: work.review)
@@ -294,7 +297,7 @@ struct FlowChips: View {
                 Text(work.assignees.map { "@" + $0 }.joined(separator: " "))
             }
         }
-        .font(.caption)
+        .font(fonts.caption)
         .foregroundStyle(.secondary)
     }
 }
@@ -303,34 +306,50 @@ struct FlowChips: View {
 struct WrapLayout: Layout {
     var spacing: CGFloat = 6
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxW = proposal.width ?? .infinity
+    private func arrange(_ subviews: Subviews, width: CGFloat?, origin: CGPoint? = nil) -> CGSize {
+        let limit = width ?? .infinity
+        var row: [(LayoutSubview, CGSize)] = []
         var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, widest: CGFloat = 0
-        for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if x > 0, x + s.width > maxW { y += rowH + spacing; x = 0; rowH = 0 }
-            x += s.width + spacing
-            rowH = max(rowH, s.height)
+        func placeRow() {
+            guard let origin else { return }
+            var left = origin.x
+            for (view, size) in row {
+                view.place(at: CGPoint(x: left, y: origin.y + y + rowH / 2), anchor: .leading, proposal: ProposedViewSize(size))
+                left += size.width + spacing
+            }
+        }
+        for view in subviews {
+            var size = view.sizeThatFits(.unspecified)
+            if size.width > limit { size = view.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+            if !row.isEmpty, x + size.width > limit {
+                placeRow()
+                row.removeAll(keepingCapacity: true)
+                y += rowH + spacing
+                x = 0
+                rowH = 0
+            }
+            row.append((view, size))
+            x += size.width + spacing
+            rowH = max(rowH, size.height)
             widest = max(widest, x - spacing)
         }
-        return CGSize(width: proposal.width ?? widest, height: y + rowH)
+        placeRow()
+        return CGSize(width: limit.isFinite ? limit : widest, height: y + rowH)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, width: proposal.width)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
-        for v in subviews {
-            let s = v.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + s.width > bounds.maxX { y += rowH + spacing; x = bounds.minX; rowH = 0 }
-            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(s))
-            x += s.width + spacing
-            rowH = max(rowH, s.height)
-        }
+        _ = arrange(subviews, width: bounds.width, origin: bounds.origin)
     }
 }
 
 // MARK: - 표
 
 struct ProjectTableView: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let project: Project
     let items: [PItem]
@@ -366,16 +385,31 @@ struct ProjectTableView: View {
     var body: some View {
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
             TableColumn("제목", value: \.title) { r in
-                HStack(spacing: 6) { Text(r.title); Chip(text: r.kind) }
+                HStack(spacing: 6) {
+                    Text(r.title).font(fonts.body).lineLimit(1).help(r.title)
+                    Chip(text: r.kind).fixedSize()
+                }
+                .frame(minHeight: fonts.points + 16)
             }
-            .width(min: 220, ideal: 340)
-            TableColumn("저장소", value: \.repo)
-            TableColumn("상태", value: \.status)
-            TableColumn("담당", value: \.who)
+            .width(min: fonts.points * 14, ideal: fonts.points * 17)
+            TableColumn("저장소", value: \.repo) { r in
+                Text(r.repo).font(fonts.callout).lineLimit(1).truncationMode(.middle).help(r.repo)
+            }
+            .width(min: fonts.points * 7, ideal: fonts.points * 9)
+            TableColumn("상태", value: \.status) { r in
+                Text(r.status).font(fonts.callout).lineLimit(1).help(r.status)
+            }
+            .width(min: fonts.points * 5, ideal: fonts.points * 6)
+            TableColumn("담당", value: \.who) { r in
+                Text(r.who).font(fonts.callout).lineLimit(1).help(r.who)
+            }
+            .width(min: fonts.points * 4, ideal: fonts.points * 4.5)
             TableColumn("기간", value: \.periodSort) { r in
-                Text(r.period).foregroundStyle(r.late ? Palette.red : .primary)
+                Text(r.period).font(fonts.callout).foregroundStyle(r.late ? Palette.red : .primary)
             }
-            TableColumn("변경", value: \.changedSort) { r in Text(r.changed) }
+            .width(min: fonts.points * 7, ideal: fonts.points * 7.5)
+            TableColumn("변경", value: \.changedSort) { r in Text(r.changed).font(fonts.callout) }
+            .width(min: fonts.points * 5)
         }
         .contextMenu(forSelectionType: String.self) { _ in } primaryAction: { ids in
             guard let id = ids.first, let x = project.items.first(where: { $0.id == id }) else { return }
@@ -387,6 +421,7 @@ struct ProjectTableView: View {
 // MARK: - 항목 상세 시트
 
 struct ItemDetailSheet: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let ref: FollowRef
@@ -398,10 +433,10 @@ struct ItemDetailSheet: View {
         let cfg = store.spanConfig(p)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
-                Text(w.title).font(.system(size: 16, weight: .bold)).textSelection(.enabled)
+                Text(w.title).font(fonts.title).textSelection(.enabled)
                 Spacer()
             }
-            HStack(spacing: 6) {
+            WrapLayout {
                 Chip(text: w.kind.label)
                 if !w.ref.isEmpty { Chip(text: w.ref) }
                 if let s = w.state { Chip(text: ["OPEN": "열림", "CLOSED": "닫힘", "MERGED": "병합됨"][s] ?? s) }
@@ -451,13 +486,23 @@ struct ItemDetailSheet: View {
                         fieldRow(f.name, "\(Fmt.md(s)) – \(Fmt.md(Day.add(s, v.duration - 1)))")
                     }
                 }
-                fieldRow("담당", w.assignees.isEmpty ? "없음" : w.assignees.map { "@" + $0 }.joined(separator: ", "))
+                if w.kind != .hidden {
+                    fieldRow("담당", w.assignees.isEmpty ? "없음" : w.assignees.map { "@" + $0 }.joined(separator: ", "))
+                }
                 if !w.labels.isEmpty { fieldRow("라벨", w.labels.map(\.name).joined(separator: ", ")) }
-                if w.blockedBy > 0 { fieldRow("선행 이슈", "미완료 \(w.blockedBy)건") }
+                if w.blockedBy > 0, w.kind == .issue, let repo = w.repo {
+                    GridRow {
+                        Text("선행 이슈").foregroundStyle(.secondary)
+                        Button("미완료 \(w.blockedBy)건 보기") {
+                            dismiss()
+                            store.openIssues(repo: repo, issueID: w.id, showRelations: true)
+                        }.buttonStyle(.link)
+                    }
+                }
                 fieldRow("프로젝트", p.title)
                 fieldRow("변경", Fmt.rel(x.lastChange))
             }
-            .font(.callout)
+            .font(fonts.callout)
             StatusNotice(project: p)
             Divider()
             HStack {
@@ -476,7 +521,7 @@ struct ItemDetailSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 440)
+        .frame(width: max(440, fonts.points * 29))
     }
 
     private func fieldRow(_ k: String, _ v: String) -> some View {
@@ -489,6 +534,7 @@ struct ItemDetailSheet: View {
 
 
 private struct ProjectDateButton: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let target: StatusCard
     let name: String
@@ -504,7 +550,7 @@ private struct ProjectDateButton: View {
         }
         .popover(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(name).font(.headline)
+                Text(name).font(fonts.headline)
                 DatePicker(name, selection: $date, displayedComponents: .date)
                     .labelsHidden().datePickerStyle(.graphical)
                 HStack {

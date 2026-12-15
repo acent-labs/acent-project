@@ -34,6 +34,7 @@ private enum Visibility: String, CaseIterable, Identifiable {
 }
 
 struct RepoListView: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     @State private var query = ""
     @State private var owner = ""
@@ -81,13 +82,12 @@ struct RepoListView: View {
                     }
                 }
                 .labelsHidden()
-                .controlSize(.small)
                 HStack(spacing: 14) {
                     Toggle("즐겨찾기만", isOn: $favOnly)
                     Toggle("보관됨 포함", isOn: $showArchived)
                 }
                 .toggleStyle(.checkbox)
-                .font(.caption)
+                .font(fonts.caption)
             }
             .padding(10)
             .background(.bar)
@@ -117,6 +117,7 @@ struct RepoListView: View {
 }
 
 struct RepoListRow: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let repo: Repo
 
@@ -144,7 +145,7 @@ struct RepoListRow: View {
                     Text("PR \(repo.openPRs)")
                     if let p = repo.pushed { Text(Fmt.rel(p) + " 푸시") }
                 }
-                .font(.caption)
+                .font(fonts.caption)
                 .foregroundStyle(.secondary)
             }
         }
@@ -158,6 +159,7 @@ private enum RepoTab: String, CaseIterable, Identifiable {
 }
 
 struct RepoDetailView: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let repo: Repo
     @State private var tab: RepoTab = .work
@@ -174,7 +176,7 @@ struct RepoDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
-                    Text(repo.nwo).font(.system(size: 18, weight: .bold)).textSelection(.enabled)
+                    Text(repo.nwo).font(fonts.title).textSelection(.enabled)
                     if repo.isPrivate { Chip(text: "비공개") }
                     if repo.isFork { Chip(text: "포크") }
                     if repo.isArchived { Chip(text: "보관됨") }
@@ -200,12 +202,7 @@ struct RepoDetailView: View {
                     Button("연결된 프로젝트 \(linkedProjects.count)") { tab = .projects }
                 }
 
-                Picker("", selection: $tab) {
-                    ForEach(RepoTab.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                DeskSegments(title: "보기", selection: $tab, options: RepoTab.allCases.map { ($0, $0.rawValue) })
 
                 switch tab {
                 case .work: workTab
@@ -244,8 +241,8 @@ struct RepoDetailView: View {
 
     private func stat(_ v: String, _ l: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(v).font(.system(size: 15, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
-            Text(l).font(.caption).foregroundStyle(.secondary)
+            Text(v).font(fonts.headline).lineLimit(1).minimumScaleFactor(0.7)
+            Text(l).font(fonts.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
@@ -311,9 +308,9 @@ struct RepoDetailView: View {
                     HStack {
                         Image(systemName: "rectangle.split.3x1").foregroundStyle(Palette.blue)
                         Text(p.title)
-                        Text(p.owner).font(.caption).foregroundStyle(.secondary)
+                        Text(p.owner).font(fonts.caption).foregroundStyle(.secondary)
                         Spacer()
-                        Text("항목 \(p.itemCount)").font(.caption).foregroundStyle(.secondary)
+                        Text("항목 \(p.itemCount)").font(fonts.caption).foregroundStyle(.secondary)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .contentShape(Rectangle())
@@ -325,6 +322,7 @@ struct RepoDetailView: View {
 }
 
 struct RunRow: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let repo: String
     let original: RunNode
@@ -343,10 +341,10 @@ struct RunRow: View {
                             Text("\(run.name ?? original.name ?? "워크플로") #\(run.run_number) · \(run.display_title ?? original.display_title ?? run.event ?? "Actions")")
                                 .lineLimit(1)
                             Text(["\(run.head_branch ?? original.head_branch ?? "–")", String(run.head_sha.prefix(8)), "\(run.run_attempt)차", Fmt.rel(Fmt.date(run.updated_at))].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                .font(fonts.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer()
-                        Text(run.conclusion ?? run.status ?? "").font(.caption).foregroundStyle(.secondary)
+                        Text(run.conclusion ?? run.status ?? "").font(fonts.caption).foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
                 }
@@ -364,10 +362,10 @@ struct RunRow: View {
                 .buttonStyle(.borderless).disabled(busy).help("실행 상태 다시 조회")
             }
             if let message = actions.messages[run.id] {
-                Text(message).font(.caption).foregroundStyle(.secondary)
+                Text(message).font(fonts.caption).foregroundStyle(.secondary)
             }
             if let error = actions.errors[run.id] {
-                Text(error).font(.caption).foregroundStyle(Palette.red)
+                Text(error).font(fonts.caption).foregroundStyle(Palette.red)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)

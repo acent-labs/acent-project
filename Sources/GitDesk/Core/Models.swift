@@ -8,8 +8,27 @@ struct GQLEnvelope<T: Decodable>: Decodable {
 }
 
 struct GQLErrorItem: Decodable {
+    enum PathPart: Decodable, Equatable {
+        case field(String)
+        case index(Int)
+        case unknown
+
+        init(from decoder: Decoder) throws {
+            let value = try decoder.singleValueContainer()
+            if let key = try? value.decode(String.self) { self = .field(key) }
+            else if let index = try? value.decode(Int.self) { self = .index(index) }
+            else { self = .unknown }
+        }
+    }
+
     let message: String
     let type: String?
+    let path: [PathPart]?
+
+    var isAccessDenied: Bool {
+        type == "FORBIDDEN" || type == "INSUFFICIENT_SCOPES" ||
+            message == "Resource not accessible by personal access token"
+    }
 }
 
 struct PageInfo: Decodable {
@@ -51,12 +70,16 @@ struct ViewerData: Decodable {
     struct Viewer: Decodable {
         let id: String
         let login: String
-        let organizations: Conn<OrgNode>
+        let organizations: Conn<OrgNode>?
     }
     let viewer: Viewer
 }
 
 struct RepoNode: Decodable {
+    struct Owner: Decodable {
+        let login: String
+        let __typename: String?
+    }
     let viewerCanCreateIssues: Bool?
     let hasIssuesEnabled: Bool?
     struct Lang: Decodable { let name: String; let color: String? }
@@ -73,7 +96,7 @@ struct RepoNode: Decodable {
     let id: String
     let name: String
     let nameWithOwner: String
-    let owner: LoginNode
+    let owner: Owner
     let description: String?
     let url: String
     let homepageUrl: String?
@@ -165,9 +188,13 @@ struct ProjectListData: Decodable {
     }
     struct Viewer: Decodable {
         let projectsV2: Conn<ProjectSummaryNode>?
-        let organizations: Conn<OrgProjects>
+        let organizations: Conn<OrgProjects>?
     }
     let viewer: Viewer
+}
+
+struct OrganizationProjectsData: Decodable {
+    let organization: ProjectListData.OrgProjects?
 }
 
 struct OptionNode: Decodable, Hashable, Identifiable {
@@ -193,12 +220,20 @@ struct FieldValueNode: Decodable {
 }
 
 struct ItemNode: Decodable {
+    struct Activity: Decodable {
+        let id: String
+        let issueDependenciesSummary: WorkNode.Dependencies?
+        let reviewDecision: String?
+        let commits: Conn<CommitWrap>?
+    }
+
     let id: String
     let type: String
     let isArchived: Bool
     let updatedAt: String?
     let fieldValues: Conn<FieldValueNode>
     let content: WorkNode?
+    let activity: Activity?
 }
 
 struct ProjectDetailNode: Decodable {
@@ -453,15 +488,24 @@ struct PItem: Identifiable, Hashable {
         id = n.id
         type = n.type
         updated = Fmt.date(n.updatedAt)
-        switch n.type {
-        case "REDACTED":
-            work = Work(placeholder: n.id, title: "(접근 권한 없음)", kind: .hidden)
-        case "DRAFT_ISSUE":
-            var w = n.content.flatMap { Work($0, fallbackId: n.id) } ?? Work(placeholder: n.id, title: "(제목 없음)", kind: .draft)
-            w.kind = .draft
+        if n.type != "REDACTED", var w = n.content.flatMap({ Work($0, fallbackId: n.id) }) {
+            if n.type == "DRAFT_ISSUE" { w.kind = .draft }
+            if let activity = n.activity, activity.id == w.id {
+                w.blockedBy = activity.issueDependenciesSummary?.blockedBy ?? w.blockedBy
+                w.review = activity.reviewDecision ?? w.review
+                w.ci = activity.commits?.list.first?.commit.statusCheckRollup?.state ?? w.ci
+            }
             work = w
-        default:
-            work = n.content.flatMap { Work($0, fallbackId: n.id) } ?? Work(placeholder: n.id, title: "(내용 없음)", kind: .hidden)
+        } else {
+            let title: String
+            switch n.type {
+            case "REDACTED": title = "접근이 제한된 카드"
+            case "PULL_REQUEST": title = "PR 내용을 확인할 수 없습니다"
+            case "ISSUE": title = "이슈 내용을 확인할 수 없습니다"
+            case "DRAFT_ISSUE": title = "초안 내용을 확인할 수 없습니다"
+            default: title = "카드 내용을 확인할 수 없습니다"
+            }
+            work = Work(placeholder: n.id, title: title, kind: .hidden)
         }
         var s: [String: String] = [:], d: [String: String] = [:], it: [String: IterValue] = [:]
         for v in n.fieldValues.list {
@@ -491,6 +535,7 @@ struct Project: Identifiable, Hashable {
     var items: [PItem]
     let viewerCanUpdate: Bool
     let loadedAt: Date
+    var cardAccess = ProjectCardAccess()
 }
 
 /// 인사이트 추이용 일별 기록 (GitHub API 는 과거 추이를 주지 않는다).

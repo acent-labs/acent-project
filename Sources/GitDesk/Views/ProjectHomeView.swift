@@ -25,6 +25,7 @@ private extension HomeMetric {
 }
 
 struct ProjectHomeView: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     @Bindable var home: HomePreferences
     @State private var saving = false
@@ -33,29 +34,35 @@ struct ProjectHomeView: View {
     @State private var pinnedOnly = false
     private let metrics: [HomeMetric] = [.blocked, .late, .soon, .high, .review, .changed]
     private let columns: [HomeMetric] = [.active, .blocked, .late, .soon, .review]
+    private var progressWidth: CGFloat { max(116, fonts.points * 7.5) }
+    private var metricWidth: CGFloat { max(68, fonts.points * 4.4) }
 
     var body: some View {
         let all = store.homeProjects
         let count = (store.projects ?? []).filter { !$0.closed }.count
         let hidden = all.reduce(0) { $0 + $1.hidden }
-        let complete = all.count == count && store.projectsError == nil && !store.isRefreshing && hidden == 0
+        let complete = all.count == count && store.projectsError == nil && !store.isRefreshing && all.allSatisfy(\.canReview)
         VStack(spacing: 0) {
             HStack {
-                Picker("보기", selection: $home.showWork) {
-                    Text("프로젝트").tag(false)
-                    Text("통합 업무").tag(true)
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                DeskSegments(title: "보기", selection: $home.showWork, options: [(false, "프로젝트"), (true, "통합 업무")])
                 Spacer()
-                Text("열린 프로젝트 \(all.count)/\(count) · 카드 \(all.reduce(0) { $0 + $1.cards.count })")
-                    .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                Group {
+                    if store.projects == nil {
+                        Text("프로젝트를 불러오는 중")
+                    } else if count == 0, store.projectsError != nil {
+                        Text("프로젝트 조회 미완료")
+                    } else {
+                        Text("열린 프로젝트 \(all.count)/\(count) · 카드 \(all.reduce(0) { $0 + $1.cards.count })")
+                    }
+                }
+                .font(fonts.callout).monospacedDigit().foregroundStyle(.secondary)
                 if store.isRefreshing { ProgressView().controlSize(.small) }
                 Button {
                     home.review(all)
                 } label: {
                     Label(home.checked.isEmpty ? "확인 기준 설정" : "여기까지 확인", systemImage: "checkmark.circle")
                 }
-                .disabled(store.isRefreshing || store.projectsError != nil || all.isEmpty)
+                .disabled(store.isRefreshing || store.projectsError != nil || !all.contains(where: \.canReview))
                 .help("조회에 성공한 프로젝트별로 마지막으로 불러온 시점 이후 변경된 카드를 모아 봅니다.")
             }
             .padding(.horizontal, 18).padding(.vertical, 12)
@@ -68,14 +75,23 @@ struct ProjectHomeView: View {
             if store.projects == nil || (all.isEmpty && store.projectsWarming) {
                 ProgressView("프로젝트를 불러오는 중").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if all.isEmpty {
-                ContentUnavailableView(count == 0 && store.projectsError == nil ? "열린 프로젝트가 없습니다" : "프로젝트를 확인할 수 없습니다", systemImage: "rectangle.3.group")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ContentUnavailableView {
+                    Label(count == 0 && store.projectsError == nil ? "열린 프로젝트가 없습니다" : "프로젝트를 확인할 수 없습니다",
+                          systemImage: "rectangle.3.group")
+                } description: {
+                    if count == 0, store.orgs.isEmpty, (store.scopes ?? []).isEmpty {
+                        Text("조직이 보이지 않으면 토큰의 리소스 소유자, 조직 승인 상태, 저장소 접근 범위와 조직 Projects 읽기 권한을 확인해 주세요.")
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 metricsBar(all, complete: complete)
                 if home.showWork {
                     work(all)
                 } else {
-                    overview(all)
+                    GeometryReader { geometry in
+                        overview(all, compact: geometry.size.width < progressWidth + metricWidth * CGFloat(columns.count) + 350)
+                    }
                 }
             }
         }
@@ -84,9 +100,9 @@ struct ProjectHomeView: View {
         .sheet(isPresented: $saving) {
             let name = viewName.trimmingCharacters(in: .whitespacesAndNewlines)
             VStack(alignment: .leading, spacing: 14) {
-                Text("현재 보기 저장").font(.headline)
+                Text("현재 보기 저장").font(fonts.headline)
                 TextField("보기 이름", text: $viewName)
-                Text("이 계정에서 선택한 프로젝트와 필터를 이 Mac에 저장합니다.").font(.caption).foregroundStyle(.secondary)
+                Text("이 계정에서 선택한 프로젝트와 필터를 이 Mac에 저장합니다.").font(fonts.caption).foregroundStyle(.secondary)
                 HStack {
                     Spacer()
                     Button("취소") { saving = false }.keyboardShortcut(.cancelAction)
@@ -108,11 +124,13 @@ struct ProjectHomeView: View {
                     home.open(HomeFilter(metric: metric))
                 } label: {
                     VStack(alignment: .leading, spacing: 7) {
-                        Label(metric.rawValue, systemImage: metric.symbol)
-                            .font(.callout.weight(.medium)).foregroundStyle(active ? metric.tint : .secondary)
-                            .lineLimit(1).minimumScaleFactor(0.8)
+                        ViewThatFits(in: .horizontal) {
+                            Label(metric.rawValue, systemImage: metric.symbol).fixedSize()
+                            Text(metric.rawValue)
+                        }
+                        .font(fonts.callout.weight(.medium)).foregroundStyle(active ? metric.tint : .secondary)
                         Text(enabled && (count > 0 || complete) ? "\(count)" : "—")
-                            .font(.system(size: 23, weight: .semibold, design: .rounded))
+                            .font(fonts.metric)
                             .monospacedDigit().foregroundStyle(count > 0 ? metric.tint : .secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -129,7 +147,7 @@ struct ProjectHomeView: View {
         .padding(.horizontal, 18).padding(.vertical, 14)
     }
 
-    private func overview(_ all: [HomeProject]) -> some View {
+    private func overview(_ all: [HomeProject], compact: Bool) -> some View {
         let pins = home.pins
         let rows = all.filter { row in
             (!pinnedOnly || pins.contains(row.id)) &&
@@ -144,7 +162,7 @@ struct ProjectHomeView: View {
         }
         return VStack(spacing: 0) {
             HStack {
-                Text("프로젝트별 현황").font(.headline)
+                Text("프로젝트별 현황").font(fonts.headline)
                 Button("미완료 \(rows.reduce(0) { $0 + $1.count(.open) })건") {
                     home.open(HomeFilter(search: projectSearch, pinnedOnly: pinnedOnly))
                 }
@@ -159,19 +177,19 @@ struct ProjectHomeView: View {
             .padding(.bottom, 10)
             HStack(spacing: 6) {
                 Text("프로젝트").frame(maxWidth: .infinity, alignment: .leading)
-                Text("완료율").frame(width: 116, alignment: .leading)
+                if !compact { Text("완료율").frame(width: progressWidth, alignment: .leading) }
                 ForEach(columns) { metric in
-                    Text(metric.rawValue).frame(width: 68)
+                    Text(metric.rawValue).frame(width: metricWidth)
                 }
                 Color.clear.frame(width: 30, height: 1)
             }
-            .padding(.horizontal, 12).frame(height: 32)
-            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .font(fonts.caption.weight(.medium)).foregroundStyle(.secondary)
             .background(.quaternary.opacity(0.65), in: RoundedRectangle(cornerRadius: 7))
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(rows) { row in
-                        projectRow(row)
+                        projectRow(row, compact: compact)
                         Divider()
                     }
                     if rows.isEmpty {
@@ -180,16 +198,33 @@ struct ProjectHomeView: View {
                 }
             }
             Text("프로젝트 이름은 보드를, 숫자는 해당 업무를 엽니다. 여러 프로젝트에 포함된 이슈는 카드별로 집계합니다.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(fonts.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
         }
         .padding(.horizontal, 18)
     }
 
-    private func projectRow(_ row: HomeProject) -> some View {
+    private func projectRow(_ row: HomeProject, compact: Bool) -> some View {
         let pinned = home.pins.contains(row.id)
         let total = row.cards.count
         let done = row.count(.done)
+        let name = Button { store.section = .project(row.id) } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(row.project.title).fontWeight(.semibold).lineLimit(2)
+                Text("\(row.project.owner) · \(total)건").font(fonts.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }
+        .help(row.project.title)
+        let progress = Button { home.open(HomeFilter(projectID: row.id, metric: .done)) } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(total == 0 ? "—" : "\(done * 100 / total)%  ·  \(done)/\(total)")
+                    .font(fonts.caption).monospacedDigit().foregroundStyle(.secondary)
+                ProgressView(value: Double(done), total: Double(max(1, total)))
+                    .tint(done == total ? Palette.green : Color.accentColor).controlSize(.small)
+            }
+            .padding(.trailing, 10).frame(width: progressWidth, alignment: .leading).contentShape(Rectangle())
+        }
         return HStack(spacing: 6) {
             Button { home.togglePin(row.id) } label: {
                 Image(systemName: pinned ? "pin.fill" : "pin")
@@ -197,29 +232,18 @@ struct ProjectHomeView: View {
                     .frame(width: 22, height: 24)
             }
             .help(pinned ? "고정 해제" : "맨 위에 고정")
-            Button { store.section = .project(row.id) } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(row.project.title).fontWeight(.semibold).lineLimit(1)
-                    Text("\(row.project.owner) · \(total)건").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-            }
-            .help(row.project.title)
-            Button { home.open(HomeFilter(projectID: row.id, metric: .done)) } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(total == 0 ? "—" : "\(done * 100 / total)%  ·  \(done)/\(total)")
-                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                    ProgressView(value: Double(done), total: Double(max(1, total)))
-                        .tint(done == total ? Palette.green : Color.accentColor).controlSize(.small)
-                }
-                .frame(width: 102).frame(width: 116, alignment: .leading).contentShape(Rectangle())
+            if compact {
+                VStack(alignment: .leading, spacing: 5) { name; progress }
+            } else {
+                name
+                progress
             }
             ForEach(columns) { metric in
                 let value = row.count(metric)
                 Button { home.open(HomeFilter(projectID: row.id, metric: metric)) } label: {
-                    Text("\(value)").font(.body.weight(.semibold)).monospacedDigit()
+                    Text("\(value)").font(fonts.body.weight(.semibold)).monospacedDigit()
                         .foregroundStyle(value == 0 ? Color.secondary.opacity(0.65) : metric.tint)
-                        .frame(width: 68, height: 34).contentShape(Rectangle())
+                        .frame(width: metricWidth, height: 34).contentShape(Rectangle())
                 }
                 .help("\(row.project.title) · \(metric.rawValue) \(value)건")
             }
@@ -244,26 +268,19 @@ struct ProjectHomeView: View {
         }
         return VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Picker("업무", selection: $home.filter.metric) {
-                    ForEach(HomeMetric.allCases) { Text($0.rawValue).tag($0) }
-                }.labelsHidden().fixedSize()
-                Picker("프로젝트", selection: $home.filter.projectID) {
-                    Text("모든 프로젝트").tag("")
-                    ForEach(all) { row in Text("\(row.project.owner) / \(row.project.title)").tag(row.id) }
-                    if !home.filter.projectID.isEmpty && !all.contains(where: { $0.id == home.filter.projectID }) {
-                        Text("조회되지 않은 프로젝트").tag(home.filter.projectID)
-                    }
-                }.labelsHidden().frame(maxWidth: 210)
+                DeskMenu(title: "업무", selection: $home.filter.metric, options: HomeMetric.allCases.map { ($0, $0.rawValue) })
+                    .fixedSize()
+                DeskMenu(title: "프로젝트", selection: $home.filter.projectID, options: projectOptions(all))
+                    .frame(maxWidth: 210)
                 TextField("제목, 저장소, 번호 검색", text: $home.filter.search).textFieldStyle(.roundedBorder)
                 Button("초기화") { home.filter = HomeFilter() }.buttonStyle(.link)
                 Button { viewName = ""; saving = true } label: { Label("보기 저장", systemImage: "bookmark") }
             }
-            HStack(spacing: 8) {
+            WrapLayout(spacing: 8) {
                 Toggle("고정만", isOn: $home.filter.pinnedOnly).toggleStyle(.button)
                 choices("모든 저장소", cards.compactMap(\.work.repo), $home.filter.repo)
                 choices("모든 담당자", cards.flatMap(\.work.assignees), $home.filter.assignee)
                 choices("모든 우선순위", cards.map(\.priority), $home.filter.priority)
-                Spacer()
                 Text("\(matches.count)건").monospacedDigit().foregroundStyle(.secondary)
             }.padding(.vertical, 10)
             Divider()
@@ -285,18 +302,23 @@ struct ProjectHomeView: View {
         .padding(.horizontal, 18)
     }
 
-    private func choices(_ title: String, _ values: [String], _ choice: Binding<String>) -> some View {
-        Picker(title, selection: choice) {
-            Text(title).tag("")
-            ForEach(Set(values + [choice.wrappedValue]).filter { !$0.isEmpty }.sorted(), id: \.self) { value in
-                Text(value).tag(value)
-            }
+    private func projectOptions(_ all: [HomeProject]) -> [(String, String)] {
+        var options = [("", "모든 프로젝트")] + all.map { ($0.id, "\($0.project.owner) / \($0.project.title)") }
+        if !options.contains(where: { $0.0 == home.filter.projectID }) {
+            options.append((home.filter.projectID, "조회되지 않은 프로젝트"))
         }
-        .labelsHidden().frame(maxWidth: 184)
+        return options
+    }
+
+    private func choices(_ title: String, _ values: [String], _ choice: Binding<String>) -> some View {
+        let items = Set(values + [choice.wrappedValue]).filter { !$0.isEmpty }.sorted()
+        return DeskMenu(title: title, selection: choice, options: [("", title)] + items.map { ($0, $0) })
+            .frame(maxWidth: 184)
     }
 }
 
 private struct HomeWorkRow: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let card: HomeCard
 
@@ -312,19 +334,19 @@ private struct HomeWorkRow: View {
                         if card.metrics.contains(.blocked) { Chip(text: "막힘", tone: .bad) }
                         if card.metrics.contains(.review) { Chip(text: "리뷰 대기") }
                     }
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(fonts.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 if !card.priority.isEmpty { Chip(text: card.priority, tone: card.metrics.contains(.high) ? .warn : .plain) }
                 if !card.status.isEmpty { Chip(text: card.status) }
                 Text(card.work.assignees.isEmpty ? "담당자 없음" : card.work.assignees.joined(separator: ", "))
-                    .frame(width: 96, alignment: .trailing).lineLimit(1).font(.callout).foregroundStyle(.secondary)
+                    .frame(width: fonts.points * 6, alignment: .trailing).lineLimit(1).font(fonts.callout).foregroundStyle(.secondary)
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(card.due.map { Fmt.md($0) + " 마감" } ?? "기한 없음")
                         .foregroundStyle(card.metrics.contains(.late) ? Palette.red : Color.secondary)
                     Text(Fmt.rel(card.ref.item.lastChange)).foregroundStyle(.tertiary)
                 }
-                .font(.caption).frame(width: 80, alignment: .trailing)
+                .font(fonts.caption).frame(width: fonts.points * 5, alignment: .trailing)
             }
             .padding(.vertical, 11).padding(.horizontal, 10).contentShape(Rectangle())
         }

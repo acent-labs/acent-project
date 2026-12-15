@@ -72,6 +72,7 @@ struct HomeProject: Identifiable {
     let counts: [HomeMetric: Int]
     let hidden: Int
     var id: String { project.id }
+    var canReview: Bool { hidden == 0 && !project.cardAccess.isPartial }
 
     init(_ project: Project, config: SpanConfig?, checked: Date?, today: Date = Day.today) {
         self.project = project
@@ -153,7 +154,7 @@ final class HomePreferences {
 
     func review(_ rows: [HomeProject]) {
         var checked = settings.checked
-        for row in rows { checked[row.id] = row.project.loadedAt }
+        for row in rows where row.canReview { checked[row.id] = row.project.loadedAt }
         settings.checked = checked
     }
 
@@ -188,6 +189,9 @@ extension AppStore {
         for summary in projects ?? [] where !summary.closed {
             if let error = projectErrors[summary.id] {
                 result.append("\(summary.title) · 집계에서 제외했습니다. \(error)")
+            } else if let project = projectCache[summary.id],
+                      let notice = project.cardAccess.notice(for: project.items) {
+                result.append("\(summary.title) · \(notice)")
             }
         }
         return result

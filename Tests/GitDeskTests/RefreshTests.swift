@@ -27,6 +27,7 @@ private actor Fixture {
         if url.path == "/user" {
             return (try JSONEncoder().encode(["login": login]), response)
         }
+        if url.path == "/user/repos" { return (Data("[]".utf8), response) }
         let body = try JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any]
         let empty = ["nodes": [String]()]
         let data: [String: Any]

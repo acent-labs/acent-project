@@ -1,0 +1,73 @@
+import SwiftUI
+import XCTest
+@testable import GitDesk
+
+@MainActor
+final class TypographyTests: XCTestCase {
+    private struct Sample: View {
+        @Environment(\.deskFonts) private var fonts
+
+        var body: some View {
+            VStack {
+                Text("프로젝트 홈")
+                Text("Git Desk #128").font(fonts.caption)
+            }
+            .fixedSize()
+        }
+    }
+
+    func testStoredSizeAppliesToRenderedTextAndFallsBackToStandard() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func measure() throws -> CGSize {
+            let view = Sample().modifier(DeskTypography()).defaultAppStorage(defaults)
+            return try XCTUnwrap(ImageRenderer(content: view).nsImage).size
+        }
+
+        let original = try measure()
+        var previous = CGSize.zero
+        for size in DeskTextSize.allCases {
+            defaults.set(size.rawValue, forKey: DeskTextSize.key)
+            let current = try measure()
+            XCTAssertGreaterThan(current.width, previous.width)
+            XCTAssertGreaterThan(current.height, previous.height)
+            if size == .standard { XCTAssertEqual(current, original) }
+            previous = current
+        }
+        defaults.set(-1, forKey: DeskTextSize.key)
+        XCTAssertEqual(try measure(), original)
+    }
+
+    func testUnavailableFontPreservesSizeAndUsesSystemFont() {
+        let missing = DeskFonts(size: .large, name: UUID().uuidString)
+        XCTAssertEqual(missing, DeskFonts(size: .large))
+        XCTAssertEqual(missing.points, 18)
+        for option in DeskFonts.choices {
+            XCTAssertEqual(DeskFonts(name: option.id).name, option.id)
+        }
+    }
+
+    func testGanttDatesFitNarrowAndLongTimelines() {
+        for size in DeskTextSize.allCases {
+            let label = CGFloat(size.rawValue) * 3.5
+            for width: CGFloat in [0, 60, 320, 640, 1200] {
+                for days in [29, 71, 200, 366, 2000] {
+                    let ticks = GanttView.tickOffsets(days: days, width: width, labelWidth: label)
+                    if width < label {
+                        XCTAssertTrue(ticks.isEmpty)
+                        continue
+                    }
+                    XCTAssertEqual(ticks.first, 0)
+                    var end: CGFloat = 0
+                    for tick in ticks {
+                        let x = CGFloat(tick) * width / CGFloat(days)
+                        XCTAssertGreaterThanOrEqual(x, end)
+                        end = x + label
+                        XCTAssertLessThanOrEqual(end, width)
+                    }
+                }
+            }
+        }
+    }
+}

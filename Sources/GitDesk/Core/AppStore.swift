@@ -63,12 +63,12 @@ final class AppStore {
         }
     }
 
-    func openIssues(repo: String, issueID: String? = nil) {
+    func openIssues(repo: String, issueID: String? = nil, showRelations: Bool = false) {
         guard let issues else { return }
         issues.filter = IssueFilter(repo: repo)
         issues.closeDetail()
         section = .issues
-        if let issueID { Task { await issues.show(issueID) } }
+        if let issueID { Task { await issues.show(issueID, viaRelation: showRelations) } }
     }
 
     var selectedRepo: String?
@@ -218,21 +218,27 @@ final class AppStore {
         let id = connectionID
         defer { if id == connectionID { isRefreshing = false } }
         warnings = []
+        async let dashboard: Void = loadDashboard(id)
+        async let issueRefresh: Void = refreshIssues(id)
+        async let viewerRepos = loadViewerRepos(id)
+        let memberships: [OrgNode]
         do {
             let (d, w): (ViewerData, [String]) = try await c.graphQL(Q.viewer)
             guard id == connectionID else { return }
             login = d.viewer.login
-            orgs = d.viewer.organizations.list
+            memberships = d.viewer.organizations?.list ?? []
             warnings += w
         } catch {
             guard id == connectionID else { return }
+            memberships = []
             warnings.append(error.localizedDescription)
         }
-        async let a: Void = loadDashboard(id)
-        async let b: Void = loadProjects(id)
-        async let r: Void = loadRepos(id)
-        async let i: Void = refreshIssues(id)
-        _ = await (a, b, r, i)
+        let mine = await viewerRepos
+        guard id == connectionID else { return }
+        let owners = mine?.compactMap { $0.owner.__typename == "Organization" ? $0.owner.login : nil } ?? []
+        async let projectRefresh: Void = loadProjects(id, memberships: memberships, owners: owners)
+        async let repoRefresh: Void = loadRepos(id, mine: mine, memberships: memberships)
+        _ = await (dashboard, projectRefresh, repoRefresh, issueRefresh)
         if id == connectionID { lastRefresh = Date() }
     }
 
@@ -289,39 +295,49 @@ final class AppStore {
         return out
     }
 
-    private func loadRepos(_ id: UUID) async {
-        guard id == connectionID else { return }
+    private func loadViewerRepos(_ id: UUID) async -> [RepoNode]? {
+        guard id == connectionID else { return nil }
         reposError = nil
         do {
-            let mine: [RepoNode] = try await pageAll(Q.viewerRepos, [:]) { (d: ViewerReposData) in d.viewer.repositories }
-            guard id == connectionID else { return }
-            var seen: [String: RepoNode] = [:]
-            for r in mine { seen[r.nameWithOwner] = r }
-            for o in orgs {
-                do {
-                    let list: [RepoNode] = try await pageAll(Q.orgRepos, ["o": o.login]) { (d: OrgReposData) in d.organization?.repositories }
-                    guard id == connectionID else { return }
-                    for r in list { seen[r.nameWithOwner] = r }
-                } catch {
-                    guard id == connectionID else { return }
-                    warnings.append("\(o.login) 조직 저장소: \(error.localizedDescription)")
-                }
-            }
-            repos = seen.values.map(Repo.init).sorted { ($0.pushed ?? .distantPast) > ($1.pushed ?? .distantPast) }
+            return try await pageAll(Q.viewerRepos, [:]) { (d: ViewerReposData) in d.viewer.repositories }
         } catch {
-            guard id == connectionID else { return }
+            guard id == connectionID else { return nil }
             reposError = error.localizedDescription
-            if repos == nil { repos = [] }
+            return nil
         }
     }
 
-    private func loadProjects(_ id: UUID) async {
+    private func loadRepos(_ id: UUID, mine: [RepoNode]?, memberships: [OrgNode]) async {
+        guard id == connectionID else { return }
+        var seen: [String: RepoNode] = [:]
+        for r in mine ?? [] { seen[r.nameWithOwner] = r }
+        for o in memberships {
+            do {
+                let list = try await pageAll(Q.orgRepos, ["o": o.login]) { (d: OrgReposData) in d.organization?.repositories }
+                guard id == connectionID else { return }
+                for r in list { seen[r.nameWithOwner] = r }
+            } catch {
+                guard id == connectionID else { return }
+                warnings.append("\(o.login) 조직 저장소: \(error.localizedDescription)")
+            }
+        }
+        if mine != nil || !seen.isEmpty || repos == nil {
+            repos = seen.values.map(Repo.init).sorted { ($0.pushed ?? .distantPast) > ($1.pushed ?? .distantPast) }
+        }
+    }
+
+    private func loadProjects(_ id: UUID, memberships: [OrgNode], owners: [String]) async {
         guard id == connectionID else { return }
         guard let c = client else { return }
         projectsError = nil
+        let hasOAuthScopes = !(scopes ?? []).isEmpty
         do {
-            let (list, messages) = try await c.projectSummaries(login: login)
+            let (list, discovered, messages) = try await c.projectSummaries(
+                login: login, memberships: memberships, repositoryOwners: owners,
+                checkMetadata: !hasOAuthScopes || reposError != nil
+            )
             guard id == connectionID else { return }
+            orgs = discovered
             if let message = messages.first {
                 projectsError = "일부 프로젝트를 불러오지 못했습니다. \(message)"
             }
@@ -334,7 +350,8 @@ final class AppStore {
         } catch {
             guard id == connectionID else { return }
             let ge = error as? GitHubError
-            projectsError = error.localizedDescription + ((ge?.isScopeProblem ?? false) ? " 프로젝트 읽기 권한(read:project)이 필요합니다." : "")
+            let hint = hasOAuthScopes ? " 프로젝트 읽기 권한(read:project)이 필요합니다." : " 조직 Projects 읽기 권한을 확인해 주세요."
+            projectsError = error.localizedDescription + ((ge?.isScopeProblem ?? false) ? hint : "")
             if projects == nil { projects = [] }
             return
         }
@@ -368,6 +385,7 @@ final class AppStore {
         defer { if projectLoads[id] == request { projectLoads[id] = nil } }
         do {
             var warning: String?
+            var access = ProjectCardAccess()
             var first: ProjectDetailNode?
             var items: [ItemNode] = []
             var after: Any = NSNull()
@@ -375,10 +393,11 @@ final class AppStore {
             var seen = Set<String>()
             while true {
                 try Task.checkCancellation()
-                let (d, errors): (NodeData<ProjectDetailNode>, [String]) = try await c.graphQL(Q.projectDetail, ["id": id, "after": after])
+                let (d, errors): (NodeData<ProjectDetailNode>, [GQLErrorItem]) = try await c.graphQLResult(Q.projectDetail, ["id": id, "after": after])
                 guard projectLoads[id] == request else { return nil }
-                warning = warning ?? errors.first
-                guard let p = d.node, p.id == id else { throw GitHubError.graphQL("프로젝트를 찾지 못했습니다") }
+                guard let p = d.node, p.id == id else { throw GitHubError.graphQL(errors.first?.message ?? "프로젝트를 찾지 못했습니다") }
+                let pageError = access.inspect(p.items, errors: errors)
+                warning = warning ?? pageError
                 if first == nil { first = p }
                 if p.fields.pageInfo?.hasNextPage == true || p.items.list.contains(where: { $0.fieldValues.pageInfo?.hasNextPage == true }) {
                     warning = warning ?? "필드가 100개를 초과해 일부 값이 표시되지 않습니다."
@@ -398,12 +417,15 @@ final class AppStore {
             let p = Project(id: f.id, number: f.number, title: f.title, desc: f.shortDescription ?? "",
                             url: URL(string: f.url), closed: f.closed, owner: f.owner?.login ?? "",
                             repos: f.repositories.list.map(\.nameWithOwner), fields: fields,
-                            items: items.filter { !$0.isArchived }.map(PItem.init), viewerCanUpdate: f.viewerCanUpdate == true, loadedAt: Date())
-            if let warning, pendingField[id] != nil { throw GitHubError.graphQL(warning) }
+                            items: items.filter { !$0.isArchived }.map(PItem.init), viewerCanUpdate: f.viewerCanUpdate == true,
+                            loadedAt: Date(), cardAccess: access)
+            if pendingField[id] != nil, let problem = warning ?? access.notice(for: p.items) {
+                throw GitHubError.graphQL(problem)
+            }
             projectCache[id] = p
             projectErrors[id] = warning
             statusErrors[id] = nil
-            if warning == nil { recordSnapshot(p) }
+            if warning == nil && !access.isPartial { recordSnapshot(p) }
             return p
         } catch {
             guard projectLoads[id] == request else { return nil }
@@ -422,7 +444,7 @@ final class AppStore {
     }
 
     func canEditFields(_ project: Project) -> Bool {
-        auth == .ready && !project.closed && project.viewerCanUpdate &&
+        auth == .ready && !project.closed && !project.cardAccess.isPartial && project.viewerCanUpdate &&
             (scopes?.contains("project") ?? true)
     }
 

@@ -3,6 +3,7 @@ import Charts
 
 /// 5. 인사이트: 완료율·분포·추이. 추이는 앱이 매일 쌓는 로컬 스냅샷으로 그린다.
 struct InsightView: View {
+    @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let project: Project
     let items: [PItem]
@@ -26,6 +27,11 @@ struct InsightView: View {
         let cfg = store.spanConfig(p)
         let done = items.filter { p.isDone($0) }
         let open = items.filter { !p.isDone($0) }
+        let readable = open.filter { $0.work.kind != .hidden }
+        let unknownPRs = open.contains {
+            ($0.type == "PULL_REQUEST" && p.cardAccess.restricted.contains($0.id)) ||
+                ($0.work.kind == .hidden && $0.type != "ISSUE" && $0.type != "DRAFT_ISSUE")
+        }
         let late = items.filter { p.isLate($0, cfg) }.count
         let pct = items.isEmpty ? 0 : done.count * 100 / items.count
         let recent = items.filter { ($0.lastChange.map { Date().timeIntervalSince($0) } ?? .infinity) < 7 * 86400 }.count
@@ -39,15 +45,15 @@ struct InsightView: View {
                     Tile(value: "\(late)", label: "기한 지남", hot: late > 0)
                     Tile(value: "\(open.count)", label: "진행 중·대기")
                     Tile(value: "\(recent)", label: "최근 7일 변경")
-                    Tile(value: "\(ciBad)", label: "CI 실패 PR", hot: ciBad > 0)
-                    Tile(value: "\(revWait)", label: "리뷰 대기 PR")
+                    Tile(value: unknownPRs && ciBad == 0 ? "—" : "\(ciBad)", label: "CI 실패 PR", hot: ciBad > 0)
+                    Tile(value: unknownPRs && revWait == 0 ? "—" : "\(revWait)", label: "리뷰 대기 PR")
                 }
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: 2), spacing: 14) {
                     box("진척 추이 (최근 \(trend.isEmpty ? 0 : snapshotDays)일)") { trendChart }
                     box("상태별") { bars(statusEntries) }
-                    box("저장소별 미완료") { bars(count(open) { [$0.work.repo.map { $0.split(separator: "/").last.map(String.init) ?? $0 } ?? "메모(초안)"] }) }
-                    box("담당자별 미완료") { bars(count(open) { $0.work.assignees.isEmpty ? ["담당자 없음"] : $0.work.assignees }) }
+                    box("저장소별 미완료") { bars(count(readable) { [$0.work.repo.map { $0.split(separator: "/").last.map(String.init) ?? $0 } ?? "메모(초안)"] }) }
+                    box("담당자별 미완료") { bars(count(readable) { $0.work.assignees.isEmpty ? ["담당자 없음"] : $0.work.assignees }) }
                 }
             }
             .padding(18)
@@ -86,7 +92,7 @@ struct InsightView: View {
 
     private func box<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 13, weight: .bold))
+            Text(title).font(fonts.headline)
             content()
         }
         .padding(14)
@@ -104,28 +110,35 @@ struct InsightView: View {
                     .interpolationMethod(.monotone)
             }
             .chartForegroundStyleScale(["전체": Palette.gray, "완료": Palette.green])
+            .chartXAxis { AxisMarks { AxisGridLine(); AxisValueLabel().font(fonts.caption) } }
+            .chartYAxis { AxisMarks { AxisGridLine(); AxisValueLabel().font(fonts.caption) } }
             .frame(height: 160)
         } else {
             Text("오늘부터 기록을 쌓기 시작했습니다. 이틀째부터 추이가 그려집니다.")
-                .font(.callout).foregroundStyle(.secondary)
+                .font(fonts.callout).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
         }
         Text("GitHub API는 인사이트 차트 데이터를 주지 않아, 앱이 매일 스냅샷을 이 Mac에 쌓아 그립니다.")
-            .font(.caption).foregroundStyle(.secondary)
+            .font(fonts.caption).foregroundStyle(.secondary)
     }
 
     @ViewBuilder
     private func bars(_ entries: [Entry]) -> some View {
         if entries.isEmpty {
-            Text("데이터 없음").font(.callout).foregroundStyle(.secondary)
+            Text("데이터 없음").font(fonts.callout).foregroundStyle(.secondary)
         } else {
             Chart(entries) { e in
                 BarMark(x: .value("수", e.count), y: .value("이름", e.name))
                     .foregroundStyle(e.color)
-                    .annotation(position: .trailing) { Text("\(e.count)").font(.caption).foregroundStyle(.secondary) }
+                    .annotation(position: .trailing) { Text("\(e.count)").font(fonts.caption).foregroundStyle(.secondary) }
             }
             .chartXAxis(.hidden)
-            .frame(height: CGFloat(entries.count) * 24 + 10)
+            .chartYAxis {
+                AxisMarks(preset: .aligned, position: .leading) {
+                    AxisValueLabel(centered: false).font(fonts.caption)
+                }
+            }
+            .frame(height: CGFloat(entries.count) * (fonts.points + 14) + 10)
         }
     }
 }
