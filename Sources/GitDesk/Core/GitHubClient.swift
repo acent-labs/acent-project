@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 enum AppVersion {
     static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.1"
@@ -39,6 +40,7 @@ struct WhoAmI {
 }
 
 struct GitHubClient: Sendable {
+    private let active = OSAllocatedUnfairLock(initialState: true)
     private let bearer: @Sendable () async throws -> String
     private let usesGitHubApp: Bool
     private let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
@@ -60,6 +62,15 @@ struct GitHubClient: Sendable {
 
     static let api = URL(string: "https://api.github.com/")!
 
+    func invalidate() {
+        active.withLock { $0 = false }
+    }
+
+    private func checkConnection() throws {
+        try Task.checkCancellation()
+        guard active.withLock({ $0 }) else { throw CancellationError() }
+    }
+
     private func request(_ path: String, method: String = "GET", body: Data? = nil) -> URLRequest {
         var req = URLRequest(url: URL(string: path, relativeTo: Self.api)?.absoluteURL ?? Self.api)
         req.httpMethod = method
@@ -76,10 +87,12 @@ struct GitHubClient: Sendable {
         var req = request
         guard let url = req.url, url.scheme == "https", url.host == Self.api.host,
               url.user == nil, url.password == nil, url.port == nil else { throw URLError(.badURL) }
+        try checkConnection()
         let token = try await bearer()
-        try Task.checkCancellation()
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        try checkConnection()
         let (data, resp) = try await transport(req)
+        try checkConnection()
         guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, "응답 없음") }
         if usesGitHubApp, http.statusCode == 401 { throw GitHubLoginError.signInAgain }
         if http.statusCode == 403 || http.statusCode == 429,

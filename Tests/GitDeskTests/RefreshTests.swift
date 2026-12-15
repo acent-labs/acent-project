@@ -110,6 +110,62 @@ final class RefreshTests: XCTestCase {
         XCTAssertNil(store.lastRefresh)
     }
 
+    func testSameLoginWithReducedAccessDoesNotExposePriorProjects() async throws {
+        let store = makeStore()
+        let original = Fixture("same", count: 1)
+        await store.connect { _ in (original.client, "PAT") }
+        XCTAssertEqual(store.dash?.mine.count, 1)
+        XCTAssertEqual(store.homeProjects.count, 1)
+        store.section = .project("same0")
+        store.selectedRepo = "private/project"
+        let limited = GitHubClient(token: "fixture") { request in
+            guard request.url?.path == "/user" else { throw GitHubError.http(403, "Denied") }
+            return try await original.respond(request)
+        }
+        await store.connect { _ in (limited, "GitHub") }
+        XCTAssertEqual(store.auth, .ready)
+        XCTAssertEqual(store.login, "same")
+        XCTAssertNotNil(store.projectsError)
+        XCTAssertTrue(store.projectCache.isEmpty)
+        XCTAssertTrue(store.homeProjects.isEmpty)
+        XCTAssertTrue(store.projects?.isEmpty == true)
+        XCTAssertEqual(store.dash?.mine.count, 0)
+        XCTAssertEqual(store.section, .home)
+        XCTAssertNil(store.selectedRepo)
+    }
+
+    func testConnectionChangeDropsWriteWaitingForCredentials() async throws {
+        let store = makeStore()
+        let original = Fixture("one")
+        let next = Fixture("two")
+        let gate = PausedCredential()
+        let waiting = XCTestExpectation(description: "credential refresh started")
+        let resume = AsyncStream<Void>.makeStream()
+        let oldClient = GitHubClient(webToken: {
+            if await gate.paused {
+                waiting.fulfill()
+                for await _ in resume.stream { break }
+            }
+            return "fixture"
+        }, transport: { request in
+            if request.url?.path.hasSuffix("/rerun-failed-jobs") == true {
+                XCTFail("Sent a write after changing connections")
+                throw URLError(.cancelled)
+            }
+            return try await original.respond(request)
+        })
+        await store.connect { _ in (oldClient, "GitHub") }
+        await gate.pause()
+        let write = Task { try await oldClient.rerunFailedJobs(repo: "fixture/private", runID: 1) }
+        await fulfillment(of: [waiting], timeout: 5)
+        await store.connect { _ in (next.client, "PAT") }
+        resume.continuation.finish()
+        do { try await write.value; XCTFail() }
+        catch is CancellationError {}
+        XCTAssertEqual(store.login, "two")
+        XCTAssertEqual(store.auth, .ready)
+    }
+
     func testRefreshLoadsEveryProjectOnceIncludingSelection() async {
         let store = makeStore()
         let a = Fixture("A", count: 12)
@@ -125,4 +181,9 @@ final class RefreshTests: XCTestCase {
         XCTAssertTrue(loads.values.allSatisfy { $0 == 3 })
         XCTAssertEqual(store.homeProjects.count, 12)
     }
+}
+
+private actor PausedCredential {
+    private(set) var paused = false
+    func pause() { paused = true }
 }

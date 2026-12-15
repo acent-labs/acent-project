@@ -39,13 +39,15 @@ private actor LoginServer {
     static let device = #"{"device_code":"opaque+device&value","user_code":"ABCD-1234","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}"#
     static let success = #"{"access_token":"sample","token_type":"bearer","expires_in":28800,"refresh_token":"mock+refresh&next","refresh_token_expires_in":15897600}"#
     private var replies: [String]
-    private let userStatus: Int
+    private var userStatus: Int
     private(set) var requests: [URLRequest] = []
 
     init(_ replies: [String], userStatus: Int = 200) {
         self.replies = replies
         self.userStatus = userStatus
     }
+
+    func recover() { userStatus = 200 }
 
     func send(_ request: URLRequest) throws -> (Data, URLResponse) {
         requests.append(request)
@@ -221,6 +223,25 @@ final class GitHubLoginTests: XCTestCase {
         XCTAssertTrue(requests.filter { $0.url?.host == "api.github.com" }.allSatisfy {
             $0.value(forHTTPHeaderField: "Authorization") == "Bearer sample"
         })
+    }
+
+    func testStoredSessionCanRetryAfterTemporaryFailureWithoutDeviceFlow() async throws {
+        let defaults = try preferences()
+        defaults.set("github", forKey: "authSource")
+        let now = TestVault().date
+        let vault = TestVault(GitHubCredential(access: "fixture", expiration: now.addingTimeInterval(3600),
+                                              refresh: "unused", refreshExpiration: now.addingTimeInterval(7200)))
+        let server = LoginServer([], userStatus: 503)
+        let app = store(GitHubLogin(flow: server.flow(vault), storage: vault.storage), defaults: defaults)
+        await app.connectOnLaunch()
+        XCTAssertTrue(app.canRetryConnection)
+        await server.recover()
+        await app.connect()
+        XCTAssertEqual(app.auth, .ready)
+        XCTAssertFalse(app.canRetryConnection)
+        XCTAssertEqual(vault.counts, [1, 0])
+        let requests = await server.requests
+        XCTAssertTrue(requests.allSatisfy { $0.url?.host == "api.github.com" })
     }
 
     func testFailedSwitchPreservesAccountAndSelection() async throws {

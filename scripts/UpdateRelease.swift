@@ -27,6 +27,16 @@ struct UpdateRelease {
         case ("plan", 4):
             print(policy.feed)
             print(policy.archive(build))
+        case ("verify-source", 6):
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: args[4]))
+            let commit = args[5]
+            guard commit.utf8.count == 40, commit.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+                  let info = try PropertyListSerialization.propertyList(from: bytes, format: nil) as? [String: Any],
+                  info["CFBundleIdentifier"] as? String == UpdatePolicy.bundleID,
+                  info["CFBundleVersion"] as? String == String(build),
+                  info["CFBundleShortVersionString"] as? String == version,
+                  info["GitDeskPreviousBuild"] as? String == String(previous),
+                  info["GitDeskSourceCommit"] as? String == commit else { throw Failure.invalidBundle }
         case ("lint", 6):
             let feed = try Data(contentsOf: URL(fileURLWithPath: args[4]))
             guard let size = Int(args[5]) else { throw Failure.invalidFeed }

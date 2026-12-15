@@ -248,6 +248,9 @@ struct AuthSettings: View {
                 case .verifying:
                     ProgressView("GitHub 계정 확인 중").controlSize(.small)
                 case .idle, .failed:
+                    if store.canRetryConnection {
+                        Button("다시 연결") { Task { await store.connect() } }
+                    }
                     Button { store.startGitHubLogin() } label: {
                         Label("GitHub로 로그인", systemImage: "person.crop.circle")
                             .font(fonts.headline)

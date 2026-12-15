@@ -4,7 +4,7 @@ import XCTest
 private actor OrganizationServer {
     enum Mode {
         case hidden, mixed, metadata, denied, empty, lostViewer, repeated, paused, noProjects, missingMetadata
-        case nullProjects, repeatedMetadata
+        case nullProjects, repeatedMetadata, partialOwner, warningOnly
     }
 
     let mode: Mode
@@ -73,6 +73,13 @@ private actor OrganizationServer {
             data = ["review": empty, "mine": empty, "assigned": empty]
         case Q.viewerRepos:
             if mode == .metadata { return try respond(["errors": [["message": "restricted repository field"]]]) }
+            if mode == .partialOwner || mode == .warningOnly {
+                var nodes: [Any] = [repo("one", "listed")]
+                if mode == .partialOwner { nodes.append(NSNull()) }
+                var body: [String: Any] = ["data": ["viewer": ["repositories": ["nodes": nodes]]]]
+                if mode == .warningOnly { body["errors"] = [["message": "restricted repository field"]] }
+                return try respond(body)
+            }
             var rows = [repo("one", "other", organization: false)]
             if mode == .mixed { rows.append(repo("two", "Listed")) }
             let repos = after == nil ? page(rows, next: "next") : page([repo("three", "acent-labs"), repo("four", "ACENT-LABS")])
@@ -84,7 +91,7 @@ private actor OrganizationServer {
             if mode == .lostViewer { return try respond(["errors": [["message": "viewer unavailable"]]]) }
             let listed: [String: Any] = ["login": "listed", "id": "listed", "projectsV2": page([project("existing")])]
             let restricted: [String: Any] = ["login": "acent-labs", "id": "org", "projectsV2": NSNull()]
-            let organizations = mode == .mixed ? [listed] : mode == .nullProjects ? [restricted] : []
+            let organizations = [.mixed, .partialOwner, .warningOnly].contains(mode) ? [listed] : mode == .nullProjects ? [restricted] : []
             data = ["viewer": ["organizations": page(organizations),
                                "projectsV2": page(mode == .mixed || mode == .denied ? [project("mine")] : [])]]
         case Q.orgProjects:
@@ -158,6 +165,20 @@ final class OrganizationDiscoveryTests: XCTestCase {
         XCTAssertEqual(store.projects?.map(\.owner), ["tester", "listed", "acent-labs", "acent-labs", "acent-labs"])
         XCTAssertEqual(store.homeProjects.count, 4)
         XCTAssertTrue(store.homeWarnings.isEmpty)
+    }
+
+    func testPartialRepositoryPagesSupplementVisibleOwnersFromMetadata() async {
+        for mode in [OrganizationServer.Mode.partialOwner, .warningOnly] {
+            let store = makeStore()
+            let server = OrganizationServer(mode)
+            await store.connect { _ in (server.client, "fixture") }
+            let pages = await server.metadataPages
+            let queried = await server.queried
+            XCTAssertEqual(pages, [1, 2])
+            XCTAssertEqual(queried, ["acent-labs"])
+            XCTAssertEqual(store.homeProjects.count, 3)
+            XCTAssertEqual(store.repos?.count, 1)
+        }
     }
 
     func testRepositoryMetadataRecoverableWithoutPullRequestFields() async {

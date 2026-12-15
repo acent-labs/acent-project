@@ -17,6 +17,22 @@ reject "$work/check" plan acent-labs/git-desk v0.5.8 2
 reject "$work/check" plan acent-labs/git-desk v0.5.10 10
 reject "$work/check" plan acent-labs/git-desk v0.5.11-beta 10
 reject "$work/check" plan example/../other v0.5.10 9
+commit=0123456789abcdef0123456789abcdef01234567
+plist="$work/Info.plist"
+plutil -create xml1 "$plist"
+plutil -insert CFBundleIdentifier -string app.git-desk.mac "$plist"
+plutil -insert CFBundleVersion -string 10 "$plist"
+plutil -insert CFBundleShortVersionString -string 0.5.10 "$plist"
+plutil -insert GitDeskPreviousBuild -string 9 "$plist"
+plutil -insert GitDeskSourceCommit -string "$commit" "$plist"
+source_check=("$work/check" verify-source "${release[@]}" "$plist")
+"${source_check[@]}" "$commit"
+reject "${source_check[@]}" 0123456789abcdef0123456789abcdef01234568
+reject "$work/check" verify-source acent-labs/git-desk v0.5.10 8 "$plist" "$commit"
+reject "$work/check" verify-source acent-labs/git-desk v0.5.11 9 "$plist" "$commit"
+plutil -remove GitDeskSourceCommit "$plist"
+reject "${source_check[@]}" "$commit"
+echo "Release commit and previous build checks passed"
 cat > "$work/feed.xml" <<'XML'
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>

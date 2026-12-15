@@ -129,6 +129,10 @@ final class AppStore {
     private(set) var authSource: AuthSource
     private(set) var signIn: SignInState = .idle
     var canSignInWithGitHub: Bool { githubLogin != nil }
+    var canRetryConnection: Bool {
+        guard case .missing(let reason) = auth, !reason.isEmpty else { return false }
+        return authSource != .github || canSignInWithGitHub
+    }
     @ObservationIgnored private var started = false
     @ObservationIgnored private var signInTask: Task<Void, Never>?
     @ObservationIgnored private var attempt = UUID()
@@ -161,6 +165,7 @@ final class AppStore {
     }
 
     private func beginConnection() -> UUID {
+        client?.invalidate()
         let id = UUID()
         connectionID = id
         queuedPull = nil
@@ -180,7 +185,7 @@ final class AppStore {
     }
 
     private func activate(_ client: GitHubClient, label: String, who: WhoAmI) async {
-        if who.login != login { resetAccountData() }
+        resetAccountData()
         self.client = client
         login = who.login
         home = HomePreferences(account: login)
@@ -355,9 +360,9 @@ final class AppStore {
         }
         let mine = await viewerRepos
         guard id == connectionID else { return }
-        let owners = mine?.compactMap { $0.owner.__typename == "Organization" ? $0.owner.login : nil } ?? []
-        async let projectRefresh: Void = loadProjects(id, memberships: memberships, owners: owners)
-        async let repoRefresh: Void = loadRepos(id, mine: mine, memberships: memberships)
+        let owners = mine?.repos.compactMap { $0.owner.__typename == "Organization" ? $0.owner.login : nil } ?? []
+        async let projectRefresh: Void = loadProjects(id, memberships: memberships, owners: owners, incomplete: mine?.incomplete ?? true)
+        async let repoRefresh: Void = loadRepos(id, mine: mine?.repos, memberships: memberships)
         _ = await (dashboard, projectRefresh, repoRefresh, issueRefresh)
         if id == connectionID { lastRefresh = Date() }
     }
@@ -394,10 +399,13 @@ final class AppStore {
         }
     }
 
-    private func pageAll<T: Decodable & Sendable>(_ query: String, _ vars: [String: Any], _ pick: (T) -> Conn<RepoNode>?) async throws -> [RepoNode] {
-        guard let c = client else { return [] }
+    private typealias RepositoryPages = (repos: [RepoNode], incomplete: Bool)
+
+    private func pageAll<T: Decodable & Sendable>(_ query: String, _ vars: [String: Any], _ pick: (T) -> Conn<RepoNode>?) async throws -> RepositoryPages {
+        guard let c = client else { throw CancellationError() }
         let id = connectionID
         var out: [RepoNode] = []
+        var incomplete = false
         var after: Any = NSNull()
         var cursors = Set<String>()
         while true {
@@ -405,17 +413,19 @@ final class AppStore {
             var v = vars
             v["after"] = after
             let (d, errors): (T, [String]) = try await c.graphQL(query, v)
-            guard id == connectionID else { return [] }
+            guard id == connectionID else { throw CancellationError() }
             warnings += errors
-            guard let conn = pick(d) else { break }
-            out += conn.list
+            guard let conn = pick(d) else { return (out, true) }
+            let rows = conn.list
+            if !errors.isEmpty || conn.nodes?.count != rows.count { incomplete = true }
+            out += rows
             guard let cursor = try conn.pageInfo?.next(seen: &cursors) else { break }
             after = cursor
         }
-        return out
+        return (out, incomplete)
     }
 
-    private func loadViewerRepos(_ id: UUID) async -> [RepoNode]? {
+    private func loadViewerRepos(_ id: UUID) async -> RepositoryPages? {
         guard id == connectionID else { return nil }
         reposError = nil
         do {
@@ -435,7 +445,7 @@ final class AppStore {
             do {
                 let list = try await pageAll(Q.orgRepos, ["o": o.login]) { (d: OrgReposData) in d.organization?.repositories }
                 guard id == connectionID else { return }
-                for r in list { seen[r.nameWithOwner] = r }
+                for r in list.repos { seen[r.nameWithOwner] = r }
             } catch {
                 guard id == connectionID else { return }
                 warnings.append("\(o.login) 조직 저장소: \(error.localizedDescription)")
@@ -446,7 +456,7 @@ final class AppStore {
         }
     }
 
-    private func loadProjects(_ id: UUID, memberships: [OrgNode], owners: [String]) async {
+    private func loadProjects(_ id: UUID, memberships: [OrgNode], owners: [String], incomplete: Bool) async {
         guard id == connectionID else { return }
         guard let c = client else { return }
         projectsError = nil
@@ -454,7 +464,7 @@ final class AppStore {
         do {
             let (list, discovered, messages) = try await c.projectSummaries(
                 login: login, memberships: memberships, repositoryOwners: owners,
-                checkMetadata: !hasOAuthScopes || reposError != nil
+                checkMetadata: incomplete || (!hasOAuthScopes && owners.isEmpty)
             )
             guard id == connectionID else { return }
             orgs = discovered

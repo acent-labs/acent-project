@@ -108,7 +108,7 @@ extension GitHubClient {
         }
 
         var candidates = organizations.map(\.login) + repositoryOwners
-        if checkMetadata && repositoryOwners.isEmpty {
+        if checkMetadata {
             do { candidates += try await repositoryOrganizations() }
             catch { alerts.append("저장소에서 조직을 확인하지 못했습니다. \(error.localizedDescription)") }
         }
