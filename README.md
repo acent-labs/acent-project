@@ -96,8 +96,13 @@ GitHub의 이슈, 저장소, 프로젝트를 한 창에서 관리하는 macOS �
 
 ## 인증
 
-1. `gh` CLI 로그인 (`gh auth login`) 이 있으면 그대로 씁니다.
-2. 없으면 설정(⌘,)에서 개인 토큰을 넣으면 키체인에 저장합니다.
+새 연결은 **GitHub로 로그인**을 먼저 표시합니다. Git Desk에 나온 코드를 [GitHub 기기 인증 화면](https://github.com/login/device)에 입력하고 앱 이름과 계정을 확인한 뒤 승인하세요. 로그인 도중 취소하거나 실패하면 기존 연결을 유지합니다. 웹 로그인을 지원하지 않는 빌드에서는 **다른 로그인 방법**이 바로 펼쳐집니다.
+
+**다른 로그인 방법**에서 이 Mac의 `gh auth login`으로 연결한 계정이나 개인 액세스 토큰(PAT)을 선택할 수 있습니다. 기존 인증 방식은 자동으로 변경하지 않습니다. GitHub App 인증 정보와 PAT는 서로 다른 키체인 항목에 보관합니다.
+
+GitHub 승인 화면에서 앱 이름이 **[ACENT Git Desk](https://github.com/apps/acent-git-desk)**인지 확인하세요. 비공개 저장소를 사용하려면 해당 계정이나 조직에 GitHub App을 설치하고 저장소 접근을 허용해야 합니다. Git Desk는 사용자와 설치된 앱이 모두 접근할 수 있는 리소스만 사용할 수 있습니다.
+
+앱 번들은 `Resources/Info.plist`의 `GitDeskGitHubClientID`에 지정된 공개 Client ID로 [Device Flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app#using-the-device-flow-to-generate-a-user-access-token)를 시작합니다. 앱 비밀 키나 개인키를 넣지 마세요. 로그인하면 `offline_access`로 받은 세션을 [갱신](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)합니다. `swift run`처럼 번들 설정이 없는 환경에서는 다른 로그인 방법을 사용하세요.
 
 GitHub CLI와 classic 토큰으로 Projects를 조회하려면 `read:project`, 상태를 변경하려면 `project` 스코프와 해당 프로젝트의 편집 권한이 필요합니다. 권한을 바꾼 뒤 설정에서 다시 연결하세요.
 

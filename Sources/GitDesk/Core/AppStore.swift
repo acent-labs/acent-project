@@ -16,6 +16,21 @@ enum AuthState: Equatable {
     case ready
 }
 
+enum SignInState: Equatable {
+    case idle
+    case requesting
+    case waiting(GitHubDeviceFlow.Prompt)
+    case verifying
+    case failed(String)
+
+    var busy: Bool {
+        switch self {
+        case .requesting, .waiting, .verifying: return true
+        case .idle, .failed: return false
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class AppStore {
@@ -99,15 +114,25 @@ final class AppStore {
     var snapshots: [String: [Snapshot]]
     private let snapshotURL: URL
 
-    init(snapshotURL: URL = SnapshotStore.url) {
+    init(snapshotURL: URL = SnapshotStore.url, authDefaults: UserDefaults = .standard,
+         githubLogin: GitHubLogin? = GitHubLogin.configured()) {
         self.snapshotURL = snapshotURL
+        self.authDefaults = authDefaults
+        self.githubLogin = githubLogin
+        authSource = AuthSource.initial(defaults: authDefaults, hasSnapshot: FileManager.default.fileExists(atPath: snapshotURL.path))
         snapshots = SnapshotStore.load(from: snapshotURL)
     }
 
     // 사용자 설정 (이 Mac 에만 저장)
-    var authSource: AuthSource = AuthSource(rawValue: UserDefaults.standard.string(forKey: "authSource") ?? "") ?? .auto {
-        didSet { UserDefaults.standard.set(authSource.rawValue, forKey: "authSource") }
-    }
+    private let authDefaults: UserDefaults
+    private let githubLogin: GitHubLogin?
+    private(set) var authSource: AuthSource
+    private(set) var signIn: SignInState = .idle
+    var canSignInWithGitHub: Bool { githubLogin != nil }
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var signInTask: Task<Void, Never>?
+    @ObservationIgnored private var attempt = UUID()
+
     var favorites: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "favorites") ?? []) {
         didSet { UserDefaults.standard.set(Array(favorites), forKey: "favorites") }
     }
@@ -129,9 +154,13 @@ final class AppStore {
         return scopes.contains { $0 == "project" || $0 == "read:project" }
     }
 
-    func connect(resolve: (AuthSource) async -> (GitHubClient, String)? = { source in
-        await Task.detached { Auth.resolve(source) }.value.map { (GitHubClient(token: $0.token), $0.label) }
-    }) async {
+    func connectOnLaunch() async {
+        guard !started else { return }
+        started = true
+        await connect()
+    }
+
+    private func beginConnection() -> UUID {
         let id = UUID()
         connectionID = id
         queuedPull = nil
@@ -147,31 +176,56 @@ final class AppStore {
         client = nil
         isRefreshing = false
         auth = .checking
-        let src = authSource
-        let resolved = await resolve(src)
-        guard id == connectionID else { return }
-        guard let (c, label) = resolved else {
-            resetAccountData()
-            auth = .missing(src == .pat
-                ? "저장한 토큰이 없습니다. 아래에 GitHub 개인 토큰을 넣어 주세요."
-                : "gh 로그인을 찾지 못했습니다. 터미널에서 gh auth login 을 하거나 개인 토큰을 넣어 주세요.")
-            return
+        return id
+    }
+
+    private func activate(_ client: GitHubClient, label: String, who: WhoAmI) async {
+        if who.login != login { resetAccountData() }
+        self.client = client
+        login = who.login
+        home = HomePreferences(account: login)
+        workflows = WorkflowActions(client: client)
+        let id = connectionID
+        issues = IssueWorkspace(client: client, login: who.login) { [weak self] issueID in
+            Task { await self?.refreshContainingProjects(issueID, connection: id) }
         }
+        scopes = who.scopes
+        authLabel = label
+        auth = .ready
+        await refreshAll()
+    }
+
+    private func resolved(_ source: AuthSource) async throws -> (GitHubClient, String)? {
+        if source == .github {
+            guard authDefaults.string(forKey: "authSource") == source.rawValue else { return nil }
+            guard let githubLogin else { throw GitHubLoginError.notConfigured }
+            return try await githubLogin.restore().map { ($0, source.label) }
+        }
+        return await Task.detached { Auth.resolve(source) }.value.map { (GitHubClient(token: $0.token), $0.label) }
+    }
+
+    func connect(resolve: ((AuthSource) async -> (GitHubClient, String)?)? = nil) async {
+        guard !signIn.busy else { return }
+        signIn = .idle
+        let id = beginConnection()
+        let src = authSource
         do {
-            let who = try await c.whoami()
+            let resolved: (GitHubClient, String)?
+            if let resolve { resolved = await resolve(src) }
+            else { resolved = try await self.resolved(src) }
             guard id == connectionID else { return }
-            if who.login != login { resetAccountData() }
-            client = c
-            login = who.login
-            home = HomePreferences(account: login)
-            workflows = WorkflowActions(client: c)
-            issues = IssueWorkspace(client: c, login: who.login) { [weak self] issueID in
-                Task { await self?.refreshContainingProjects(issueID, connection: id) }
+            guard let (client, label) = resolved else {
+                resetAccountData()
+                switch src {
+                case .github, .auto: auth = .missing("")
+                case .pat: auth = .missing("저장한 토큰을 불러올 수 없습니다.")
+                case .gh: auth = .missing("gh 로그인을 찾지 못했습니다. 터미널에서 gh auth login을 실행해 주세요.")
+                }
+                return
             }
-            scopes = who.scopes
-            authLabel = label
-            auth = .ready
-            await refreshAll()
+            let who = try await client.whoami()
+            guard id == connectionID else { return }
+            await activate(client, label: label, who: who)
         } catch {
             guard id == connectionID else { return }
             resetAccountData()
@@ -179,13 +233,79 @@ final class AppStore {
         }
     }
 
-    func savePATAndConnect(_ token: String) async {
-        let t = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        Auth.savePAT(t)
-        // 방금 넣은 토큰을 실제로 쓰도록 (자동이면 gh 로그인이 먼저 잡힌다)
-        authSource = .pat
-        await connect()
+    func startGitHubLogin() {
+        guard !signIn.busy, auth != .checking else { return }
+        guard let githubLogin else {
+            signIn = .failed(GitHubLoginError.notConfigured.localizedDescription)
+            return
+        }
+        let id = UUID()
+        attempt = id
+        signIn = .requesting
+        signInTask = Task {
+            do {
+                let candidate = try await githubLogin.flow.authorize { prompt in
+                    guard self.attempt == id else { return }
+                    self.signIn = .waiting(prompt)
+                }
+                try Task.checkCancellation()
+                guard attempt == id else { return }
+                signIn = .verifying
+                let (client, who) = try await githubLogin.verifyAndSave(candidate)
+                await useConnection(.github, client: client, who: who, label: AuthSource.github.label)
+            } catch {
+                guard attempt == id else { return }
+                signInTask = nil
+                signIn = .failed((error as? GitHubLoginError ?? .unavailable).localizedDescription)
+            }
+        }
+    }
+
+    func cancelGitHubLogin() {
+        guard let signInTask, signIn != .verifying else { return }
+        attempt = UUID()
+        signInTask.cancel()
+        self.signInTask = nil
+        signIn = .idle
+    }
+
+    private func useConnection(_ source: AuthSource, client: GitHubClient, who: WhoAmI, label: String) async {
+        authSource = source
+        authDefaults.set(source.rawValue, forKey: "authSource")
+        signInTask = nil
+        signIn = .idle
+        _ = beginConnection()
+        await activate(client, label: label, who: who)
+    }
+
+    func useAlternative(_ source: AuthSource, newPAT: String? = nil,
+                        resolveToken: @escaping @Sendable (AuthSource) -> ResolvedToken? = { Auth.resolve($0) },
+                        makeClient: (String) -> GitHubClient = { GitHubClient(token: $0) },
+                        persist: @escaping @Sendable (String) -> Bool = { Auth.savePAT($0) }) async {
+        guard !signIn.busy, auth != .checking, source == .pat || source == .gh else { return }
+        signIn = .verifying
+        do {
+            let value = source == .pat ? newPAT?.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+            let result: ResolvedToken?
+            if let value {
+                guard !value.isEmpty else { signIn = .idle; return }
+                result = ResolvedToken(token: value, label: "저장한 토큰")
+            } else {
+                result = await Task.detached { resolveToken(source) }.value
+            }
+            guard let result else {
+                signIn = .failed(source == .gh ? "터미널에서 gh auth login을 실행한 뒤 다시 연결해 주세요." : "저장한 토큰을 불러올 수 없습니다.")
+                return
+            }
+            let client = makeClient(result.token)
+            let who = try await client.whoami()
+            if let value {
+                guard await Task.detached(operation: { persist(value) }).value else { throw GitHubLoginError.keychain }
+            }
+            await useConnection(source, client: client, who: who, label: result.label)
+        } catch {
+            signIn = .failed(error.localizedDescription)
+        }
     }
 
     /// 계정이 바뀌면 앞 계정의 데이터와 화면 선택을 모두 비운다.

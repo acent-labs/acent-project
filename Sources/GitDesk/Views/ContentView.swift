@@ -40,7 +40,7 @@ struct ContentView: View {
             PullDetailView(desk: desk)
         }
         .task {
-            await store.connect()
+            await store.connectOnLaunch()
             // 10분마다 자동 새로고침
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(600))
@@ -177,9 +177,9 @@ struct ConnectView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("저장소와 프로젝트를 한 창에서").font(fonts.title)
-            Text("이 Mac의 gh CLI 로그인이나 개인 토큰으로 연결합니다. 저장한 이슈와 댓글, 프로젝트 상태는 GitHub에 반영됩니다.")
+            Text("저장한 이슈와 댓글, 프로젝트 상태는 GitHub에 반영됩니다.")
                 .foregroundStyle(.secondary)
-            Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.orange)
+            if !message.isEmpty { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.orange) }
             AuthSettings()
         }
         .padding(32)
@@ -192,54 +192,117 @@ struct AuthSettings: View {
     @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     @State private var pat = ""
+    @State private var showOptions = false
 
     var body: some View {
-        @Bindable var store = store
         Form {
-            TypographySettings()
-            LabeledContent("Git Desk 버전", value: AppVersion.current)
-            LabeledContent("인증 방식") {
-                DeskMenu(title: "인증 방식", selection: $store.authSource, options: AuthSource.allCases.map { ($0, $0.label) })
-            }
-
-            LabeledContent("gh CLI") {
-                if let gh = Auth.ghExecutable() {
-                    Text(gh).foregroundStyle(.secondary)
-                } else {
-                    Text("설치되지 않음 (brew install gh)").foregroundStyle(.secondary)
-                }
-            }
-
-            LabeledContent("개인 토큰") {
-                HStack {
-                    SecureField("ghp_… 또는 github_pat_…", text: $pat).lineLimit(1)
-                    Button("키체인에 저장하고 연결") { Task { await store.savePATAndConnect(pat); pat = "" } }
-                        .disabled(pat.trimmingCharacters(in: .whitespaces).isEmpty)
-                    Button("삭제") { Auth.deletePAT() }
-                }
-            }
-
             if store.auth == .ready {
-                LabeledContent("연결됨") { Text("\(store.login) · \(store.authLabel)") }
-                if let scopes = store.scopes {
-                    LabeledContent("토큰 스코프") { Text(scopes.isEmpty ? "없음" : scopes.joined(separator: ", ")).foregroundStyle(.secondary) }
+                Section {
+                    LabeledContent("연결됨") { Text("\(store.login) · \(store.authLabel)") }
+                    if let scopes = store.scopes {
+                        LabeledContent("토큰 스코프") { Text(scopes.isEmpty ? "없음" : scopes.joined(separator: ", ")) }
+                    }
+                    if !store.hasProjectScope && store.authLabel == "gh 로그인" {
+                        Text("프로젝트를 읽으려면 터미널에서 다음 명령을 실행한 후 다시 연결하세요.")
+                        HStack {
+                            Text("gh auth refresh -s read:project").font(.system(size: fonts.points, design: .monospaced)).textSelection(.enabled)
+                            Button("복사") { store.copy("gh auth refresh -s read:project") }
+                        }
+                    }
+                    Button("다시 연결") { Task { await store.connect() } }
+                        .disabled(store.signIn.busy)
                 }
             }
 
-            if !store.hasProjectScope {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("프로젝트를 읽으려면 read:project 권한이 필요합니다. 터미널에서 아래 명령을 실행한 뒤 다시 연결하세요.")
+            Section {
+                switch store.signIn {
+                case .requesting:
                     HStack {
-                        Text("gh auth refresh -s read:project").font(.system(size: fonts.points, design: .monospaced)).textSelection(.enabled)
-                        Button("복사") { store.copy("gh auth refresh -s read:project") }
+                        ProgressView("인증 코드를 요청하는 중").controlSize(.small)
+                        Spacer()
+                        Button("취소") { store.cancelGitHubLogin() }
+                    }
+                case .waiting(let prompt):
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("브라우저에서 아래 코드를 입력하고 Git Desk 연결을 승인하세요. 코드는 다른 사람에게 보내지 마세요.")
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            Text(prompt.code).font(.system(size: fonts.points + 8, weight: .bold, design: .monospaced))
+                                .tracking(2).textSelection(.enabled)
+                            Spacer()
+                            Text("만료 \(prompt.expires, style: .time)").foregroundStyle(.secondary)
+                        }
+                        .padding(12)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        HStack {
+                            Link(destination: GitHubDeviceFlow.verificationURL) {
+                                Label("GitHub에서 코드 입력", systemImage: "arrow.up.right.square")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.large)
+                            Button("취소") { store.cancelGitHubLogin() }
+                        }
+                        Text(GitHubDeviceFlow.verificationURL.absoluteString)
+                            .font(fonts.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                case .verifying:
+                    ProgressView("GitHub 계정 확인 중").controlSize(.small)
+                case .idle, .failed:
+                    Button { store.startGitHubLogin() } label: {
+                        Label("GitHub로 로그인", systemImage: "person.crop.circle")
+                            .font(fonts.headline)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .disabled(!store.canSignInWithGitHub || store.auth == .checking)
+                    if !store.canSignInWithGitHub {
+                        Text(GitHubLoginError.notConfigured.localizedDescription)
+                            .font(fonts.callout).foregroundStyle(.secondary)
+                    }
+                    if case .failed(let reason) = store.signIn {
+                        Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.orange)
                     }
                 }
-                .font(fonts.callout)
             }
 
-            Button("다시 연결") { Task { await store.connect() } }
+            Section {
+                DisclosureGroup("다른 로그인 방법", isExpanded: $showOptions) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if Auth.ghExecutable() != nil {
+                            Button("gh CLI 로그인") { Task { await store.useAlternative(.gh) } }
+                        } else {
+                            Text("gh CLI가 설치되어 있지 않습니다.").foregroundStyle(.secondary)
+                        }
+                        Divider()
+                        Text("개인 액세스 토큰(PAT)").font(fonts.callout.bold())
+                        SecureField("ghp_… 또는 github_pat_…", text: $pat)
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel("개인 액세스 토큰(PAT)")
+                        HStack {
+                            Button("키체인에 저장하고 연결") {
+                                let value = pat
+                                pat = ""
+                                Task { await store.useAlternative(.pat, newPAT: value) }
+                            }
+                            .disabled(pat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            Button("저장한 토큰 사용") { Task { await store.useAlternative(.pat) } }
+                            Spacer()
+                            Button("삭제", role: .destructive) { Auth.deletePAT() }
+                        }
+                    }
+                    .padding(.top, 6)
+                }
+                .disabled(store.signIn.busy || store.auth == .checking)
+            }
+            TypographySettings()
+            LabeledContent("Git Desk 버전", value: AppVersion.current)
         }
         .formStyle(.grouped)
+        .onAppear {
+            if !store.canSignInWithGitHub { showOptions = true }
+        }
     }
 }
 

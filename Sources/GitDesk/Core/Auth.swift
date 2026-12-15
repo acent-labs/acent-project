@@ -2,15 +2,22 @@ import Foundation
 import Security
 
 enum AuthSource: String, CaseIterable, Identifiable {
-    case auto, gh, pat
+    case github, auto, gh, pat
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .github: return "GitHub"
         case .auto: return "자동 (gh 로그인 우선, 없으면 저장한 토큰)"
         case .gh: return "gh CLI 로그인만"
         case .pat: return "저장한 개인 토큰만"
         }
+    }
+
+    static func initial(defaults: UserDefaults, hasSnapshot: Bool) -> Self {
+        if let value = defaults.string(forKey: "authSource") { return Self(rawValue: value) ?? .github }
+        let legacy = hasSnapshot || ["favorites", "spanPrefs", "groupPrefs"].contains { defaults.object(forKey: $0) != nil }
+        return legacy ? .auto : .github
     }
 }
 
@@ -75,7 +82,9 @@ enum Auth {
 
     @discardableResult
     static func savePAT(_ token: String) -> Bool {
-        deletePAT()
+        let changes = [kSecValueData as String: Data(token.utf8)]
+        let result = SecItemUpdate(baseQuery as CFDictionary, changes as CFDictionary)
+        guard result == errSecItemNotFound else { return result == errSecSuccess }
         var q = baseQuery
         q[kSecValueData as String] = Data(token.utf8)
         q[kSecAttrLabel as String] = "Git Desk GitHub 토큰"
@@ -88,6 +97,8 @@ enum Auth {
 
     static func resolve(_ source: AuthSource) -> ResolvedToken? {
         switch source {
+        case .github:
+            return nil
         case .gh:
             return ghToken().map { ResolvedToken(token: $0, label: "gh 로그인") }
         case .pat:

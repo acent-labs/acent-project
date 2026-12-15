@@ -39,13 +39,22 @@ struct WhoAmI {
 }
 
 struct GitHubClient: Sendable {
-    let token: String
+    private let bearer: @Sendable () async throws -> String
+    private let usesGitHubApp: Bool
     private let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     init(token: String, transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
         try await URLSession.shared.data(for: $0)
     }) {
-        self.token = token
+        self.bearer = { token }
+        self.usesGitHubApp = false
+        self.transport = transport
+    }
+
+    init(webToken: @escaping @Sendable () async throws -> String,
+         transport: @escaping GitHubDeviceFlow.Transport) {
+        self.bearer = webToken
+        self.usesGitHubApp = true
         self.transport = transport
     }
 
@@ -56,7 +65,6 @@ struct GitHubClient: Sendable {
         req.httpMethod = method
         req.httpBody = body
         req.timeoutInterval = 60
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         req.setValue("GitDesk/\(AppVersion.current)", forHTTPHeaderField: "User-Agent")
@@ -64,9 +72,16 @@ struct GitHubClient: Sendable {
         return req
     }
 
-    private func send(_ req: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        var req = request
+        guard let url = req.url, url.scheme == "https", url.host == Self.api.host,
+              url.user == nil, url.password == nil, url.port == nil else { throw URLError(.badURL) }
+        let token = try await bearer()
+        try Task.checkCancellation()
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, resp) = try await transport(req)
         guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, "응답 없음") }
+        if usesGitHubApp, http.statusCode == 401 { throw GitHubLoginError.signInAgain }
         if http.statusCode == 403 || http.statusCode == 429,
            http.value(forHTTPHeaderField: "x-ratelimit-remaining") == "0" {
             let reset = http.value(forHTTPHeaderField: "x-ratelimit-reset").flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }
@@ -86,7 +101,7 @@ struct GitHubClient: Sendable {
         let scopes = http.value(forHTTPHeaderField: "X-OAuth-Scopes").map {
             $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
-        return WhoAmI(login: u.login, scopes: scopes)
+        return WhoAmI(login: u.login, scopes: usesGitHubApp ? nil : scopes)
     }
 
     func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {

@@ -1,0 +1,168 @@
+import Foundation
+
+enum GitHubLoginError: LocalizedError, Equatable {
+    case notConfigured, disabled, expired, denied, invalidResponse, unavailable, signInAgain, keychain
+
+    var errorDescription: String? {
+        switch self {
+        case .notConfigured: return "이 빌드에는 GitHub App이 연결되지 않았습니다. 다른 로그인 방법을 이용해 주세요."
+        case .disabled: return "GitHub App에서 기기 로그인을 사용할 수 없습니다. 앱 등록 설정을 확인해 주세요."
+        case .expired: return "인증 코드가 만료됐습니다. 다시 로그인해 주세요."
+        case .denied: return "GitHub에서 로그인을 승인하지 않았습니다."
+        case .invalidResponse: return "GitHub 인증 응답을 확인할 수 없습니다. 다시 시도해 주세요."
+        case .unavailable: return "GitHub에 연결할 수 없습니다. 네트워크를 확인하고 다시 시도해 주세요."
+        case .signInAgain: return "GitHub 로그인이 만료되었거나 취소됐습니다. GitHub로 다시 로그인해 주세요."
+        case .keychain: return "이 Mac의 키체인에 접근할 수 없습니다. 키체인 상태를 확인해 주세요."
+        }
+    }
+}
+
+struct GitHubCredential: Codable, Sendable {
+    let access: String
+    let expiration: Date
+    let refresh: String
+    let refreshExpiration: Date
+}
+
+private final class NoLoginRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+struct GitHubDeviceFlow: Sendable {
+    typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    static let verificationURL = URL(string: "https://github.com/login/device")!
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.httpCookieStorage = nil
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        return URLSession(configuration: config, delegate: NoLoginRedirect(), delegateQueue: nil)
+    }()
+
+    static let live: Transport = { try await session.data(for: $0) }
+
+    struct Prompt: Equatable, Sendable {
+        let code: String
+        let expires: Date
+    }
+
+    private struct Response: Decodable {
+        let deviceCode: String?
+        let userCode: String?
+        let verificationUri: String?
+        let interval: Int?
+        let expiresIn: Int?
+        let accessToken: String?
+        let tokenType: String?
+        let refreshToken: String?
+        let refreshTokenExpiresIn: Int?
+        let error: String?
+    }
+
+    let clientID: String
+    var transport: Transport = live
+    var now: @Sendable () -> Date = { Date() }
+    var sleep: @Sendable (Int) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+
+    static func configured(_ id: String?) -> GitHubDeviceFlow? {
+        guard let id, id.range(of: #"^[A-Za-z0-9._-]{1,80}$"#, options: .regularExpression) != nil,
+              !id.contains(where: \.isWhitespace) else { return nil }
+        return GitHubDeviceFlow(clientID: id)
+    }
+
+    private func post(_ path: String, _ fields: [String: String]) async throws -> Response {
+        try Task.checkCancellation()
+        var request = URLRequest(url: URL(string: "https://github.com/login/" + path)!)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        let form = fields.merging(["client_id": clientID]) { _, id in id }.map { key, value in
+            key + "=" + (value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
+        }.joined(separator: "&")
+        request.httpBody = Data(form.utf8)
+        let (data, response): (Data, URLResponse)
+        do {
+            (data, response) = try await transport(request)
+        } catch {
+            try Task.checkCancellation()
+            throw GitHubLoginError.unavailable
+        }
+        try Task.checkCancellation()
+        guard let http = response as? HTTPURLResponse, http.url == request.url else {
+            throw GitHubLoginError.invalidResponse
+        }
+        if http.statusCode >= 500 { throw GitHubLoginError.unavailable }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let reply = try? decoder.decode(Response.self, from: data) else { throw GitHubLoginError.invalidResponse }
+        guard http.statusCode == 200 || ([400, 401, 403].contains(http.statusCode) && reply.error != nil) else {
+            throw GitHubLoginError.invalidResponse
+        }
+        switch reply.error {
+        case "device_flow_disabled", "incorrect_client_credentials": throw GitHubLoginError.disabled
+        case "access_denied": throw GitHubLoginError.denied
+        case "expired_token", "incorrect_device_code": throw GitHubLoginError.expired
+        case "bad_refresh_token", "invalid_grant", "bad_verification_code": throw GitHubLoginError.signInAgain
+        case "authorization_pending", "slow_down", nil: return reply
+        default: throw GitHubLoginError.invalidResponse
+        }
+    }
+
+    private func credential(_ reply: Response) throws -> GitHubCredential {
+        guard reply.error == nil, reply.tokenType?.lowercased() == "bearer",
+              let access = reply.accessToken, !access.isEmpty, !access.contains(where: \.isWhitespace),
+              let refresh = reply.refreshToken, !refresh.isEmpty, !refresh.contains(where: \.isWhitespace),
+              let seconds = reply.expiresIn, seconds > 0,
+              let life = reply.refreshTokenExpiresIn, life > 0 else { throw GitHubLoginError.invalidResponse }
+        let date = now()
+        return GitHubCredential(access: access, expiration: date.addingTimeInterval(Double(seconds)),
+                                refresh: refresh, refreshExpiration: date.addingTimeInterval(Double(life)))
+    }
+
+    func authorize(show: @MainActor (Prompt) -> Void) async throws -> GitHubCredential {
+        let start = now()
+        let reply = try await post("device/code", ["scope": "offline_access"])
+        guard reply.error == nil, reply.verificationUri == Self.verificationURL.absoluteString,
+              let device = reply.deviceCode, !device.isEmpty,
+              let code = reply.userCode, code.range(of: #"^[A-Z0-9]{4}-[A-Z0-9]{4}$"#, options: .regularExpression) != nil,
+              code.utf8.count == 9, let seconds = reply.expiresIn, (1...3600).contains(seconds) else {
+            throw GitHubLoginError.invalidResponse
+        }
+        let deadline = start.addingTimeInterval(Double(seconds))
+        var interval = reply.interval ?? 5
+        guard (1...3600).contains(interval) else { throw GitHubLoginError.invalidResponse }
+        guard now() < deadline else { throw GitHubLoginError.expired }
+        await show(Prompt(code: code, expires: deadline))
+        while now() < deadline {
+            try Task.checkCancellation()
+            let remaining = max(1, Int(deadline.timeIntervalSince(now()).rounded(.up)))
+            try await sleep(min(interval, remaining))
+            guard now() < deadline else { throw GitHubLoginError.expired }
+            let poll = try await post("oauth/access_token", [
+                "device_code": device, "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
+            ])
+            guard now() < deadline else { throw GitHubLoginError.expired }
+            switch poll.error {
+            case "authorization_pending": continue
+            case "slow_down":
+                interval = max(interval + 5, poll.interval ?? 0)
+            default: return try credential(poll)
+            }
+        }
+        throw GitHubLoginError.expired
+    }
+
+    func renew(_ current: GitHubCredential) async throws -> GitHubCredential {
+        guard current.refreshExpiration > now() else { throw GitHubLoginError.signInAgain }
+        let reply = try await post("oauth/access_token", ["grant_type": "refresh_token", "refresh_token": current.refresh])
+        return try credential(reply)
+    }
+}
