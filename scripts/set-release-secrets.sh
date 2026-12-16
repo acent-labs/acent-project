@@ -63,7 +63,8 @@ key_id="${answer:-$key_id}"
 [[ "$key_id" =~ ^[A-Z0-9]{10}$ ]] || stop "Key ID 형식이 아닙니다. App Store Connect의 키 목록에 있는 10자리 값입니다."
 read -r -p "  Issuer ID(발급자 ID): " issuer
 [[ "$issuer" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]] || stop "Issuer ID 형식이 아닙니다."
-xcrun notarytool history --key "$p8" --key-id "$key_id" --issuer "$issuer" >/dev/null \
+printf '%s\n' "$(cat "$p8")" > "$work/notary.p8"
+xcrun notarytool history --key "$work/notary.p8" --key-id "$key_id" --issuer "$issuer" >/dev/null \
   || stop "Apple이 이 키를 받지 않았습니다. Key ID, Issuer ID와 키 권한(개발자 이상)을 확인해 주세요."
 echo "  확인함"
 
@@ -77,6 +78,21 @@ mkdir "$work/sdk"
 tar -xf "$sparkle_archive" -C "$work/sdk"
 "$work/sdk/bin/generate_keys" --account git-desk-updates -x "$work/sparkle.key" >/dev/null || stop "키체인에서 업데이트 서명 키를 꺼내지 못했습니다."
 test -s "$work/sparkle.key" || stop "업데이트 서명 키 파일이 비어 있습니다."
+cat > "$work/public-key.swift" <<'SWIFT'
+import CryptoKit
+import Foundation
+let text = try String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+guard let raw = Data(base64Encoded: text) else { exit(1) }
+switch raw.count {
+case 32: print(try Curve25519.Signing.PrivateKey(rawRepresentation: raw).publicKey.rawRepresentation.base64EncodedString())
+case 96: print(raw.suffix(32).base64EncodedString())
+default: exit(1)
+}
+SWIFT
+derived="$(swift "$work/public-key.swift" "$work/sparkle.key" 2>/dev/null)" || stop "업데이트 서명 키 형식을 읽지 못했습니다."
+expected="$(gh api "repos/$repo/environments/$env/variables/ACENT_PROJECT_UPDATE_PUBLIC_KEY" --jq .value)" \
+  || stop "환경 변수 ACENT_PROJECT_UPDATE_PUBLIC_KEY를 읽지 못했습니다."
+test "$derived" = "$expected" || stop "키체인의 업데이트 서명 키가 설치된 앱의 공개키와 다릅니다. 이 키로 서명하면 설치된 앱이 업데이트를 받지 못합니다."
 echo "  확인함"
 
 echo
