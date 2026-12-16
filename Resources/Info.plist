@@ -2,11 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Git Desk</string>
-  <key>CFBundleDisplayName</key><string>Git Desk</string>
+  <key>CFBundleName</key><string>ACENT Project</string>
+  <key>CFBundleDisplayName</key><string>ACENT Project</string>
   <key>CFBundleIdentifier</key><string>app.git-desk.mac</string>
+  <key>ACENTProjectGitHubAppName</key><string>ACENT Project</string>
   <key>GitDeskGitHubClientID</key><string>Iv23ctj7ja4i2ru63KeE</string>
-  <key>CFBundleExecutable</key><string>GitDesk</string>
+  <key>CFBundleExecutable</key><string>ACENTProject</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.5.1</string>
   <key>CFBundleVersion</key><string>1</string>

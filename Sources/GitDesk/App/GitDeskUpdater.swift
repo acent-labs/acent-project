@@ -4,7 +4,7 @@ import Sparkle
 import SwiftUI
 
 @MainActor
-final class GitDeskUpdater: NSObject, ObservableObject, SPUUpdaterDelegate {
+final class ACENTProjectUpdater: NSObject, ObservableObject, SPUUpdaterDelegate {
     @Published private(set) var canCheck = false
     private var controller: SPUStandardUpdaterController?
     private var configuration: (policy: UpdatePolicy, build: Int)?
@@ -13,7 +13,7 @@ final class GitDeskUpdater: NSObject, ObservableObject, SPUUpdaterDelegate {
     static func verifyTestBundle() -> Never {
         let host = Bundle.main
         let framework = Bundle(for: SPUUpdater.self)
-        let delegate = GitDeskUpdater()
+        let delegate = ACENTProjectUpdater()
         guard host.bundleIdentifier == "app.git-desk.mac.sparkle-test",
               host.object(forInfoDictionaryKey: "SUFeedURL") == nil,
               host.object(forInfoDictionaryKey: "SUPublicEDKey") == nil,
@@ -28,7 +28,7 @@ final class GitDeskUpdater: NSObject, ObservableObject, SPUUpdaterDelegate {
         guard delegate.controller == nil, !delegate.canCheck else { exit(2) }
         let offline = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: delegate, userDriverDelegate: nil)
         guard delegate.feedURLString(for: offline.updater) == nil else { exit(3) }
-        print("Git Desk · embedded Sparkle 2.11.0 · offline controller OK · update checks disabled")
+        print("\(AppIdentity.name) · embedded Sparkle 2.11.0 · offline controller OK · update checks disabled")
         exit(0)
     }
     #endif
@@ -58,7 +58,7 @@ final class GitDeskUpdater: NSObject, ObservableObject, SPUUpdaterDelegate {
     func updater(_ updater: SPUUpdater, shouldProceedWithUpdate item: SUAppcastItem,
                  updateCheck: SPUUpdateCheck) throws {
         guard let config = configuration, !item.isInformationOnlyUpdate, item.infoURL == nil,
-              let url = item.fileURL, config.policy.accepts(current: config.build, build: item.versionString,
+              let url = item.fileURL, config.policy.acceptsSignedUpdate(current: config.build, build: item.versionString,
                   version: item.displayVersionString, archiveURL: url.absoluteString, length: item.contentLength)
         else {
             throw NSError(domain: UpdatePolicy.bundleID, code: 1, userInfo: [

@@ -49,6 +49,7 @@ struct UpdateRelease {
             else { throw Failure.invalidBundle }
             let settings: [String: Any] = [
                 "CFBundleVersion": String(build), "CFBundleShortVersionString": version,
+                "ACENTProjectRepositoryTransition": true,
                 "SUFeedURL": policy.feed, "SUPublicEDKey": publicValue,
                 "SUEnableAutomaticChecks": true, "SUScheduledCheckInterval": 21600,
                 "SUAutomaticallyUpdate": false, "SUAllowsAutomaticUpdates": false,
@@ -67,8 +68,14 @@ struct UpdateRelease {
                 let infoData = try Data(contentsOf: URL(fileURLWithPath: args[4]))
                 let trustedBuild = args[0] == "verify-upgrade" ? previous : build
                 guard let info = try PropertyListSerialization.propertyList(from: infoData, format: nil) as? [String: Any],
-                      let config = UpdatePolicy.configuration(info), config.build == trustedBuild, config.policy.feed == policy.feed,
+                      let config = UpdatePolicy.configuration(info), config.build == trustedBuild,
                       let value = info["SUPublicEDKey"] as? String else { throw Failure.invalidBundle }
+                if args[0] == "verify-upgrade" {
+                    guard config.policy.allowedUpdateRepositories.contains(policy.repository)
+                    else { throw Failure.invalidBundle }
+                } else {
+                    guard config.policy.feed == policy.feed else { throw Failure.invalidBundle }
+                }
                 encoded = value
             }
             guard let raw = Data(base64Encoded: encoded), raw.count == 32, raw.contains(where: { $0 != 0 })

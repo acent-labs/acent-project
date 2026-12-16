@@ -1,20 +1,53 @@
-# Git Desk 자동 업데이트
+# ACENT Project 자동 업데이트
 
 ## 전환 순서
 
-기존 0.5.8까지는 앱에서 업데이트를 확인할 수 없다. 최초 업데이트 지원 빌드는 0.5.9 이상으로 따로 설치한다. 일반 개발 빌드와 기존 CI 산출물에는 업데이터가 포함되지 않는다. `scripts/make-app.sh --install`은 기존 앱을 교체하므로 릴리스나 전환에 사용하지 않는다.
+기존 0.5.8까지는 앱에서 업데이트를 확인할 수 없다. 최초 업데이트 지원 빌드는 0.5.9 이상으로 따로 설치한다. 일반 개발 빌드와 기존 CI 산출물에는 업데이터가 포함되지 않는다. `scripts/make-app.sh --install`은 /Applications에 기존 이름 또는 새 이름의 앱이 있으면 중단한다. 개발용 임시 서명본으로 기존 앱을 교체하지 않는다.
 
 업데이트 지원 빌드는 실행 중 6시간 간격으로 새 버전을 확인하고, 앱 메뉴의 **업데이트 확인…**으로도 조회할 수 있다. 자동 다운로드와 무인 설치를 끈다. 사용자가 업데이트를 선택하면 Sparkle이 서명 검증과 교체, 재실행을 담당한다. 업데이트 서버에는 GitHub 업무용 로그인 정보를 보내지 않는다.
 
+## 제품명 전환과 호환성
+
+Mac에서 보이는 이름과 번들 파일명은 **ACENT Project**와 `ACENT Project.app`이다. 실행 파일과 Swift 패키지 이름은 `ACENTProject`이다. 기존 워드마크와 아이콘 리소스는 이번 전환에서 변경하지 않는다.
+
+| 구분 | 유지하는 값과 이유 |
+|---|---|
+| 설치 및 인증 | 정식 번들 ID `app.git-desk.mac`, 개발자 팀, 사용자 설정 키, PAT의 서비스와 계정 및 GitHub App의 키체인 서비스를 유지한다. 키체인 항목의 새 표시명은 새 항목을 만들 때만 적용한다. 기존 항목의 이름과 접근 권한은 일괄 변경하지 않는다. |
+| GitHub | [저장소 및 앱 홈페이지](https://github.com/acent-labs/acent-project), [ACENT Project #5](https://github.com/orgs/acent-labs/projects/5), [GitHub App ACENT Project](https://github.com/apps/acent-project)를 사용한다. 기존 Client ID와 `GitDeskGitHubClientID` 키를 유지한다. |
+| 기록 | `~/Library/Application Support/GitDesk/snapshots.json`과 계정별 설정을 그대로 사용한다. 이름 변경만으로 파일을 복사하거나 이전할 필요가 없다. 경로를 변경할 때는 기존 파일 백업·중복 확인·복구 시험을 먼저 한다. |
+| 릴리스 자동화 | `GIT_DESK_*` 환경 변수와 컴파일 조건, `GitDeskSourceCommit`과 `GitDeskPreviousBuild` 메타데이터, GitHub Actions 환경과 동시 실행 그룹, Sparkle 서명 계정을 유지한다. |
+| 업데이트 | 기존 앱은 저장소, HTTPS 피드와 버전별 ZIP 주소를 정확히 비교한다. 기존 서명키를 유지한다. 자동 게시 입력은 대상 저장소에 해당하는 ZIP과 `appcast.xml` 두 파일로 제한한다. |
+
+### 이름 전환과 원복
+
+| 용도 | 이전 경로 | 현재 설정 경로 |
+|---|---|---|
+| 저장소 | `acent-labs/git-desk` | `acent-labs/acent-project` |
+| GitHub App 공개 페이지 | `https://github.com/apps/acent-git-desk` | `https://github.com/apps/acent-project` |
+| 피드 | `https://github.com/acent-labs/git-desk/releases/latest/download/appcast.xml` | `https://github.com/acent-labs/acent-project/releases/latest/download/appcast.xml` |
+| 릴리스 자산 | `Git-Desk-<버전>-macOS.zip` | `ACENT-Project-<버전>-macOS.zip` |
+
+로컬 `origin` 주소는 `https://github.com/acent-labs/acent-project.git`이다. Git 작업 트리 연결을 점검하고 이전 경로를 쓰는 세션이 없어질 때까지 호환 링크를 유지한다.
+
+앱은 저장소 목록에서 기존 GitHub 노드 ID와 위 두 이름 중 하나가 일치할 때만 즐겨찾기, 저장 보기의 저장소 필터와 현재 선택을 연결한다. 이름이 모두 보이거나 ID가 다르면 변환하지 않는다. 원래 설정은 저장된 형태로 남고, 사용자가 즐겨찾기를 해제하면 같은 저장소의 두 별칭을 함께 해제한다. 검색어, 프로젝트 ID, 작성 중인 초안과 쓰기 요청 주소는 변환하지 않는다. 원격 전환 직후에는 새로고침하고 대상 저장소를 다시 확인한다.
+
+1. 기존 사용자에게 자동 업데이트를 이어 주려면 **기존 주소**로 전환 빌드를 먼저 제공하고 설치를 확인한다. `configure`가 전환용 번들에 `ACENTProjectRepositoryTransition`을 넣는다. 이 빌드에 한해 기존 서명 정책과 버전 증가 조건 아래 두 주소 쌍을 인식한다. 각 게시물의 피드와 자산 이름을 서로 섞을 수 없다. 이전 주소에서는 수동 전달용으로 동일한 바이트의 `manual/ACENT-Project-<버전>-macOS.zip`도 생성한다.
+2. 기존 GitHub App의 ID는 `6239536`이고 `Resources/Info.plist`의 `ACENTProjectGitHubAppName`은 등록 이름과 같은 `ACENT Project`이다. Client ID, 설치 대상과 권한을 대조한다. 앱 등록을 새로 만들거나 기존 키체인 항목을 삭제하지 않는다.
+3. 저장소 ID `1495895085`와 원격, 프로젝트 링크, 외부 워크플로 참조를 대조한다. 계획을 확인할 때는 `bash scripts/prepare-update.sh plan acent-labs/acent-project v0.5.11 10`처럼 대상과 실제 버전을 명시한다. 게시 워크플로는 저장소 ID와 허용된 전체 이름을 함께 확인한다. 기존 경로의 재사용은 피한다.
+4. 이전 피드 주소에서 새 피드와 자산까지 실제로 내려받고 서명이 확인되는지 검증한다. 전환 빌드는 각 번들에 지정된 피드 한 곳만 요청한다. 이전 URL이 작동하지 않거나 전환 빌드를 건너뛴 0.5.9·0.5.10 사용자는 검증된 새 설치본을 직접 전달하는 경로가 필요하다. 새 피드가 기존 앱에 자동으로 적용된다고 가정하지 않는다.
+5. 실패하면 게시를 중단하고 이전 이름의 사용 가능 여부부터 확인한다. 동일 등록과 저장소의 이름, 원격, 안내 이름, 링크를 원복한다. 이전 주소를 재확보할 수 없으면 기존 앱을 보존하고 별도 설치 경로를 안내한다. 이미 전달된 업데이트보다 높은 빌드 번호로 복구본을 다시 검증한다.
+
+이전 서명본과 공증 자료는 당시의 태그와 검증 도구로 확인한다. 이름이 바뀐 번들은 별도 빌드로 서명과 공증을 새로 받아야 한다. 배포 전에 격리된 Mac에서 기존 설치본을 업데이트하여 실제 설치 파일명, 재실행, 키체인 재인증 여부와 기존 환경설정·기록을 확인한다. 같은 번들 ID를 쓰는 두 버전을 동시에 실행하지 않는다.
+
 ## 기본 오프라인 확인
 
-저장소 루트에서 아래 검사를 실행할 수 있다. 외부 패키지와 실제 키가 필요 없다. 마지막 인수로 기존 Developer ID 서명 앱을 지정하면 임시 복사본의 서명 검사와 리소스 변조 거부까지 확인한다.
+저장소 루트에서 아래 검사를 실행할 수 있다. 외부 패키지와 실제 키가 필요 없다. 아래 `Git Desk.app` 예시는 이전 이름으로 서명된 0.5.8 자료다. 마지막 인수로 기존 Developer ID 서명 앱을 지정하면 임시 복사본의 서명 검사와 리소스 변조 거부까지 확인한다.
 
 ```sh
 swift test --disable-automatic-resolution
 bash scripts/test-update.sh
 bash scripts/test-update.sh 'build/developer-id-0.5.8/Git Desk.app'
-bash scripts/prepare-update.sh plan acent-labs/git-desk v0.5.9 8
+bash scripts/prepare-update.sh plan acent-labs/acent-project v0.5.9 8
 ```
 
 `plan`은 공개 피드와 버전별 다운로드 주소만 계산한다. 테스트 XML의 서명 자리는 형식 검사용 가짜 데이터다. 이 검사로 실제 Sparkle 서명이나 설치 성공을 판단할 수 없다.
@@ -35,7 +68,7 @@ bash scripts/test-sparkle.sh /path/to/Sparkle-2.11.0.tar.xz
 
 ## 서명된 업데이트를 설치 전에 검증하기
 
-`scripts/test-signed-update.sh`는 이미 서명된 0.5.9와 0.5.10 QA 자료를 입력받는다. 키체인에 접근하거나 앱을 실행·설치하지 않는다. 검사 앱의 식별자는 `app.git-desk.mac.sparkle-test`이며 정식 릴리스 검증기에 넣으면 거부된다.
+`scripts/test-signed-update.sh`는 이전 이름으로 이미 서명된 0.5.9와 0.5.10 QA 자료만 입력받는다. 이 경로에서만 격리 QA 번들의 과거 실행 파일 이름을 허용한다. 키체인에 접근하거나 앱을 실행·설치하지 않는다. 검사 앱의 식별자는 `app.git-desk.mac.sparkle-test`이며 정식 릴리스 검증기에 넣으면 거부된다.
 
 ```sh
 bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast.xml" "/path/to/Git-Desk-0.5.10-macOS.zip"
@@ -45,10 +78,10 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 
 ## 공개 전 준비
 
-- 배포 예정 주소는 `https://github.com/acent-labs/git-desk/releases/latest/download/appcast.xml`이다. 앱과 릴리스 도구 모두 이 저장소의 지정된 HTTPS 경로만 허용한다. 저장소 공개 여부나 게시 상태를 이 문서에서 보증하지 않는다.
+- 피드와 ZIP은 위 표의 지정된 HTTPS 주소 쌍만 허용한다. 경로가 바뀌어도 피드와 ZIP의 서명 검사를 끄지 않는다. 저장소 공개 여부나 게시 상태를 이 문서에서 보증하지 않는다.
 - 저장소를 공개하면 소스와 이력, 공개 범위에 포함되는 이슈·PR·워크플로 기록도 외부에서 볼 수 있다. 전환 전 민감 정보와 공개 가능 범위를 점검하고 별도로 승인받는다.
 - Developer ID Application과 공증 프로필 및 Sparkle 개인키가 있는 서명용 Mac은 공개 저장소의 Actions 러너로 등록하지 않는다. 서명용 계정은 `git-desk-updates`다. [Sparkle 키 관리](https://sparkle-project.org/documentation/)에 따라 키의 보관과 복구는 별도 관리한다. 개인키를 저장소·로그·Actions에 넣지 않는다.
-- 게시 자동화는 기본적으로 꺼져 있다. 공개 전환, 보호된 main과 태그, `git-desk-release` 환경의 필수 검토, 검증용 공개키 변수 `GIT_DESK_UPDATE_PUBLIC_KEY`와 게시 승인이 갖춰진 뒤에만 `GIT_DESK_UPDATES_ENABLED`를 활성화한다. Git Desk의 업무용 PAT는 사용하지 않는다.
+- 게시 자동화는 기본적으로 꺼져 있다. 공개 전환, 보호된 main과 태그, `git-desk-release` 환경의 필수 검토, 검증용 공개키 변수 `GIT_DESK_UPDATE_PUBLIC_KEY`와 게시 승인이 갖춰진 뒤에만 `GIT_DESK_UPDATES_ENABLED`를 활성화한다. ACENT Project의 업무용 PAT는 사용하지 않는다.
 
 ## 공증 전 로컬 준비와 검토
 
@@ -56,8 +89,8 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 
 | 단계 | 실행 형식 | 결과와 외부 통신 |
 |---|---|---|
-| 계획 | `bash scripts/prepare-update.sh plan acent-labs/git-desk v0.5.9 8` | 버전과 주소 형식만 계산한다. |
-| 로컬 | `bash scripts/prepare-update.sh` 또는 `bash scripts/prepare-update.sh local acent-labs/git-desk v0.5.9 8` | `app.git-desk.mac.sparkle-test`로 테스트·빌드하고 임시 서명한다. 타임스탬프를 명시적으로 끄며 외부 제출 없이 종료한다. |
+| 계획 | `bash scripts/prepare-update.sh plan acent-labs/acent-project v0.5.9 8` | 버전과 주소 형식만 계산한다. |
+| 로컬 | `bash scripts/prepare-update.sh` 또는 `bash scripts/prepare-update.sh local acent-labs/acent-project v0.5.9 8` | `app.git-desk.mac.sparkle-test`로 테스트·빌드하고 임시 서명한다. 타임스탬프를 명시적으로 끄며 외부 제출 없이 종료한다. |
 | 정식 후보 | `bash scripts/prepare-update.sh candidate REPO TAG PREVIOUS_BUILD` | 사용자 확인 후 Developer ID 보안 타임스탬프 요청이 발생한다. ZIP을 만든 후 **공증 제출 없이** 종료한다. |
 | 재검사 | `python3 -B scripts/notary_review.py check TAG ZIP_SHA256` | 검토본의 파일·서명·기준 커밋을 다시 대조한다. 전송이나 앱 실행은 없다. |
 
@@ -65,7 +98,7 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 
 ### 검토 자료
 
-검토 경로는 `build/notary-review/TAG/ZIP_SHA256/`이다. 기존 경로는 덮어쓰지 않는다. 로컬 시험본은 `preview.zip`, 정식 후보는 `notarize.zip`이다. 각 ZIP을 다시 풀어 앱과 Sparkle, 두 XPC, Autoupdate, Updater.app을 검증하고 나서 `review.json`과 콘솔에 경로·바이트 수·SHA-256·버전·이전 빌드·커밋·작업 트리 상태·번들 ID·서명 결과를 남긴다. 검토 파일은 승인 증표가 아니다. 임시 서명본과 QA 식별자는 제출 자격이 없다.
+검토 경로는 `build/notary-review/TAG/ZIP_SHA256/`이다. 기존 경로는 덮어쓰지 않는다. 로컬 시험본은 `preview.zip`, 정식 후보는 `notarize.zip`이다. 새 검토본은 최상위에 `ACENT Project.app` 하나만 허용한다. 각 ZIP을 다시 풀어 앱과 Sparkle, 두 XPC, Autoupdate, Updater.app을 검증하고 나서 `review.json`과 콘솔에 경로·바이트 수·SHA-256·버전·이전 빌드·커밋·작업 트리 상태·번들 ID·서명 결과를 남긴다. 검토 파일은 승인 증표가 아니다. 임시 서명본과 QA 식별자는 제출 자격이 없다.
 
 태그와 SHA-256은 검토자가 **실제로 검토한 사본의 값**을 사용한다. 절차가 달라지거나 ZIP을 다시 만들면 새로운 검토가 필요하다. 제출 전 본인이 직접 입력해야 하는 승인 문구를 에이전트에 맡기거나 자동 입력하지 않는다. 검토 기록이나 승인에 개인키, 프로필의 인증 내용, 토큰을 넣지 않는다.
 

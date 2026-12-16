@@ -1,6 +1,18 @@
 import Foundation
 import os
 
+enum AppIdentity {
+    static let name = "ACENT Project"
+    static let executable = "ACENTProject"
+    static let legacyGitHubAppName = "ACENT Git Desk"
+
+    static func registrationName(_ configured: String?) -> String {
+        configured == name ? name : legacyGitHubAppName
+    }
+
+    static let githubAppName = registrationName(Bundle.main.object(forInfoDictionaryKey: "ACENTProjectGitHubAppName") as? String)
+}
+
 enum AppVersion {
     static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.1"
 }
@@ -78,7 +90,7 @@ struct GitHubClient: Sendable {
         req.timeoutInterval = 60
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         req.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
-        req.setValue("GitDesk/\(AppVersion.current)", forHTTPHeaderField: "User-Agent")
+        req.setValue("\(AppIdentity.executable)/\(AppVersion.current)", forHTTPHeaderField: "User-Agent")
         if body != nil { req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         return req
     }

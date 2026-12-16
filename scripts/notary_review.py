@@ -14,11 +14,14 @@ import uuid
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+APP_NAME = "ACENT Project"
+APP_BUNDLE = APP_NAME + ".app"
 TEAM = "88UAF8RKTZ"
 BUNDLE = "app.git-desk.mac"
 QA = BUNDLE + ".sparkle-test"
 REPO = "acent-labs/git-desk"
-FEED = f"https://github.com/{REPO}/releases/latest/download/appcast.xml"
+RENAMED_REPO = "acent-labs/acent-project"
+ARCHIVE_NAMES = {REPO: "Git-Desk", RENAMED_REPO: "ACENT-Project"}
 NAMES = {"local": "preview.zip", "candidate": "notarize.zip"}
 
 
@@ -79,14 +82,14 @@ def unpack(archive, folder):
         seen = set()
         for item in files.infolist():
             path = PurePosixPath(item.filename)
-            require(path.parts[:1] == ("Git Desk.app",) and ".." not in path.parts and path not in seen,
+            require(path.parts[:1] == (APP_BUNDLE,) and ".." not in path.parts and path not in seen,
                     "ZIP 항목 경로 오류")
             seen.add(path)
             if stat.S_ISLNK(item.external_attr >> 16):
                 target = PurePosixPath(files.read(item).decode())
                 require(not target.is_absolute() and ".." not in target.parts, "ZIP 외부 링크 거부")
     run("/usr/bin/ditto", "-x", "-k", archive, folder)
-    app = folder.resolve(strict=True) / "Git Desk.app"
+    app = folder.resolve(strict=True) / APP_BUNDLE
     require(app.is_dir() and not app.is_symlink(), "앱 번들 누락")
     for entry in app.rglob("*"):
         if entry.is_symlink():
@@ -105,7 +108,8 @@ def verify_app(app, candidate, build):
         require(b"Signature=adhoc" in metadata.splitlines(), "로컬 시험 서명이 아닙니다.")
 
 
-def inspect(archive, folder, kind, tag, previous, commit):
+def inspect(archive, folder, kind, tag, previous, commit, repository):
+    require(isinstance(repository, str) and repository in ARCHIVE_NAMES, "지원하지 않는 저장소입니다.")
     require(kind in NAMES, "알 수 없는 준비 모드")
     digest = sha(archive)
     dest = location(tag, digest)
@@ -117,18 +121,21 @@ def inspect(archive, folder, kind, tag, previous, commit):
     verify_app(app, candidate, build)
     info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
     expected = {"CFBundleIdentifier": BUNDLE if candidate else QA,
+                "CFBundleName": APP_NAME, "CFBundleExecutable": "ACENTProject",
+                "CFBundleDisplayName": APP_NAME if candidate else APP_NAME + " Sparkle Test",
                 "CFBundleVersion": build, "CFBundleShortVersionString": tag[1:],
                 "GitDeskSourceCommit": commit, "GitDeskPreviousBuild": previous}
     require(all(info.get(k) == v for k, v in expected.items()), "서명된 앱의 식별자·버전·소스 불일치")
     if candidate:
-        require(info.get("SUFeedURL") == FEED and info.get("SUPublicEDKey")
+        feed = f"https://github.com/{repository}/releases/latest/download/appcast.xml"
+        require(info.get("SUFeedURL") == feed and info.get("SUPublicEDKey")
                 and all(info.get(k) is True for k in ("SURequireSignedFeed", "SURequireFeedBundleIdentifier",
                                                        "SUVerifyUpdateBeforeExtraction", "SUEnableAutomaticChecks"))
                 and all(info.get(k) is False for k in ("SUAutomaticallyUpdate", "SUAllowsAutomaticUpdates")),
                 "업데이트 정책 불일치")
     else:
         require("SUFeedURL" not in info and "SUPublicEDKey" not in info, "오프라인 검토본에 피드 또는 키가 있습니다.")
-    return {"schema": 1, "kind": kind, "repository": REPO, "tag": tag, "build": build,
+    return {"schema": 1, "kind": kind, "repository": repository, "tag": tag, "build": build,
             "previous": previous, "commit": commit, "dirty": dirty, "bundle": expected["CFBundleIdentifier"],
             "archive": str((dest / NAMES[kind]).relative_to(ROOT)), "bytes": archive.stat().st_size,
             "sha256": digest, "signature": "Developer ID Application" if candidate else "ad hoc",
@@ -144,11 +151,11 @@ def report(data):
         print("로컬 서명 검사 통과 · 시험 ZIP은 Apple 공증 제출 불가", flush=True)
 
 
-def stage(kind, tag, previous, commit, path):
+def stage(kind, tag, previous, commit, path, repository=RENAMED_REPO):
     archive = Path(path)
     require(archive.is_file() and not archive.is_symlink(), "일반 ZIP 파일만 허용합니다.")
     with tempfile.TemporaryDirectory() as directory:
-        data = inspect(archive, Path(directory) / "contents", kind, tag, previous, commit)
+        data = inspect(archive, Path(directory) / "contents", kind, tag, previous, commit, repository)
     dest = location(tag, data["sha256"])
     dest.mkdir(parents=True, exist_ok=False)
     target = dest / NAMES[kind]
@@ -213,29 +220,37 @@ def finalize(dest, work, data):
     print("Apple 제출 ID", receipt["id"])
     consent("FINALIZE", tag, digest)
     require(sha(work / "notarize.zip") == digest, "후처리 직전 ZIP이 변경됐습니다.")
-    app = work / "contents" / "Git Desk.app"
+    app = work / "contents" / APP_BUNDLE
     verify_app(app, True, data["build"])
     run("/usr/bin/xcrun", "stapler", "staple", app)
     run("/usr/bin/xcrun", "stapler", "validate", app)
     publish = work / "publish"
     publish.mkdir()
-    archive = publish / f"Git-Desk-{tag[1:]}-macOS.zip"
+    repository = data["repository"]
+    archive = publish / f"{ARCHIVE_NAMES[repository]}-{tag[1:]}-macOS.zip"
     run("/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, archive)
-    final = work / "roundtrip" / "Git Desk.app"
+    final = work / "roundtrip" / APP_BUNDLE
     run("/usr/bin/ditto", "-x", "-k", archive, final.parent)
     verify_app(final, True, data["build"])
     run("/usr/bin/xcrun", "stapler", "validate", final)
     run("/usr/sbin/spctl", "--assess", "--type", "execute", final)
     run(sdk / "bin/generate_appcast", "--account", "git-desk-updates", "--maximum-deltas", "0",
-        "--download-url-prefix", f"https://github.com/{REPO}/releases/download/{tag}/", publish)
+        "--download-url-prefix", f"https://github.com/{repository}/releases/download/{tag}/", publish)
     feed = publish / "appcast.xml"
-    run(tool, "verify", REPO, tag, data["previous"], final / "Contents/Info.plist", feed, archive)
+    run(tool, "verify", repository, tag, data["previous"], final / "Contents/Info.plist", feed, archive)
     out.mkdir(parents=True, exist_ok=False)
     for file in (archive, feed):
         target = out / file.name
         shutil.copyfile(file, target)
         require(sha(file) == sha(target), "최종 파일 해시 불일치")
         print(sha(target), target)
+    if repository == RENAMED_REPO:
+        return
+    manual = out / "manual" / f"ACENT-Project-{tag[1:]}-macOS.zip"
+    manual.parent.mkdir()
+    shutil.copyfile(archive, manual)
+    require(sha(manual) == sha(archive), "수동 다운로드용 ZIP 해시 불일치")
+    print(sha(manual), manual)
 
 
 def process(action, tag, digest):
@@ -250,7 +265,7 @@ def process(action, tag, digest):
         archive = work / "notarize.zip"
         shutil.copyfile(original, archive)
         require(sha(archive) == digest, "검토한 ZIP의 SHA-256과 다릅니다.")
-        current = inspect(archive, work / "contents", kind, tag, data["previous"], data["commit"])
+        current = inspect(archive, work / "contents", kind, tag, data["previous"], data["commit"], data.get("repository"))
         require(current == data, "검토 정보가 일치하지 않습니다.")
         report(current)
         if action == "submit":
@@ -260,7 +275,7 @@ def process(action, tag, digest):
 
 
 def main(args):
-    if len(args) == 6 and args[0] == "stage":
+    if len(args) in (6, 7) and args[0] == "stage":
         stage(*args[1:])
     elif len(args) == 3 and args[0] in ("check", "submit", "finalize"):
         process(*args)

@@ -4,7 +4,7 @@ umask 077
 export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0
 cd "$(dirname "$0")/.."
 source scripts/sparkle-bundle.sh
-if [[ $# == 0 || ( $# == 1 && "${1:-}" == local ) ]]; then set -- local acent-labs/git-desk v0.5.9 8; fi
+if [[ $# == 0 || ( $# == 1 && "${1:-}" == local ) ]]; then set -- local acent-labs/acent-project v0.5.9 8; fi
 if [[ $# == 3 ]]; then set -- local "$@"; fi
 if [[ $# != 4 || ( "$1" != plan && "$1" != local && "$1" != candidate ) ]]; then
   echo "Usage: bash scripts/prepare-update.sh [local|plan|candidate] OWNER/REPO v0.5.N PREVIOUS_BUILD" >&2
@@ -14,7 +14,7 @@ mode="$1"
 repo="$2"
 tag="$3"
 previous="$4"
-work="$(mktemp -d "${TMPDIR:-/tmp}/gitdesk-prepare.XXXXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/acent-project-prepare.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 swiftc -parse-as-library Sources/GitDesk/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
 if [[ "$mode" == plan ]]; then
@@ -38,7 +38,7 @@ fi
 archive="${GIT_DESK_SPARKLE_ARCHIVE:-$PWD/build/isolated-sparkle-2.11.0/sdk/Sparkle-2.11.0.tar.xz}"
 sdk="$work/sdk"
 extract_sparkle "$archive" "$sdk"
-app="$work/Git Desk.app"
+app="$work/ACENT Project.app"
 plist="$app/Contents/Info.plist"
 mkdir -p "$app/Contents"
 cp Resources/Info.plist "$plist"
@@ -46,7 +46,7 @@ plutil -insert GitDeskSourceCommit -string "$commit" "$plist"
 plutil -insert GitDeskPreviousBuild -string "$previous" "$plist"
 if [[ "$mode" == local ]]; then
   plutil -replace CFBundleIdentifier -string app.git-desk.mac.sparkle-test "$plist"
-  plutil -replace CFBundleDisplayName -string "Git Desk Sparkle Test" "$plist"
+  plutil -replace CFBundleDisplayName -string "ACENT Project Sparkle Test" "$plist"
   plutil -replace CFBundleVersion -string "${tag##*.}" "$plist"
   plutil -replace CFBundleShortVersionString -string "${tag#v}" "$plist"
   build_sparkle_bundle "$app" "$sdk" "$work" test
@@ -57,4 +57,4 @@ else
   sign_sparkle_bundle "$app" developer-id
 fi
 ditto -c -k --norsrc --noextattr --noacl --keepParent "$app" "$work/review.zip"
-python3 scripts/notary_review.py stage "$mode" "$tag" "$previous" "$commit" "$work/review.zip"
+python3 -B scripts/notary_review.py stage "$mode" "$tag" "$previous" "$commit" "$work/review.zip" "$repo"

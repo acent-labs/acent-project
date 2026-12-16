@@ -25,13 +25,19 @@ jobs:
         run: ./scripts/make-app.sh
       - name: Check packaged version
         run: |
-          plist="build/Git Desk.app/Contents/Info.plist"
+          app="build/ACENT Project.app"
+          plist="$app/Contents/Info.plist"
           build=$(plutil -extract CFBundleVersion raw "$plist")
           test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "0.5.$build"
-          codesign --verify --deep --strict 'build/Git Desk.app'
+          test "$(plutil -extract CFBundleName raw "$plist")" = "ACENT Project"
+          test "$(plutil -extract CFBundleDisplayName raw "$plist")" = "ACENT Project"
+          test "$(plutil -extract CFBundleExecutable raw "$plist")" = ACENTProject
+          test -x "$app/Contents/MacOS/ACENTProject"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" build/ACENT-Project-macOS.zip
       - name: Upload app
         uses: actions/upload-artifact@v4
         with:
-          name: GitDesk-app
-          path: build/Git Desk.app
+          name: ACENT-Project-macOS
+          path: build/ACENT-Project-macOS.zip
           retention-days: 7

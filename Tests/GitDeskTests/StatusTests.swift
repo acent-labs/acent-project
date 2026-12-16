@@ -1,5 +1,5 @@
 import XCTest
-@testable import GitDesk
+@testable import ACENTProject
 
 actor StatusFixture {
     enum Mode { case success, rejected, lostResponse, offline, delayed, readOnly, noAccess, priorityOnly }
@@ -82,7 +82,7 @@ actor StatusFixture {
         let items = [item("card", "프로젝트 카드 상태 변경", selected, 6),
                      item("second", "PR 상세에서 댓글 작성", "doing", 7),
                      item("third", "선택한 프로젝트 새로고침", "done", 5)]
-        return ["id": "project", "number": 1, "title": "Git Desk", "closed": false, "owner": ["login": "demo"],
+        return ["id": "project", "number": 1, "title": "ACENT Project", "closed": false, "owner": ["login": "demo"],
                 "url": "https://example.org", "viewerCanUpdate": mode != .noAccess,
                 "repositories": ["nodes": []], "fields": ["nodes": mode == .priorityOnly ? [priority] : [priority, status]],
                 "items": ["nodes": items, "totalCount": items.count]]

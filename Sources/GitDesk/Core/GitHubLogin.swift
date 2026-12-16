@@ -28,7 +28,7 @@ struct GitHubLoginStorage: Sendable {
             let status = SecItemUpdate(query() as CFDictionary, changes as CFDictionary)
             if status == errSecItemNotFound {
                 var item = query().merging(changes) { _, new in new }
-                item[kSecAttrLabel as String] = "Git Desk · GitHub App"
+                item[kSecAttrLabel as String] = "\(AppIdentity.name) · GitHub App"
                 item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
                 guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw GitHubLoginError.keychain }
             } else if status != errSecSuccess {

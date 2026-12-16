@@ -87,7 +87,7 @@ enum Auth {
         guard result == errSecItemNotFound else { return result == errSecSuccess }
         var q = baseQuery
         q[kSecValueData as String] = Data(token.utf8)
-        q[kSecAttrLabel as String] = "Git Desk GitHub 토큰"
+        q[kSecAttrLabel as String] = "\(AppIdentity.name) GitHub 토큰"
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 

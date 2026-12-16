@@ -1,5 +1,5 @@
 import XCTest
-@testable import GitDesk
+@testable import ACENTProject
 
 private actor OrganizationServer {
     enum Mode {
@@ -13,6 +13,9 @@ private actor OrganizationServer {
     private(set) var queried: [String] = []
     private(set) var metadataPages: [Int] = []
     private(set) var details: [String] = []
+    private var appRepository: String?
+
+    func setAppRepository(_ name: String) { appRepository = name }
 
     init(_ mode: Mode) { self.mode = mode }
 
@@ -72,6 +75,11 @@ private actor OrganizationServer {
             let empty = ["issueCount": 0]
             data = ["review": empty, "mine": empty, "assigned": empty]
         case Q.viewerRepos:
+            if let appRepository {
+                var item = repo(appRepository, "acent-labs")
+                item["id"] = "R_kgDOWSmMLQ"
+                return try respond(["data": ["viewer": ["repositories": page([item])]]])
+            }
             if mode == .metadata { return try respond(["errors": [["message": "restricted repository field"]]]) }
             if mode == .partialOwner || mode == .warningOnly {
                 var nodes: [Any] = [repo("one", "listed")]
@@ -111,7 +119,7 @@ private actor OrganizationServer {
             XCTAssertEqual(variables["id"] as? String, "org")
             XCTAssertEqual(after, "next")
             data = ["node": ["id": "org", "login": "acent-labs",
-                             "projectsV2": page([project("acent os"), project("Git Desk"), project("closed", closed: true)],
+                             "projectsV2": page([project("acent os"), project("ACENT Project"), project("closed", closed: true)],
                                                 next: mode == .repeated ? "next" : nil)]]
         case Q.projectDetail:
             let id = try XCTUnwrap(variables["id"] as? String)
@@ -141,7 +149,7 @@ final class OrganizationDiscoveryTests: XCTestCase {
         XCTAssertNil(store.scopes)
         XCTAssertEqual(store.repos?.count, 3)
         XCTAssertEqual(store.orgs.map(\.login), ["acent-labs"])
-        XCTAssertEqual(store.homeProjects.map(\.id), ["acent os", "Git Desk"])
+        XCTAssertEqual(store.homeProjects.map(\.id), ["acent os", "ACENT Project"])
         XCTAssertEqual(store.homeProjects.map(\.project.owner), ["acent-labs", "acent-labs"])
         XCTAssertEqual(store.projects?.count, 3)
         XCTAssertTrue(store.homeWarnings.isEmpty)
@@ -150,8 +158,41 @@ final class OrganizationDiscoveryTests: XCTestCase {
         let metadataPages = await server.metadataPages
         XCTAssertEqual(queries, ["acent-labs"])
         XCTAssertTrue(metadataPages.isEmpty)
-        XCTAssertEqual(details.sorted(), ["Git Desk", "acent os"])
+        XCTAssertEqual(details.sorted(), ["ACENT Project", "acent os"])
         XCTAssertTrue(store.homeProjects.allSatisfy { !store.canEditFields($0.project) })
+    }
+
+    func testRepositoryRefreshKeepsSelectionAndPreferencesThroughRollback() async throws {
+        let suite = "test.acent-project.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: url)
+        }
+        let original = "acent-labs/git-desk"
+        let renamed = "acent-labs/acent-project"
+        defaults.set([original], forKey: "favorites")
+        let home = HomePreferences(account: "tester", defaults: defaults)
+        home.filter.repo = original
+        home.save(name: "Watch")
+        let originalData = try XCTUnwrap(defaults.data(forKey: "projectHome.tester"))
+        let server = OrganizationServer(.hidden)
+        await server.setAppRepository("git-desk")
+        let store = AppStore(snapshotURL: url, authDefaults: defaults, githubLogin: nil)
+        await store.connect { _ in (server.client, "fixture") }
+        store.selectedRepo = original
+        store.home.open(try XCTUnwrap(store.home.views.first).filter)
+        for (name, expected) in [("acent-project", renamed), ("git-desk", original)] {
+            await server.setAppRepository(name)
+            await store.refreshAll()
+            XCTAssertEqual(store.selectedRepo, expected)
+            XCTAssertEqual(store.favorites, [expected])
+            XCTAssertEqual(store.home.filter.repo, expected)
+            XCTAssertEqual(store.home.views.first?.filter.repo, expected)
+            XCTAssertEqual(defaults.stringArray(forKey: "favorites"), [original])
+            XCTAssertEqual(defaults.data(forKey: "projectHome.tester"), originalData)
+        }
     }
 
     func testCombinesPersonalMembershipAndRepositoryOwnersWithoutDuplicates() async {

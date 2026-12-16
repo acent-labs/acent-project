@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 -B scripts/test_notary_review.py
-work="$(mktemp -d "${TMPDIR:-/tmp}/gitdesk-update-test.XXXXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/acent-project-update-test.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 reject() {
   if "$@" > "$work/rejected.log" 2>&1; then
@@ -12,7 +12,15 @@ reject() {
 }
 swiftc -parse-as-library Sources/GitDesk/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
 release=(acent-labs/git-desk v0.5.10 9)
+renamed=(acent-labs/acent-project v0.5.10 9)
 "$work/check" plan "${release[@]}"
+oldplan="$("$work/check" plan "${release[@]}")"
+newplan="$("$work/check" plan "${renamed[@]}")"
+test "${oldplan##*/}" = Git-Desk-0.5.10-macOS.zip
+test "${newplan##*/}" = ACENT-Project-0.5.10-macOS.zip
+test "$(head -n 1 <<< "$newplan")" = https://github.com/acent-labs/acent-project/releases/latest/download/appcast.xml
+reject "$work/check" plan acent-labs/acent-projects v0.5.10 9
+reject "$work/check" plan other/acent-project v0.5.10 9
 reject "$work/check" plan acent-labs/git-desk v0.5.8 2
 reject "$work/check" plan acent-labs/git-desk v0.5.10 10
 reject "$work/check" plan acent-labs/git-desk v0.5.11-beta 10
@@ -48,6 +56,13 @@ cat > "$work/feed.xml" <<'XML'
 XML
 lint=("$work/check" lint "${release[@]}")
 "${lint[@]}" "$work/feed.xml" 42
+sed -e 's@/acent-labs/git-desk/@/acent-labs/acent-project/@' -e 's@/Git-Desk-@/ACENT-Project-@' "$work/feed.xml" > "$work/new-feed.xml"
+"$work/check" lint "${renamed[@]}" "$work/new-feed.xml" 42
+reject "$work/check" lint "${renamed[@]}" "$work/feed.xml" 42
+reject "${lint[@]}" "$work/new-feed.xml" 42
+sed 's@/ACENT-Project-@/Git-Desk-@' "$work/new-feed.xml" > "$work/mixed.xml"
+reject "$work/check" lint "${renamed[@]}" "$work/mixed.xml" 42
+echo "Legacy and renamed feed/archive pairing passed"
 reject "${lint[@]}" "$work/feed.xml" 41
 for alteration in \
   's@https://@http://@' 's@github.com@example.org@' 's@v0.5.10/@v0.5.9/@' \
@@ -58,7 +73,7 @@ for alteration in \
 done
 echo "Release policy and appcast metadata checks passed (structural fixture only)"
 if [[ $# -gt 0 ]]; then
-  app="$work/Git Desk.app"
+  app="$work/ACENT Project.app"
   ditto "$1" "$app"
   bash scripts/verify-update-app.sh "$app"
   printf 'tampered' >> "$app/Contents/Resources/AppIcon.icns"

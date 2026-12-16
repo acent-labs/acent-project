@@ -10,9 +10,9 @@ feed="$(absolute "$2")"
 archive="$(absolute "$3")"
 cd "$(dirname "$0")/.."
 source scripts/sparkle-bundle.sh
-work="$(mktemp -d "${TMPDIR:-/tmp}/gitdesk-ed25519-test.XXXXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/acent-project-ed25519-test.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
-verify_sparkle_bundle "$old" developer-id
+verify_sparkle_bundle "$old" developer-id legacy-qa
 swiftc -parse-as-library -DGIT_DESK_SPARKLE_TEST Sources/GitDesk/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
 release=(acent-labs/git-desk v0.5.10 9)
 verify=("$work/check" verify-upgrade "${release[@]}" "$old/Contents/Info.plist")
@@ -20,7 +20,7 @@ verify=("$work/check" verify-upgrade "${release[@]}" "$old/Contents/Info.plist")
 echo "0.5.9 verified the signed feed and 0.5.10 archive"
 ditto -x -k "$archive" "$work/expanded"
 new="$work/expanded/Git Desk.app"
-verify_sparkle_bundle "$new" developer-id
+verify_sparkle_bundle "$new" developer-id legacy-qa
 "$work/check" verify "${release[@]}" "$new/Contents/Info.plist" "$feed" "$archive"
 if bash scripts/verify-update-app.sh "$new" 10 > "$work/production.log" 2>&1; then
   echo "Production gate accepted a QA bundle" >&2
@@ -56,4 +56,13 @@ done
 reject invalidSignature "${verify[@]}" "$feed" "$work/changed.zip"
 reject invalidRelease "$work/check" verify-upgrade acent-labs/git-desk v0.5.10 10 "$new/Contents/Info.plist" "$feed" "$archive"
 reject invalidBundle "$work/check" verify-upgrade "${release[@]}" "$new/Contents/Info.plist" "$feed" "$archive"
+bridge="$work/bridge.plist"
+cp "$old/Contents/Info.plist" "$bridge"
+plutil -replace SUFeedURL -string https://github.com/acent-labs/acent-project/releases/latest/download/appcast.xml "$bridge"
+reject invalidBundle "$work/check" verify-upgrade "${release[@]}" "$bridge" "$feed" "$archive"
+plutil -insert ACENTProjectRepositoryTransition -bool YES "$bridge"
+"$work/check" verify-upgrade "${release[@]}" "$bridge" "$feed" "$archive"
+reject invalidSignature "$work/check" verify-upgrade "${release[@]}" "$bridge" "$feed" "$work/changed.zip"
+reject invalidFeedSignature "$work/check" verify-upgrade "${release[@]}" "$bridge" "$work/changed.xml" "$archive"
+echo "Transition client accepted signed rollback route and rejected modified content"
 echo "Rejected unsigned, appended and altered feeds, altered ZIP, replay, wrong base and production use of QA"

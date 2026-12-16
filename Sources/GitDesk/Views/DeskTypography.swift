@@ -87,7 +87,7 @@ struct TypographySettings: View {
                 })
             }
             LabeledContent("미리보기") {
-                Text("프로젝트 홈 · Git Desk #128").font(fonts.body).foregroundStyle(.primary)
+                Text("프로젝트 홈 · \(AppIdentity.name) #128").font(fonts.body).foregroundStyle(.primary)
             }
         }
     }

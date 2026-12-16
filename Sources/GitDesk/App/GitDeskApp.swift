@@ -2,15 +2,15 @@ import SwiftUI
 import AppKit
 
 @main
-struct GitDeskApp: App {
+struct ACENTProjectApp: App {
     @State private var store: AppStore
     #if GIT_DESK_UPDATER
-    @StateObject private var updates = GitDeskUpdater()
+    @StateObject private var updates = ACENTProjectUpdater()
     #endif
 
     init() {
         #if GIT_DESK_SPARKLE_TEST
-        GitDeskUpdater.verifyTestBundle()
+        ACENTProjectUpdater.verifyTestBundle()
         #else
         _store = State(initialValue: AppStore())
         // swift run 으로 띄울 때도 일반 앱처럼 Dock·메뉴가 보이게 한다.
@@ -19,7 +19,7 @@ struct GitDeskApp: App {
     }
 
     var body: some Scene {
-        WindowGroup("Git Desk") {
+        WindowGroup(AppIdentity.name) {
             ContentView()
                 .environment(store)
                 .modifier(DeskTypography())

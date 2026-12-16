@@ -115,10 +115,12 @@ final class AppStore {
     private let snapshotURL: URL
 
     init(snapshotURL: URL = SnapshotStore.url, authDefaults: UserDefaults = .standard,
-         githubLogin: GitHubLogin? = GitHubLogin.configured()) {
+         githubLogin: GitHubLogin? = GitHubLogin.configured(), deviceClipboard: DeviceCodeClipboard? = nil) {
         self.snapshotURL = snapshotURL
         self.authDefaults = authDefaults
+        self.savedFavorites = Set(authDefaults.stringArray(forKey: "favorites") ?? [])
         self.githubLogin = githubLogin
+        self.deviceClipboard = deviceClipboard
         authSource = AuthSource.initial(defaults: authDefaults, hasSnapshot: FileManager.default.fileExists(atPath: snapshotURL.path))
         snapshots = SnapshotStore.load(from: snapshotURL)
     }
@@ -127,7 +129,18 @@ final class AppStore {
     private let authDefaults: UserDefaults
     private let githubLogin: GitHubLogin?
     private(set) var authSource: AuthSource
-    private(set) var signIn: SignInState = .idle
+    private(set) var signIn: SignInState = .idle {
+        didSet {
+            if case .waiting = oldValue {
+                copyNoticeTask?.cancel()
+                deviceCodeCopied = nil
+                deviceClipboard?.clearIfOwned()
+            }
+        }
+    }
+    private(set) var deviceCodeCopied: Bool?
+    @ObservationIgnored private var deviceClipboard: DeviceCodeClipboard?
+    @ObservationIgnored private var copyNoticeTask: Task<Void, Never>?
     var canSignInWithGitHub: Bool { githubLogin != nil }
     var canRetryConnection: Bool {
         guard case .missing(let reason) = auth, !reason.isEmpty else { return false }
@@ -137,8 +150,10 @@ final class AppStore {
     @ObservationIgnored private var signInTask: Task<Void, Never>?
     @ObservationIgnored private var attempt = UUID()
 
-    var favorites: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "favorites") ?? []) {
-        didSet { UserDefaults.standard.set(Array(favorites), forKey: "favorites") }
+    private var savedFavorites: Set<String>
+    var favorites: Set<String> {
+        guard let rename = home.repositoryRename else { return savedFavorites }
+        return Set(savedFavorites.map(rename.resolve))
     }
     var spanPrefs: [String: String] = (UserDefaults.standard.dictionary(forKey: "spanPrefs") as? [String: String]) ?? [:] {
         didSet { UserDefaults.standard.set(spanPrefs, forKey: "spanPrefs") }
@@ -188,7 +203,7 @@ final class AppStore {
         resetAccountData()
         self.client = client
         login = who.login
-        home = HomePreferences(account: login)
+        home = HomePreferences(account: login, defaults: authDefaults)
         workflows = WorkflowActions(client: client)
         let id = connectionID
         issues = IssueWorkspace(client: client, login: who.login) { [weak self] issueID in
@@ -264,6 +279,27 @@ final class AppStore {
                 signIn = .failed((error as? GitHubLoginError ?? .unavailable).localizedDescription)
             }
         }
+    }
+
+    func openGitHubVerification(for prompt: GitHubDeviceFlow.Prompt, open: (URL) -> Void) {
+        guard case .waiting(let active) = signIn, active == prompt else { return }
+        guard active.expires > Date() else {
+            cancelGitHubLogin()
+            signIn = .failed(GitHubLoginError.expired.localizedDescription)
+            return
+        }
+        let clipboard = deviceClipboard ?? DeviceCodeClipboard(board: .general)
+        deviceClipboard = clipboard
+        copyNoticeTask?.cancel()
+        let copied = clipboard.copy(active)
+        deviceCodeCopied = copied
+        if copied {
+            copyNoticeTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                self?.deviceCodeCopied = nil
+            }
+        }
+        open(GitHubDeviceFlow.verificationURL)
     }
 
     func cancelGitHubLogin() {
@@ -452,7 +488,12 @@ final class AppStore {
             }
         }
         if mine != nil || !seen.isEmpty || repos == nil {
-            repos = seen.values.map(Repo.init).sorted { ($0.pushed ?? .distantPast) > ($1.pushed ?? .distantPast) }
+            let loaded = seen.values.map(Repo.init).sorted { ($0.pushed ?? .distantPast) > ($1.pushed ?? .distantPast) }
+            home.reconcileRepositories(loaded)
+            if let rename = home.repositoryRename, let selectedRepo {
+                self.selectedRepo = rename.resolve(selectedRepo)
+            }
+            repos = loaded
         }
     }
 
@@ -717,7 +758,14 @@ final class AppStore {
     var failingRepos: [Repo] { (repos ?? []).filter { !$0.isArchived && $0.ciFailing } }
 
     func toggleFavorite(_ nwo: String) {
-        if favorites.contains(nwo) { favorites.remove(nwo) } else { favorites.insert(nwo) }
+        let rename = home.repositoryRename
+        let current = rename?.resolve(nwo) ?? nwo
+        if favorites.contains(current) {
+            savedFavorites = savedFavorites.filter { (rename?.resolve($0) ?? $0) != current }
+        } else {
+            savedFavorites.insert(current)
+        }
+        authDefaults.set(Array(savedFavorites).sorted(), forKey: "favorites")
     }
 
     func open(_ url: URL?) {

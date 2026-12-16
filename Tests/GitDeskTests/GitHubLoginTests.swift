@@ -1,5 +1,6 @@
+import AppKit
 import XCTest
-@testable import GitDesk
+@testable import ACENTProject
 
 private final class TestVault: @unchecked Sendable {
     private let lock = NSLock()
@@ -95,10 +96,10 @@ final class GitHubLoginTests: XCTestCase {
         return defaults
     }
 
-    private func store(_ login: GitHubLogin?, defaults: UserDefaults) -> AppStore {
+    private func store(_ login: GitHubLogin?, defaults: UserDefaults, clipboard: DeviceCodeClipboard? = nil) -> AppStore {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: path) }
-        return AppStore(snapshotURL: path, authDefaults: defaults, githubLogin: login)
+        return AppStore(snapshotURL: path, authDefaults: defaults, githubLogin: login, deviceClipboard: clipboard)
     }
 
     private func until(_ condition: () -> Bool) async throws {
@@ -280,6 +281,123 @@ final class GitHubLoginTests: XCTestCase {
         XCTAssertEqual(vault.counts, [0, 0])
         let count = await server.requests.count
         XCTAssertEqual(count, 1)
+    }
+
+    private func waitingForCode(_ clipboard: DeviceCodeClipboard, reply: String = LoginServer.success,
+                                expired: Bool = false) async throws -> (AppStore, GitHubDeviceFlow.Prompt, AsyncStream<Void>.Continuation) {
+        let vault = TestVault()
+        let server = LoginServer([LoginServer.device, reply])
+        var flow = server.flow(vault)
+        if !expired { flow.now = { Date() } }
+        let resume = AsyncStream<Void>.makeStream()
+        flow.sleep = { _ in
+            for await _ in resume.stream { break }
+        }
+        let login = GitHubLogin(flow: flow, storage: vault.storage)
+        let app = store(login, defaults: try preferences(), clipboard: clipboard)
+        await app.connectOnLaunch()
+        app.startGitHubLogin()
+        try await until { if case .waiting = app.signIn { return true }; return false }
+        guard case .waiting(let prompt) = app.signIn else { throw GitHubLoginError.invalidResponse }
+        return (app, prompt, resume.continuation)
+    }
+
+    func testVerificationCopiesOnlyOnOpenAndClearsOnCancel() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.setString("prior", forType: .string)
+        let before = board.changeCount
+        let (app, prompt, resume) = try await waitingForCode(DeviceCodeClipboard(board: board))
+        defer { resume.finish() }
+        XCTAssertEqual(board.changeCount, before)
+        XCTAssertNil(app.deviceCodeCopied)
+        var opened = 0
+        app.openGitHubVerification(for: prompt) { url in
+            opened += 1
+            XCTAssertTrue(url.absoluteString == "https://github.com/login/device")
+            XCTAssertTrue(board.string(forType: .string) == prompt.code)
+            XCTAssertTrue(board.types?.contains(.init("org.nspasteboard.TransientType")) == true)
+            XCTAssertTrue(board.types?.contains(.init("org.nspasteboard.ConcealedType")) == true)
+        }
+        XCTAssertEqual(opened, 1)
+        XCTAssertEqual(app.deviceCodeCopied, true)
+        app.cancelGitHubLogin()
+        XCTAssertNil(app.deviceCodeCopied)
+        XCTAssertTrue(board.string(forType: .string) == nil)
+        let cancelled = board.changeCount
+        app.openGitHubVerification(for: prompt) { _ in XCTFail() }
+        XCTAssertEqual(board.changeCount, cancelled)
+    }
+
+    func testClipboardFailureStillOpensVerificationAndKeepsSelectableCode() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let clipboard = DeviceCodeClipboard(board: board, write: { _, _ in false })
+        let (app, prompt, resume) = try await waitingForCode(clipboard)
+        defer { app.cancelGitHubLogin(); resume.finish() }
+        var didOpen = false
+        app.openGitHubVerification(for: prompt) { url in didOpen = url == GitHubDeviceFlow.verificationURL }
+        XCTAssertTrue(didOpen)
+        XCTAssertEqual(app.deviceCodeCopied, false)
+        guard case .waiting(let shown) = app.signIn else { return XCTFail() }
+        XCTAssertTrue(shown == prompt)
+        XCTAssertTrue(board.string(forType: .string) == nil)
+    }
+
+    func testDeviceClipboardExpiresOrIsClearedWhenSignInEnds() async throws {
+        for reply in [LoginServer.success, #"{"error":"expired_token"}"#, #"{"error":"access_denied"}"#] {
+            let board = NSPasteboard.withUniqueName()
+            defer { board.releaseGlobally() }
+            let (app, prompt, resume) = try await waitingForCode(DeviceCodeClipboard(board: board), reply: reply)
+            app.openGitHubVerification(for: prompt) { _ in }
+            XCTAssertTrue(board.string(forType: .string) == prompt.code)
+            resume.finish()
+            try await until { !app.signIn.busy && !app.isRefreshing }
+            XCTAssertTrue(board.string(forType: .string) == nil)
+            XCTAssertNil(app.deviceCodeCopied)
+            XCTAssertEqual(app.auth == .ready, reply == LoginServer.success)
+        }
+    }
+
+    func testVerificationDoesNotOverwriteLaterCopiesOnCleanup() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let (app, prompt, resume) = try await waitingForCode(DeviceCodeClipboard(board: board))
+        defer { resume.finish() }
+        app.openGitHubVerification(for: prompt) { _ in }
+        board.clearContents()
+        board.setString("newer", forType: .string)
+        let later = board.changeCount
+        app.cancelGitHubLogin()
+        XCTAssertEqual(board.changeCount, later)
+        XCTAssertTrue(board.string(forType: .string) == "newer")
+    }
+
+    func testVerificationRejectsExpiredCodeBeforeOpening() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let (app, prompt, resume) = try await waitingForCode(DeviceCodeClipboard(board: board), expired: true)
+        defer { resume.finish() }
+        let prior = board.changeCount
+        app.openGitHubVerification(for: prompt) { _ in XCTFail() }
+        XCTAssertEqual(board.changeCount, prior)
+        guard case .failed = app.signIn else { return XCTFail() }
+    }
+
+    func testCopyNoticeIsBriefAndAnotherOpenCopiesAgain() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let (app, prompt, resume) = try await waitingForCode(DeviceCodeClipboard(board: board))
+        defer { app.cancelGitHubLogin(); resume.finish() }
+        app.openGitHubVerification(for: prompt) { _ in }
+        XCTAssertEqual(app.deviceCodeCopied, true)
+        try await Task.sleep(for: .seconds(3))
+        try await until { app.deviceCodeCopied == nil }
+        XCTAssertTrue(board.string(forType: .string) == prompt.code)
+        board.clearContents()
+        app.openGitHubVerification(for: prompt) { _ in }
+        XCTAssertTrue(board.string(forType: .string) == prompt.code)
+        XCTAssertEqual(app.deviceCodeCopied, true)
     }
 
     func testConcurrentRequestsShareRefreshAndRotateCredential() async throws {
