@@ -28,7 +28,7 @@ struct GitHubLoginStorage: Sendable {
             let status = SecItemUpdate(query() as CFDictionary, changes as CFDictionary)
             if status == errSecItemNotFound {
                 var item = query().merging(changes) { _, new in new }
-                item[kSecAttrLabel as String] = "\(AppIdentity.name) · GitHub App"
+                item[kSecAttrLabel as String] = "\(AppIdentity.name) · GitHub 로그인"
                 item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
                 guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw GitHubLoginError.keychain }
             } else if status != errSecSuccess {
@@ -43,7 +43,6 @@ actor GitHubLogin {
     private let storage: GitHubLoginStorage
     private var credential: GitHubCredential?
     private var generation = UUID()
-    private var renewal: Task<String, Error>?
 
     init(flow: GitHubDeviceFlow, storage: GitHubLoginStorage) {
         self.flow = flow
@@ -72,13 +71,11 @@ actor GitHubLogin {
             throw GitHubLoginError.unavailable
         }
         try Task.checkCancellation()
-        guard !user.login.isEmpty, candidate.expiration > flow.now() else { throw GitHubLoginError.invalidResponse }
+        guard !user.login.isEmpty else { throw GitHubLoginError.invalidResponse }
         try storage.write(candidate)
         generation = UUID()
-        renewal?.cancel()
-        renewal = nil
         credential = candidate
-        return (client(), WhoAmI(login: user.login, scopes: nil))
+        return (client(), user)
     }
 
     private func client() -> GitHubClient {
@@ -86,25 +83,8 @@ actor GitHubLogin {
         return GitHubClient(webToken: { try await self.bearer(for: current) }, transport: flow.transport)
     }
 
-    private func bearer(for current: UUID) async throws -> String {
+    private func bearer(for current: UUID) throws -> String {
         guard generation == current, let credential else { throw GitHubLoginError.signInAgain }
-        if credential.expiration.timeIntervalSince(flow.now()) > 60 { return credential.access }
-        if let renewal { return try await renewal.value }
-        let task = Task {
-            defer { if generation == current { renewal = nil } }
-            let updated = try await flow.renew(credential)
-            try Task.checkCancellation()
-            guard generation == current else { throw GitHubLoginError.signInAgain }
-            do {
-                try storage.write(updated)
-            } catch {
-                self.credential = nil
-                throw GitHubLoginError.keychain
-            }
-            self.credential = updated
-            return updated.access
-        }
-        renewal = task
-        return try await task.value
+        return credential.access
     }
 }

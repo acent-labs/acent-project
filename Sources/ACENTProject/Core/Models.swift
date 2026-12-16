@@ -158,10 +158,6 @@ struct OrgReposData: Decodable {
     let organization: Org?
 }
 
-struct RepoNodesData: Decodable {
-    let nodes: [RepoSlot?]
-}
-
 /// Issue · PullRequest · DraftIssue 공통 노드. `kind` 는 __typename 별칭.
 struct WorkNode: Decodable {
     struct Dependencies: Decodable { let blockedBy: Int }

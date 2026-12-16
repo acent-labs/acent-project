@@ -60,21 +60,21 @@ struct WhoAmI {
 struct GitHubClient: Sendable {
     private let active = OSAllocatedUnfairLock(initialState: true)
     private let bearer: @Sendable () async throws -> String
-    let usesGitHubApp: Bool
+    private let webSession: Bool
     private let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     init(token: String, transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
         try await URLSession.shared.data(for: $0)
     }) {
         self.bearer = { token }
-        self.usesGitHubApp = false
+        self.webSession = false
         self.transport = transport
     }
 
     init(webToken: @escaping @Sendable () async throws -> String,
          transport: @escaping GitHubDeviceFlow.Transport) {
         self.bearer = webToken
-        self.usesGitHubApp = true
+        self.webSession = true
         self.transport = transport
     }
 
@@ -112,7 +112,7 @@ struct GitHubClient: Sendable {
         let (data, resp) = try await transport(req)
         try checkConnection()
         guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, "응답 없음") }
-        if usesGitHubApp, http.statusCode == 401 { throw GitHubLoginError.signInAgain }
+        if webSession, http.statusCode == 401 { throw GitHubLoginError.signInAgain }
         if http.statusCode == 403 || http.statusCode == 429,
            http.value(forHTTPHeaderField: "x-ratelimit-remaining") == "0" {
             let reset = http.value(forHTTPHeaderField: "x-ratelimit-reset").flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }
@@ -132,7 +132,7 @@ struct GitHubClient: Sendable {
         let scopes = http.value(forHTTPHeaderField: "X-OAuth-Scopes").map {
             $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
-        return WhoAmI(login: u.login, scopes: usesGitHubApp ? nil : scopes)
+        return WhoAmI(login: u.login, scopes: scopes)
     }
 
     func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {

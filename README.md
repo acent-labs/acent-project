@@ -10,9 +10,9 @@ GitHub의 이슈, 저장소, 프로젝트를 한 창에서 관리하는 macOS �
 2. 내려받은 ZIP을 열면 나오는 **ACENT Project.app**을 **응용 프로그램** 폴더로 옮깁니다.
 3. 앱을 엽니다. 인터넷에서 내려받은 앱이라는 확인 창이 나오면 **열기**를 누릅니다. Apple 공증을 받은 앱이라 이 창은 처음 한 번만 나옵니다.
 4. **GitHub로 로그인**을 누르면 코드가 나옵니다. **GitHub에서 코드 입력**을 누르면 코드가 복사되고 [GitHub 기기 인증 화면](https://github.com/login/device)이 열립니다. 코드를 붙여 넣고, 승인 화면의 앱 이름이 **ACENT Project**, 소유자가 `acent-labs`인지 확인한 뒤 승인합니다.
-5. 내 저장소와 조직 저장소를 보려면 [GitHub App ACENT Project](https://github.com/apps/acent-project)의 **Install**에서 내 계정이나 조직을 고르고 쓸 저장소를 허용합니다. 앱은 설치한 계정·조직 가운데 나에게 권한이 있는 저장소와 프로젝트만 읽고 씁니다. 조직에 설치하려면 조직 관리자의 승인이 필요할 수 있습니다.
+5. 승인하면 내 개인 저장소와 소속 조직의 저장소·프로젝트 가운데 나에게 권한이 있는 것을 모두 불러옵니다. 따로 설치할 것은 없습니다. 조직이 [OAuth 앱 접근 제한](https://docs.github.com/en/organizations/managing-oauth-access-to-your-organizations-data/about-oauth-app-access-restrictions)을 켜 두었다면 승인 화면에서 그 조직에 접근을 요청하고, 조직 관리자가 승인한 뒤에 그 조직의 비공개 저장소가 보입니다.
 
-GitHub App 대신 이 Mac의 GitHub CLI(`gh auth login`) 계정이나 개인 액세스 토큰(PAT)으로 연결하려면 로그인 화면의 **다른 로그인 방법**을 여세요. 자세한 내용은 [인증](#인증)에 있습니다.
+웹 로그인 대신 이 Mac의 GitHub CLI(`gh auth login`) 계정이나 개인 액세스 토큰(PAT)으로 연결하려면 로그인 화면의 **다른 로그인 방법**을 여세요. 자세한 내용은 [인증](#인증)에 있습니다.
 
 ### 업데이트
 
@@ -119,11 +119,13 @@ GitHub App 대신 이 Mac의 GitHub CLI(`gh auth login`) 계정이나 개인 액
 
 새 연결은 **GitHub로 로그인**을 먼저 표시합니다. ACENT Project에 나온 코드를 [GitHub 기기 인증 화면](https://github.com/login/device)에 입력하고 앱 이름과 계정을 확인한 뒤 승인하세요. 로그인 도중 취소하거나 실패하면 기존 연결을 유지합니다. **GitHub에서 코드 입력**을 누르면 이 Mac에 코드가 복사됩니다. 자동 복사에 실패하면 표시된 코드를 직접 복사하세요. 웹 로그인을 지원하지 않는 빌드에서는 **다른 로그인 방법**이 바로 펼쳐집니다.
 
-**다른 로그인 방법**에서 이 Mac의 `gh auth login`으로 연결한 계정이나 개인 액세스 토큰(PAT)을 선택할 수 있습니다. 기존 인증 방식은 자동으로 변경하지 않습니다. GitHub App 인증 정보와 PAT는 서로 다른 키체인 항목에 보관합니다.
+**다른 로그인 방법**에서 이 Mac의 `gh auth login`으로 연결한 계정이나 개인 액세스 토큰(PAT)을 선택할 수 있습니다. 기존 인증 방식은 자동으로 변경하지 않습니다. 웹 로그인 인증 정보와 PAT는 서로 다른 키체인 항목에 보관합니다.
 
-GitHub에 등록된 앱은 **[ACENT Project](https://github.com/apps/acent-project)**입니다. 승인 화면의 앱 이름과 소유자 `acent-labs`를 확인하세요. 비공개 저장소를 사용하려면 해당 계정이나 조직에 GitHub App을 설치하고 저장소 접근을 허용해야 합니다. ACENT Project는 사용자와 설치된 앱이 모두 접근할 수 있는 리소스만 사용할 수 있습니다.
+웹 로그인은 `acent-labs`가 등록한 OAuth 앱 **ACENT Project**를 씁니다. 승인 화면의 앱 이름과 소유자 `acent-labs`를 확인하세요. 로그인할 때 `repo`(비공개 저장소 읽기·쓰기), `read:org`(소속 조직 확인), `project`(Projects 읽기·쓰기) 권한을 요청합니다. gh CLI로 로그인할 때와 같은 범위이며, 앱은 나에게 권한이 있는 저장소·조직·프로젝트를 읽고 내가 앱에서 고른 작업만 GitHub에 씁니다. 연결을 끊으려면 GitHub 설정의 [Authorized OAuth Apps](https://github.com/settings/applications)에서 승인을 철회하세요.
 
-앱 번들은 `Resources/Info.plist`의 `GitDeskGitHubClientID`에 지정된 공개 Client ID로 [Device Flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app#using-the-device-flow-to-generate-a-user-access-token)를 시작합니다. 앱 비밀 키나 개인키를 넣지 마세요. 로그인하면 `offline_access`로 받은 세션을 [갱신](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)합니다. `swift run`처럼 번들 설정이 없는 환경에서는 다른 로그인 방법을 사용하세요.
+0.5.10까지의 웹 로그인은 설치된 곳만 읽는 GitHub App을 썼습니다. 업데이트한 뒤에는 **GitHub로 로그인**을 한 번 다시 하세요. 이전 승인은 GitHub 설정의 [Authorized GitHub Apps](https://github.com/settings/apps/authorizations)에서 철회할 수 있습니다.
+
+앱 번들은 `Resources/Info.plist`의 `GitDeskGitHubClientID`에 지정된 공개 Client ID로 [Device Flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow)를 시작합니다. Client secret을 넣지 마세요. OAuth 앱 토큰은 만료되지 않아 따로 갱신하지 않습니다. `swift run`처럼 번들 설정이 없는 환경에서는 다른 로그인 방법을 사용하세요.
 
 GitHub CLI와 classic 토큰으로 Projects를 조회하려면 `read:project`, 상태를 변경하려면 `project` 스코프와 해당 프로젝트의 편집 권한이 필요합니다. 권한을 바꾼 뒤 설정에서 다시 연결하세요.
 
