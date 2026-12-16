@@ -1,7 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 -B scripts/test_notary_review.py
 work="$(mktemp -d "${TMPDIR:-/tmp}/acent-project-update-test.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 reject() {

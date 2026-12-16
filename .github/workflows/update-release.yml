@@ -1,4 +1,4 @@
-name: ACENT Project signed update
+name: ACENT Project release
 
 on:
   push:
@@ -18,69 +18,138 @@ jobs:
       (github.repository == 'acent-labs/git-desk' || github.repository == 'acent-labs/acent-project') &&
       github.event.repository.private == false &&
       vars.ACENT_PROJECT_UPDATES_ENABLED == 'true' &&
-      github.ref_type == 'tag' && github.ref_protected
+      ((github.event_name == 'push' && github.ref_type == 'tag' && github.ref_protected) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: macos-15
     environment: acent-project-release
     permissions:
       contents: write
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
-      RELEASE_TAG: ${{ github.ref_name }}
+      PUBLISH: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Require reviewed main commit and existing tag
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash scripts/prepare-update.sh plan "$GITHUB_REPOSITORY" "$RELEASE_TAG" 9
-          test "$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)" = "${RELEASE_TAG#v}"
-          test "$(plutil -extract CFBundleVersion raw Resources/Info.plist)" = "${RELEASE_TAG##*.}"
-          test "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)"
-          test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
-          bash scripts/test-update.sh
-          swift test --disable-automatic-resolution
-      - name: Verify existing draft and publish only matching assets
+
+      - name: Check version, commit and previous release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+          build="$(plutil -extract CFBundleVersion raw Resources/Info.plist)"
+          tag="v$version"
+          test "$version" = "0.5.$build"
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo" --jq .visibility)" = public
+          gh api --paginate "$repo/releases?per_page=100" --jq '.[] | {tag_name,draft,prerelease}' > "$RUNNER_TEMP/releases"
+          if [[ "$PUBLISH" == true ]]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+            test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$tag^{commit}")"
+            jq -se --arg tag "$tag" 'map(select(.tag_name == $tag)) | length == 0' "$RUNNER_TEMP/releases" >/dev/null
+          else
+            test "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)"
+          fi
+          previous="$(jq -sr '[.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v0\\.5\\.[1-9][0-9]{0,3}$")) | split(".")[2] | tonumber] + [9] | max' "$RUNNER_TEMP/releases")"
+          {
+            echo "RELEASE_REPO=$GITHUB_REPOSITORY"
+            echo "RELEASE_TAG=$tag"
+            echo "RELEASE_PREVIOUS=$previous"
+          } >> "$GITHUB_ENV"
+          echo "Release $tag after build $previous · publish=$PUBLISH"
+
+      - name: Test
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/test-update.sh
+          swift test --disable-automatic-resolution
+
+      - name: Download official Sparkle 2.11.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/Sparkle-2.11.0.tar.xz" \
+            https://github.com/sparkle-project/Sparkle/releases/download/2.11.0/Sparkle-2.11.0.tar.xz
+          echo "SPARKLE_ARCHIVE=$RUNNER_TEMP/Sparkle-2.11.0.tar.xz" >> "$GITHUB_ENV"
+
+      - name: Prepare signing keychain and keys
+        shell: bash
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.ACENT_PROJECT_DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_PASSWORD: ${{ secrets.ACENT_PROJECT_DEVELOPER_ID_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.ACENT_PROJECT_NOTARY_KEY }}
           UPDATE_PUBLIC_KEY: ${{ vars.ACENT_PROJECT_UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          test -n "$GH_TOKEN"
-          test -n "$UPDATE_PUBLIC_KEY"
-          repo="repos/$GITHUB_REPOSITORY"
-          test "$(gh api "$repo" --jq .visibility)" = public
-          work="$(mktemp -d "$RUNNER_TEMP/acent-project-verify.XXXXXXXX")"
-          trap 'rm -rf "$work"' EXIT
-          printf '%s' "$UPDATE_PUBLIC_KEY" > "$work/verify.pub"
-          gh api --paginate "$repo/releases?per_page=100" --jq '.[] | {id,tag_name,draft,prerelease}' > "$work/releases"
-          draft="$(jq -sre --arg tag "$RELEASE_TAG" 'map(select(.draft and (.prerelease|not) and .tag_name == $tag)) | if length == 1 then .[0].id else error("Expected one draft") end' "$work/releases")"
-          previous="$(jq -sr '[.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v0\\.5\\.[1-9][0-9]{0,3}$")) | split(".")[2] | tonumber] + [9] | max' "$work/releases")"
-          swiftc -parse-as-library Sources/ACENTProject/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
-          release=("$GITHUB_REPOSITORY" "$RELEASE_TAG" "$previous")
-          plan="$("$work/check" plan "${release[@]}")"
-          feed="$work/appcast.xml"
-          zip="$work/${plan##*/}"
-          gh api "$repo/releases/$draft" > "$work/draft.json"
-          jq -e '.draft and (.assets|length == 2)' "$work/draft.json" >/dev/null
-          for asset in "$zip" "$feed"; do
-            asset_id="$(jq -er --arg n "${asset##*/}" '.assets[] | select(.name == $n and .state == "uploaded") | .id' "$work/draft.json")"
-            gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$asset_id" > "$asset"
-            sha="sha256:$(shasum -a 256 "$asset" | cut -d ' ' -f1)"
-            jq -e --arg sha "$sha" --arg id "$asset_id" '.assets[] | select((.id|tostring) == $id) | .digest == $sha' "$work/draft.json" >/dev/null
-          done
-          "$work/check" verify-asset "${release[@]}" "$work/verify.pub" "$feed" "$zip"
-          ditto -x -k "$zip" "$work/extracted"
-          app="$work/extracted/ACENT Project.app"
-          source scripts/sparkle-bundle.sh
-          verify_sparkle_bundle "$app" developer-id
-          bash scripts/verify-update-app.sh "$app" "${RELEASE_TAG##*.}"
-          "$work/check" verify-source "${release[@]}" "$app/Contents/Info.plist" "$(git rev-parse HEAD)"
-          xcrun stapler validate "$app"
-          spctl --assess --type execute "$app"
-          "$work/check" verify "${release[@]}" "$app/Contents/Info.plist" "$feed" "$zip"
-          gh api "$repo/releases/$draft" | jq -e --slurpfile before "$work/draft.json" '.draft and (.prerelease|not) and .tag_name == $before[0].tag_name and (.assets | map([.id,.name,.digest,.state])) == ($before[0].assets | map([.id,.name,.digest,.state]))' >/dev/null
-          gh api --method PATCH "$repo/releases/$draft" -F draft=false -f make_latest=true --silent
+          umask 077
+          test -n "$DEVELOPER_ID_P12" && test -n "$DEVELOPER_ID_PASSWORD" && test -n "$NOTARY_KEY" && test -n "$UPDATE_PUBLIC_KEY"
+          keychain="$RUNNER_TEMP/acent-project-release.keychain-db"
+          password="$(openssl rand -base64 32)"
+          echo "::add-mask::$password"
+          security create-keychain -p "$password" "$keychain"
+          echo "RELEASE_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -f pkcs12 -P "$DEVELOPER_ID_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/developer-id.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          keychains=("$keychain")
+          while IFS= read -r line; do
+            line="${line#"${line%%[![:space:]]*}"}"
+            line="${line#\"}"
+            keychains+=("${line%\"}")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "${keychains[@]}"
+          security find-identity -v -p codesigning "$keychain" | grep -F '"Developer ID Application: ACENT Co., Ltd. (88UAF8RKTZ)"' >/dev/null
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          printf '%s\n' "$UPDATE_PUBLIC_KEY" > "$RUNNER_TEMP/update.pub"
+          {
+            echo "NOTARY_KEY_FILE=$RUNNER_TEMP/notary.p8"
+            echo "UPDATE_PUBLIC_KEY_FILE=$RUNNER_TEMP/update.pub"
+          } >> "$GITHUB_ENV"
+
+      - name: Build, sign, notarize and sign the update feed
+        shell: bash
+        env:
+          NOTARY_KEY_ID: ${{ secrets.ACENT_PROJECT_NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.ACENT_PROJECT_NOTARY_ISSUER_ID }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.ACENT_PROJECT_SPARKLE_PRIVATE_KEY }}
+        run: bash scripts/release.sh
+
+      - name: Keep dry-run files
+        if: env.PUBLISH != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: acent-project-${{ env.RELEASE_TAG }}-dry-run
+          path: build/updates/${{ env.RELEASE_TAG }}
+          retention-days: 7
+
+      - name: Publish release
+        if: env.PUBLISH == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          out="build/updates/$RELEASE_TAG"
+          zip="$out/ACENT-Project-$version-macOS.zip"
+          test -s "$zip" && test -s "$out/appcast.xml"
+          gh release create "$RELEASE_TAG" "$zip" "$out/appcast.xml" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "ACENT Project $version" --generate-notes --latest
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets \
+            | jq -e '(.isDraft|not) and (.isPrerelease|not) and (.assets|length == 2)' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$RELEASE_TAG"
+
+      - name: Remove signing keychain and keys
+        if: always()
+        shell: bash
+        run: |
+          if [[ -n "${RELEASE_KEYCHAIN:-}" ]]; then security delete-keychain "$RELEASE_KEYCHAIN" || true; fi
+          rm -f "$RUNNER_TEMP/developer-id.p12" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/update.pub"
