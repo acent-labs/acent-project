@@ -86,7 +86,7 @@ private struct ACENTButtonBody: View {
         switch kind {
         case .primary: return Theme.onPrimary
         case .accent: return Theme.fgOnAccent
-        case .ghost, .text: return Theme.fg
+        case .ghost, .text: return configuration.role == .destructive ? Theme.danger : Theme.fg
         case .danger: return Theme.danger
         }
     }

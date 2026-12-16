@@ -107,6 +107,7 @@ struct ProjectHomeView: View {
                     Button("취소") { saving = false }.keyboardShortcut(.cancelAction)
                     Button("저장") { home.save(name: name); saving = false }
                         .keyboardShortcut(.defaultAction)
+                        .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
                         .disabled(name.isEmpty || home.views.contains { $0.name == name })
                 }
             }.padding(20).frame(width: 370)

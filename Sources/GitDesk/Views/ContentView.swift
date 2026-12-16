@@ -381,6 +381,7 @@ struct AuthSettings: View {
                                 pat = ""
                                 Task { await store.useAlternative(.pat, newPAT: value) }
                             }
+                            .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
                             .disabled(pat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             Button("저장한 토큰 사용") { Task { await store.useAlternative(.pat) } }
                             Spacer()

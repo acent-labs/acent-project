@@ -208,8 +208,8 @@ struct WorkRow: View {
                         Spacer(minLength: 0)
                         Text(Fmt.rel(work.updated)).font(fonts.caption).foregroundStyle(Theme.fgMuted).monospacedDigit().fixedSize()
                     }
-                    HStack(spacing: 6) {
-                        if showRepo, !work.ref.isEmpty { Text(work.ref).lineLimit(1).truncationMode(.middle).layoutPriority(1) }
+                    WrapLayout(spacing: 6) {
+                        if showRepo, !work.ref.isEmpty { Text(work.ref).lineLimit(1).truncationMode(.middle) }
                         else if let n = work.number { Text("#\(n)").lineLimit(1) }
                         CIChip(state: work.ci)
                         ReviewChip(decision: work.review)
@@ -244,7 +244,7 @@ struct FollowRow: View {
                 KindIcon(kind: ref.item.work.kind).font(.system(size: fonts.px(14))).frame(width: fonts.px(16)).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(ref.item.work.title).font(fonts.body).foregroundStyle(Theme.fg).lineLimit(1)
-                    HStack(spacing: 6) {
+                    WrapLayout(spacing: 6) {
                         Text(ref.project.title)
                         if let sp = ref.span { Text("~\(Fmt.md(sp.end))") }
                         if ref.item.work.assignees.isEmpty {
