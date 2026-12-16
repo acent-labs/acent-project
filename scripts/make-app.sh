@@ -1,15 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-base=c5969c652d5579b85eec314d507e1327ff73f127
 build="${GIT_DESK_BUILD_NUMBER:-}"
 if [[ -z "$build" ]]; then
-  if ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
-    echo "전체 Git 이력을 가져오거나 GIT_DESK_BUILD_NUMBER를 지정하세요." >&2
+  build=$(git tag --merged HEAD --list 'v0.5.*' 2>/dev/null \
+    | sed -n 's/^v0\.5\.\([1-9][0-9]*\)$/\1/p' | sort -n | tail -1)
+  if [[ -z "$build" ]]; then
+    echo "정식 태그 v0.5.N을 가져오거나(git fetch --tags) GIT_DESK_BUILD_NUMBER를 지정하세요." >&2
     exit 1
   fi
-  build=$(git rev-list --count --first-parent "$base..HEAD")
-  if [[ "$build" == 0 ]]; then build=1; fi
 fi
 if ! [[ "$build" =~ ^[1-9][0-9]*$ ]]; then
   echo "GIT_DESK_BUILD_NUMBER는 양의 정수여야 합니다." >&2
@@ -26,6 +25,10 @@ ditto Sources/GitDesk/Resources/Fonts "$APP/Contents/Resources/Fonts"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$APP/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$build" "$APP/Contents/Info.plist"
+commit=$(git rev-parse --verify HEAD 2>/dev/null || true)
+if [[ -n "$commit" ]]; then
+  plutil -replace GitDeskSourceCommit -string "$commit" "$APP/Contents/Info.plist"
+fi
 # 아이콘 원본: Resources/AppIcon.iconset (scripts/brand/build_brand_assets.py 로 생성해 커밋)
 iconutil -c icns Resources/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 identity="${GIT_DESK_SIGN_IDENTITY:-}"
@@ -41,7 +44,7 @@ if [[ "$identity" == "-" ]]; then
 else
   signature=$(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=//p' | head -1)
 fi
-echo "$APP · $version · $signature"
+echo "$APP · $version · ${commit:0:7} · $signature"
 if [ "${1:-}" = "--install" ]; then
   for existing in "/Applications/Git Desk.app" "/Applications/ACENT Project.app"; do
     if [[ -e "$existing" || -L "$existing" ]]; then

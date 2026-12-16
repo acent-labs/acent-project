@@ -398,6 +398,9 @@ struct AuthSettings: View {
             }
             TypographySettings()
             LabeledContent("\(AppIdentity.name) 버전", value: AppVersion.current)
+            if let commit = AppVersion.commit {
+                LabeledContent("빌드 커밋") { Text(commit).monospaced().textSelection(.enabled) }
+            }
         }
         .formStyle(.grouped)
         .onAppear {

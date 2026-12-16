@@ -127,4 +127,11 @@ final class UpdatePolicyTests: XCTestCase {
             XCTAssertNil(UpdatePolicy.configuration(changed))
         }
     }
+
+    func testBuildCommitShowsShortHashOnlyForFullCommitIDs() {
+        XCTAssertEqual(AppVersion.shortCommit("f7b8116ca2be08a0bab52fb216803fb1506d3d63"), "f7b8116")
+        XCTAssertNil(AppVersion.shortCommit(nil))
+        XCTAssertNil(AppVersion.shortCommit("f7b81"))
+        XCTAssertNil(AppVersion.shortCommit("not-a-commit-id"))
+    }
 }

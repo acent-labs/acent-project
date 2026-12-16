@@ -15,6 +15,12 @@ enum AppIdentity {
 
 enum AppVersion {
     static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.1"
+    static let commit = shortCommit(Bundle.main.object(forInfoDictionaryKey: "GitDeskSourceCommit") as? String)
+
+    static func shortCommit(_ value: String?) -> String? {
+        guard let value, value.count >= 7, value.allSatisfy(\.isHexDigit) else { return nil }
+        return String(value.prefix(7))
+    }
 }
 
 enum GitHubError: LocalizedError {
