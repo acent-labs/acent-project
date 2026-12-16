@@ -19,6 +19,8 @@ jobs:
         run: swift test
       - name: Test update policy and feed structure offline
         run: bash scripts/test-update.sh
+      - name: Test signing keychain with temporary credentials
+        run: bash scripts/test-signing-keychain.sh
       - name: Build (release)
         run: swift build -c release
       - name: Make app bundle

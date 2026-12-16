@@ -85,23 +85,24 @@ jobs:
           NOTARY_KEY: ${{ secrets.ACENT_PROJECT_NOTARY_KEY }}
           UPDATE_PUBLIC_KEY: ${{ vars.ACENT_PROJECT_UPDATE_PUBLIC_KEY }}
         run: |
+          set +x
           set -euo pipefail
           umask 077
+          source scripts/signing-keychain.sh
           test -n "$DEVELOPER_ID_P12" && test -n "$DEVELOPER_ID_PASSWORD" && test -n "$NOTARY_KEY" && test -n "$UPDATE_PUBLIC_KEY"
           keychain="$RUNNER_TEMP/acent-project-release.keychain-db"
           password="$(openssl rand -base64 32)"
-          echo "::add-mask::$password"
-          security create-keychain -p "$password" "$keychain"
+          run_signing_keychain_command create-keychain -p "$password" "$keychain"
           echo "RELEASE_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
           security set-keychain-settings -lut 3600 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
+          run_signing_keychain_command unlock-keychain -p "$password" "$keychain"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
           test "$(shasum -a 256 "$RUNNER_TEMP/DeveloperIDG2CA.cer" | cut -d ' ' -f 1)" = f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a
           security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain" >/dev/null
           printf '%s' "$DEVELOPER_ID_P12" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
-          security import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -f pkcs12 -P "$DEVELOPER_ID_PASSWORD" -T /usr/bin/codesign
+          run_signing_keychain_command import "$RUNNER_TEMP/developer-id.p12" -k "$keychain" -f pkcs12 -P "$DEVELOPER_ID_PASSWORD" -T /usr/bin/codesign
           rm -f "$RUNNER_TEMP/developer-id.p12"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          run_signing_keychain_command set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
           keychains=("$keychain")
           while IFS= read -r line; do
             line="${line#"${line%%[![:space:]]*}"}"

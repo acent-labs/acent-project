@@ -1,7 +1,9 @@
 #!/bin/bash
+set +x
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
+source scripts/signing-keychain.sh
 repo=acent-labs/acent-project
 env=acent-project-release
 identity='Developer ID Application: ACENT Co., Ltd. (88UAF8RKTZ)'
@@ -41,13 +43,13 @@ gh auth status >/dev/null 2>&1 || stop "gh 로그인이 필요합니다. 터미�
 echo "1/3 Developer ID 인증서(.p12)"
 p12="$(ask_path ".p12 파일 경로" "$HOME/Desktop/developer-id.p12")"
 test -f "$p12" || stop "파일이 없습니다: $p12"
-read -r -s -p "  .p12를 내보낼 때 정한 암호: " p12_password
+IFS= read -r -s -p "  .p12를 내보낼 때 정한 암호: " p12_password
 echo
 test -n "$p12_password" || stop "암호가 비어 있습니다. 암호를 정해 다시 내보내 주세요."
 check_password="$(openssl rand -hex 16)"
-security create-keychain -p "$check_password" "$check"
-security unlock-keychain -p "$check_password" "$check"
-security import "$p12" -k "$check" -f pkcs12 -P "$p12_password" >/dev/null 2>&1 || stop "암호가 틀렸거나 .p12 파일이 아닙니다."
+run_signing_keychain_command create-keychain -p "$check_password" "$check"
+run_signing_keychain_command unlock-keychain -p "$check_password" "$check"
+run_signing_keychain_command import "$p12" -k "$check" -f pkcs12 -P "$p12_password" || stop "암호가 틀렸거나 .p12 파일이 아닙니다."
 security find-identity -p codesigning "$check" | grep -F "\"$identity\"" >/dev/null || stop "이 파일에 '$identity' 인증서와 개인키가 없습니다."
 security delete-keychain "$check"
 echo "  확인함"
