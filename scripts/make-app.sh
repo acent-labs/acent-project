@@ -28,9 +28,20 @@ plutil -replace CFBundleShortVersionString -string "$version" "$APP/Contents/Inf
 plutil -replace CFBundleVersion -string "$build" "$APP/Contents/Info.plist"
 # 아이콘 원본: Resources/AppIcon.iconset (scripts/brand/build_brand_assets.py 로 생성해 커밋)
 iconutil -c icns Resources/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
-codesign --force --deep --timestamp=none -s - "$APP"
+identity="${GIT_DESK_SIGN_IDENTITY:-}"
+if [[ -z "$identity" ]]; then
+  identity=$(security find-identity -v -p codesigning 2>/dev/null \
+    | awk '/"Developer ID Application: .*\(88UAF8RKTZ\)"/ {print $2; exit}')
+  identity="${identity:--}"
+fi
+codesign --force --deep --timestamp=none -s "$identity" "$APP"
 codesign --verify --deep --strict "$APP"
-echo "$APP · $version"
+if [[ "$identity" == "-" ]]; then
+  signature="임시 서명"
+else
+  signature=$(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=//p' | head -1)
+fi
+echo "$APP · $version · $signature"
 if [ "${1:-}" = "--install" ]; then
   for existing in "/Applications/Git Desk.app" "/Applications/ACENT Project.app"; do
     if [[ -e "$existing" || -L "$existing" ]]; then
