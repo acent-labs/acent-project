@@ -9,13 +9,17 @@ struct ContentView: View {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
         } detail: {
-            switch store.auth {
-            case .ready:
-                detail
-            case .checking:
-                ProgressView("GitHub에 연결하는 중").frame(maxWidth: .infinity, maxHeight: .infinity)
-            case let .missing(msg):
-                ConnectView(message: msg)
+            ZStack {
+                // 콘텐츠 영역을 가장 밝게: 디자인 시스템 바탕색
+                Theme.canvas.ignoresSafeArea()
+                switch store.auth {
+                case .ready:
+                    detail
+                case .checking:
+                    ProgressView("GitHub에 연결하는 중").frame(maxWidth: .infinity, maxHeight: .infinity)
+                case let .missing(msg):
+                    ConnectView(message: msg)
+                }
             }
         }
         .toolbar {
@@ -68,12 +72,14 @@ struct Sidebar: View {
     @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
 
+    /// 사이드바는 콘텐츠보다 한 단계 낮춘다: 아이콘을 강조색 대신 회색으로
     private func row(_ title: String, systemImage: String) -> some View {
         Label {
             Text(title).font(fonts.body).lineLimit(1)
         } icon: {
             Image(systemName: systemImage)
         }
+        .listItemTint(.monochrome)
     }
 
     private enum Selection: Hashable {
@@ -109,7 +115,7 @@ struct Sidebar: View {
         let open = (store.projects ?? []).filter { !$0.closed }
 
         List(selection: selection) {
-            Section(AppIdentity.name) {
+            Section {
                 row("프로젝트 홈", systemImage: "square.grid.2x2.fill")
                     .tag(Selection.page(.home))
                 row("현황·팔로업", systemImage: "tray.full")
@@ -148,6 +154,13 @@ struct Sidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            ACENTProjectWordmark()
+                .frame(maxWidth: .infinity, maxHeight: 13, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 10)
+        }
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
@@ -176,6 +189,9 @@ struct ConnectView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            ACENTProjectWordmark()
+                .frame(height: 22)
+                .padding(.bottom, 8)
             Text("저장소와 프로젝트를 한 창에서").font(fonts.title)
             Text("저장한 이슈와 댓글, 프로젝트 상태는 GitHub에 반영됩니다.")
                 .foregroundStyle(.secondary)

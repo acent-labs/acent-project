@@ -80,11 +80,11 @@ struct GanttView: View {
             }
             HStack(spacing: 4) {
                 RoundedRectangle(cornerRadius: 3).fill(Palette.gray).frame(width: 14, height: 8)
-                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Palette.red, lineWidth: 2).padding(-2))
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.followUp, lineWidth: 2).padding(-2))
                 Text("기한 지남")
             }
             HStack(spacing: 4) {
-                Rectangle().fill(Palette.red).frame(width: 2, height: 12)
+                Rectangle().fill(Color.primary.opacity(0.45)).frame(width: 2, height: 12)
                 Text("오늘")
             }
         }
@@ -147,7 +147,8 @@ struct GanttView: View {
                     }
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
+            .background(Theme.surface)
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hairline))
             .clipShape(RoundedRectangle(cornerRadius: 10))
 
             if !undated.isEmpty {
@@ -182,7 +183,7 @@ struct GanttView: View {
                     Text(bar.item.work.title)
                         .font(fonts.body)
                         .fontWeight(bar.late ? .semibold : .regular)
-                        .foregroundStyle(bar.late ? Palette.red : .primary)
+                        .foregroundStyle(bar.late ? Theme.followUpText : Color.primary)
                     Text(barLabel(bar)).font(fonts.caption).foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
@@ -197,15 +198,15 @@ struct GanttView: View {
                     ZStack(alignment: .topLeading) {
                         RoundedRectangle(cornerRadius: 5)
                             .fill(bar.color)
-                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(bar.late ? Palette.red : .clear, lineWidth: 2).padding(-1.5))
+                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(bar.late ? Theme.followUp : .clear, lineWidth: 2).padding(-1.5))
                             .frame(width: max(x1 - x0, 4), height: fonts.points + 4)
                             .offset(x: x0, y: (rowHeight - fonts.points - 4) / 2)
-                        Rectangle().fill(Palette.red.opacity(0.8)).frame(width: 2, height: rowHeight).offset(x: tx)
+                        Rectangle().fill(Color.primary.opacity(0.45)).frame(width: 2, height: rowHeight).offset(x: tx)
                     }
                 }
             }
             .frame(height: rowHeight)
-            .overlay(alignment: .top) { Divider() }
+            .overlay(alignment: .top) { RuleLine() }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

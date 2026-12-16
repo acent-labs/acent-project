@@ -265,8 +265,8 @@ struct BoardCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(late ? Palette.red.opacity(0.45) : Color.primary.opacity(0.1)))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(late ? Theme.followUp : Theme.hairline))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -289,7 +289,7 @@ struct FlowChips: View {
             if work.state == "MERGED" { Chip(text: "병합됨", tone: .ok) }
             else if work.state == "CLOSED" { Chip(text: "닫힘") }
             if let span {
-                Text("~" + Fmt.md(span.end)).foregroundStyle(late ? Palette.red : .secondary).fontWeight(late ? .semibold : .regular)
+                Text("~" + Fmt.md(span.end)).foregroundStyle(late ? Theme.followUpText : Color.secondary).fontWeight(late ? .semibold : .regular)
             }
             if work.assignees.isEmpty {
                 if work.kind == .issue || work.kind == .pr { Chip(text: "담당자 없음", tone: .warn) }
@@ -405,7 +405,7 @@ struct ProjectTableView: View {
             }
             .width(min: fonts.points * 4, ideal: fonts.points * 4.5)
             TableColumn("기간", value: \.periodSort) { r in
-                Text(r.period).font(fonts.callout).foregroundStyle(r.late ? Palette.red : .primary)
+                Text(r.period).font(fonts.callout).foregroundStyle(r.late ? Theme.followUpText : Color.primary)
             }
             .width(min: fonts.points * 7, ideal: fonts.points * 7.5)
             TableColumn("변경", value: \.changedSort) { r in Text(r.changed).font(fonts.callout) }

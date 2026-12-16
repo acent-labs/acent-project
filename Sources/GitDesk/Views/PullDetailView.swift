@@ -133,7 +133,7 @@ struct PullDetailView: View {
                             IssueBody(text: comment.body)
                         }
                         .padding(12)
-                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
                     }
                 }
                 .padding(20)
@@ -178,7 +178,7 @@ struct PullDetailView: View {
                         }
                     }
                     .padding(12)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
                 }
                 if desk.nextPage != nil && !desk.working && !desk.needsRefresh {
                     Button("변경 파일 더 보기") { Task { await desk.loadFiles() } }

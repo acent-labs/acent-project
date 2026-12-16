@@ -36,8 +36,7 @@ build_sparkle_bundle() {
   bin="$(swift build "${flags[@]}" --show-bin-path)/ACENTProject"
   mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources"
   cp "$bin" "$contents/MacOS/ACENTProject"
-  swift scripts/make-icon.swift "$work/AppIcon.iconset"
-  iconutil -c icns "$work/AppIcon.iconset" -o "$contents/Resources/AppIcon.icns"
+  iconutil -c icns Resources/AppIcon.iconset -o "$contents/Resources/AppIcon.icns"
   ditto "$sdk/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
   cp "$sdk/LICENSE" "$contents/Resources/Sparkle-LICENSE.txt"
 }

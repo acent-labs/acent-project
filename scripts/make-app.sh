@@ -25,11 +25,8 @@ cp "$BIN" "$APP/Contents/MacOS/ACENTProject"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$APP/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$build" "$APP/Contents/Info.plist"
-if [ ! -f build/AppIcon.icns ]; then
-  swift scripts/make-icon.swift build/AppIcon.iconset >/dev/null
-  iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
-fi
-cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# 아이콘 원본: Resources/AppIcon.iconset (scripts/brand/build_brand_assets.py 로 생성해 커밋)
+iconutil -c icns Resources/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 codesign --force --deep --timestamp=none -s - "$APP"
 codesign --verify --deep --strict "$APP"
 echo "$APP · $version"

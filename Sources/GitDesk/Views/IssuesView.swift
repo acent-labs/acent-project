@@ -195,7 +195,7 @@ struct IssuesView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .controlBackgroundColor))
+        .background(Theme.surface)
     }
 }
 
