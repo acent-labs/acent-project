@@ -7,7 +7,7 @@ struct ContentView: View {
         @Bindable var store = store
         NavigationSplitView {
             Sidebar()
-                .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
+                .navigationSplitViewColumnWidth(min: Sidebar.minWidth, ideal: 230, max: 300)
         } detail: {
             ZStack {
                 // 콘텐츠 영역을 가장 밝게: 디자인 시스템 바탕색
@@ -79,6 +79,11 @@ enum SidebarIcon: String, CaseIterable {
 }
 
 struct Sidebar: View {
+    static let minWidth: CGFloat = 200
+    static let logoInset: CGFloat = 16
+
+    static func logoCapHeight(_ bodyPoints: CGFloat) -> CGFloat { bodyPoints * 0.5 }
+
     @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
 
@@ -168,10 +173,9 @@ struct Sidebar: View {
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .top, spacing: 0) {
-            // 로고는 메뉴 글자보다 작게: ACENT 높이 = 본문 크기의 62.5% (기본 16pt → 10pt)
-            ACENTProjectWordmark(capHeight: fonts.points * 0.625)
+            ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, Self.logoInset)
                 .padding(.top, 4)
                 .padding(.bottom, 10)
         }
@@ -203,7 +207,7 @@ struct ConnectView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ACENTProjectWordmark(capHeight: 18)
+            ACENTProjectWordmark(capHeight: 12)
                 .padding(.bottom, 8)
             Text("저장소와 프로젝트를 한 창에서").font(fonts.title)
             Text("저장한 이슈와 댓글, 프로젝트 상태는 GitHub에 반영됩니다.")

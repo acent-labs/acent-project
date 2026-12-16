@@ -1,10 +1,5 @@
 import SwiftUI
 
-/// "ACENT Project" 워드마크.
-///
-/// 규칙(2026-12-16): 브랜드는 대문자, 제품은 소문자, 시각적 비중은 브랜드에.
-/// ACENT는 공식 워드마크 경로 그대로, 제품명은 Pretendard 400을 ACENT보다 낮은 높이로 Acent Blue #9DADC0에 둔다.
-/// 크기는 ACENT 글자 높이(`capHeight`)로 정한다. 제품명 내림 획(j)은 그 아래로 내려간다.
 struct ACENTProjectWordmark: View {
     /// ACENT 글자 높이(pt)
     var capHeight: CGFloat
