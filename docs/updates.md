@@ -103,7 +103,7 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 | `ACENT_PROJECT_NOTARY_ISSUER_ID` | App Store Connect Issuer ID |
 | `ACENT_PROJECT_SPARKLE_PRIVATE_KEY` | Sparkle `generate_keys --account git-desk-updates -x`로 내보낸 EdDSA 개인키 |
 
-서명용 Mac의 터미널에서 `bash scripts/set-release-secrets.sh`를 실행하면 여섯 값을 한 번에 등록한다. 미리 준비할 것은 두 가지다. 키체인 접근에서 내보낸 `.p12`, 그리고 App Store Connect에서 받은 API 키 `.p8`과 Issuer ID다. 스크립트는 값을 화면에 출력하지 않는다. 등록하기 전에 `.p12`에 위 인증서와 개인키가 들어 있는지, Apple이 API 키를 받아들이는지 먼저 확인한다. Sparkle 개인키는 키체인에서 바로 꺼내 등록하고 임시 파일을 지운다. 인증서가 만료되거나(2028-01-14) 키를 바꿀 때도 같은 스크립트를 쓴다.
+서명용 Mac의 터미널에서 `bash scripts/set-release-secrets.sh`를 실행하면 여섯 값을 한 번에 등록한다. 미리 준비할 것은 두 가지다. 키체인 접근에서 내보낸 `.p12`, 그리고 App Store Connect에서 받은 API 키 `.p8`과 Issuer ID다. 스크립트는 값을 화면에 출력하지 않는다. 먼저 `.p12`에 위 인증서와 개인키가 들어 있는지, Apple이 API 키를 받아들이는지, 키체인의 Sparkle 개인키가 설치된 앱의 공개키(`ACENT_PROJECT_UPDATE_PUBLIC_KEY`)와 짝이 맞는지 확인한다. 셋 다 통과해야 등록하므로 확인 단계에서 멈추면 아무 값도 바뀌지 않는다. 꺼낸 Sparkle 개인키 임시 파일은 끝나면 지운다. 인증서가 만료되거나(2028-01-14) 키를 바꿀 때도 같은 스크립트를 쓴다.
 
 ## 배포 순서
 
