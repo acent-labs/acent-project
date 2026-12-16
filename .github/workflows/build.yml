@@ -33,7 +33,7 @@ jobs:
           test "$(plutil -extract CFBundleDisplayName raw "$plist")" = "ACENT Project"
           test "$(plutil -extract CFBundleExecutable raw "$plist")" = ACENTProject
           test -x "$app/Contents/MacOS/ACENTProject"
-          fonts="$app/Contents/Resources/ACENTProject_ACENTProject.bundle/Contents/Resources/Fonts"
+          fonts="$app/Contents/Resources/Fonts"
           test -s "$fonts/PretendardVariable.woff2"
           test -s "$fonts/Pretendard-OFL.txt"
           iconutil -c iconset "$app/Contents/Resources/AppIcon.icns" -o build/AppIcon-check.iconset

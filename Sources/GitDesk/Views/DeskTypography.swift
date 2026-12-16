@@ -24,15 +24,8 @@ enum BrandFont {
         return isAvailable
     }
 
-    static let resourceBundleName = "ACENTProject_ACENTProject.bundle"
-
     static var fontURL: URL? {
-        for root in [Bundle.main.resourceURL, Bundle.main.bundleURL].compactMap({ $0 }) {
-            if let bundle = Bundle(url: root.appendingPathComponent(resourceBundleName)),
-               let url = bundle.url(forResource: file, withExtension: "woff2", subdirectory: "Fonts") {
-                return url
-            }
-        }
+        if let url = Bundle.main.url(forResource: file, withExtension: "woff2", subdirectory: "Fonts") { return url }
         if Bundle.main.bundleURL.pathExtension == "app" { return nil }
         return Bundle.module.url(forResource: file, withExtension: "woff2", subdirectory: "Fonts")
     }
