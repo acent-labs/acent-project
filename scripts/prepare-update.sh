@@ -29,6 +29,9 @@ if [[ "$mode" == candidate ]]; then
   tagged="$(git rev-parse --verify "refs/tags/$tag^{commit}")"
   status="$(git status --porcelain -uall)"
   test "$commit" = "$tagged" && test -z "$status" || { echo "A clean, tagged commit is required." >&2; exit 1; }
+  test "$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)" = "${tag#v}" \
+    && test "$(plutil -extract CFBundleVersion raw Resources/Info.plist)" = "${tag##*.}" \
+    || { echo "Resources/Info.plist must match $tag." >&2; exit 1; }
   : "${GIT_DESK_UPDATE_PUBLIC_KEY_FILE:?release public key file required}"
   [[ -t 0 && -t 1 && -z "${CI:-}" && -z "${GITHUB_ACTIONS:-}" ]] || exit 1
   printf 'Developer ID signing contacts the Apple timestamp service. No notarization.\nType TIMESTAMP %s %s to continue: ' "$tag" "$commit"
