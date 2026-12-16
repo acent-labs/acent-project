@@ -112,14 +112,54 @@ struct RepoNode: Decodable {
     let repositoryTopics: Conn<TopicWrap>
 }
 
+struct RepoSlot: Decodable {
+    let value: RepoNode?
+    let failure: String?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            value = nil
+            failure = nil
+            return
+        }
+        do {
+            value = try container.decode(RepoNode.self)
+            failure = nil
+        } catch {
+            value = nil
+            let name = (try? container.decode(NWONode.self))?.nameWithOwner ?? "이름 모를 저장소"
+            failure = "\(name) · \(Self.describe(error, below: decoder.codingPath.count))"
+        }
+    }
+
+    private static func describe(_ error: Error, below depth: Int) -> String {
+        func path(_ keys: [CodingKey]) -> String {
+            let parts = keys.dropFirst(depth).map { $0.intValue.map { "[\($0)]" } ?? $0.stringValue }
+            return parts.isEmpty ? "응답" : parts.joined(separator: ".")
+        }
+        switch error as? DecodingError {
+        case let .keyNotFound(key, context)?: return "\(path(context.codingPath + [key])) 없음"
+        case let .valueNotFound(_, context)?: return "\(path(context.codingPath)) 값 없음"
+        case let .typeMismatch(_, context)?: return "\(path(context.codingPath)) 형식 다름"
+        case let .dataCorrupted(context)?: return "\(path(context.codingPath)) 읽을 수 없음"
+        default: return error.localizedDescription
+        }
+    }
+}
+
 struct ViewerReposData: Decodable {
-    struct Viewer: Decodable { let repositories: Conn<RepoNode> }
+    struct Viewer: Decodable { let repositories: Conn<RepoSlot> }
     let viewer: Viewer
 }
 
 struct OrgReposData: Decodable {
-    struct Org: Decodable { let repositories: Conn<RepoNode> }
+    struct Org: Decodable { let repositories: Conn<RepoSlot> }
     let organization: Org?
+}
+
+struct RepoNodesData: Decodable {
+    let nodes: [RepoSlot?]
 }
 
 /// Issue · PullRequest · DraftIssue 공통 노드. `kind` 는 __typename 별칭.

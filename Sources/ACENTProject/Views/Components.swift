@@ -362,6 +362,34 @@ struct WarningBanner: View {
     }
 }
 
+struct RepoLoadNotice: View {
+    @Environment(\.deskFonts) private var fonts
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        if !store.repoNotices.isEmpty {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Label("일부 저장소를 불러오지 못했습니다.", systemImage: "exclamationmark.triangle")
+                    .fontWeight(.semibold)
+                ForEach(Array(store.repoNotices.prefix(2).enumerated()), id: \.offset) { _, message in
+                    Text(message).lineLimit(2)
+                }
+                Button(store.isRefreshing ? "다시 불러오는 중…" : "다시 시도") {
+                    Task { await store.refreshAll() }
+                }
+                .buttonStyle(ACENTLinkButtonStyle())
+                .disabled(store.isRefreshing)
+            }
+            .font(fonts.caption)
+            .foregroundStyle(Theme.warning)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Space.sm)
+            .background(Theme.warningFill, in: RoundedRectangle(cornerRadius: Radius.md))
+            .help(store.repoNotices.joined(separator: "\n"))
+        }
+    }
+}
+
 extension Optional where Wrapped == Int {
     var text: String { map(String.init) ?? "–" }
 }

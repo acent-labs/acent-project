@@ -99,6 +99,7 @@ final class AppStore {
     // 데이터
     var repos: [Repo]?
     var reposError: String?
+    private(set) var repoNotices: [String] = []
     var dash: Dashboard?
     var dashError: String?
     var projects: [ProjectSummary]?
@@ -357,6 +358,7 @@ final class AppStore {
         scopes = nil
         repos = nil
         reposError = nil
+        repoNotices = []
         dash = nil
         dashError = nil
         projects = nil
@@ -379,9 +381,11 @@ final class AppStore {
         let id = connectionID
         defer { if id == connectionID { isRefreshing = false } }
         warnings = []
+        repoNotices = []
         async let dashboard: Void = loadDashboard(id)
         async let issueRefresh: Void = refreshIssues(id)
         async let viewerRepos = loadViewerRepos(id)
+        async let listedRepos = loadListedRepos(id)
         let memberships: [OrgNode]
         do {
             let (d, w): (ViewerData, [String]) = try await c.graphQL(Q.viewer)
@@ -395,10 +399,13 @@ final class AppStore {
             warnings.append(error.localizedDescription)
         }
         let mine = await viewerRepos
+        let listed = await listedRepos
         guard id == connectionID else { return }
-        let owners = mine?.repos.compactMap { $0.owner.__typename == "Organization" ? $0.owner.login : nil } ?? []
-        async let projectRefresh: Void = loadProjects(id, memberships: memberships, owners: owners, incomplete: mine?.incomplete ?? true)
-        async let repoRefresh: Void = loadRepos(id, mine: mine?.repos, memberships: memberships)
+        let owners = (mine?.repos.compactMap { $0.owner.__typename == "Organization" ? $0.owner.login : nil } ?? [])
+            + (listed?.compactMap { $0.owner.type == "Organization" ? $0.owner.login : nil } ?? [])
+        async let projectRefresh: Void = loadProjects(id, memberships: memberships, owners: owners,
+                                                      incomplete: mine?.incomplete ?? true, ownersListed: listed != nil)
+        async let repoRefresh: Void = loadRepos(id, mine: mine, memberships: memberships, listed: listed)
         _ = await (dashboard, projectRefresh, repoRefresh, issueRefresh)
         if id == connectionID { lastRefresh = Date() }
     }
@@ -435,13 +442,14 @@ final class AppStore {
         }
     }
 
-    private typealias RepositoryPages = (repos: [RepoNode], incomplete: Bool)
+    private typealias RepositoryPages = (repos: [RepoNode], incomplete: Bool, failures: [String])
 
-    private func pageAll<T: Decodable & Sendable>(_ query: String, _ vars: [String: Any], _ pick: (T) -> Conn<RepoNode>?) async throws -> RepositoryPages {
+    private func pageAll<T: Decodable & Sendable>(_ query: String, _ vars: [String: Any], _ pick: (T) -> Conn<RepoSlot>?) async throws -> RepositoryPages {
         guard let c = client else { throw CancellationError() }
         let id = connectionID
         var out: [RepoNode] = []
         var incomplete = false
+        var failures: [String] = []
         var after: Any = NSNull()
         var cursors = Set<String>()
         while true {
@@ -451,14 +459,15 @@ final class AppStore {
             let (d, errors): (T, [String]) = try await c.graphQL(query, v)
             guard id == connectionID else { throw CancellationError() }
             warnings += errors
-            guard let conn = pick(d) else { return (out, true) }
-            let rows = conn.list
+            guard let conn = pick(d) else { return (out, true, failures) }
+            let rows = conn.list.compactMap(\.value)
+            failures += conn.list.compactMap(\.failure)
             if !errors.isEmpty || conn.nodes?.count != rows.count { incomplete = true }
             out += rows
             guard let cursor = try conn.pageInfo?.next(seen: &cursors) else { break }
             after = cursor
         }
-        return (out, incomplete)
+        return (out, incomplete, failures)
     }
 
     private func loadViewerRepos(_ id: UUID) async -> RepositoryPages? {
@@ -469,23 +478,60 @@ final class AppStore {
         } catch {
             guard id == connectionID else { return nil }
             reposError = error.localizedDescription
+            repoNotices.append("내 저장소 목록: \(error.localizedDescription)")
             return nil
         }
     }
 
-    private func loadRepos(_ id: UUID, mine: [RepoNode]?, memberships: [OrgNode]) async {
+    private func loadListedRepos(_ id: UUID) async -> [ListedRepository]? {
+        guard id == connectionID, let c = client, c.usesGitHubApp else { return nil }
+        do {
+            let listed = try await c.listedRepositories()
+            guard id == connectionID else { return nil }
+            return listed
+        } catch {
+            guard id == connectionID else { return nil }
+            repoNotices.append("접근할 수 있는 저장소 목록: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private func loadRepos(_ id: UUID, mine: RepositoryPages?, memberships: [OrgNode], listed: [ListedRepository]?) async {
         guard id == connectionID else { return }
         var seen: [String: RepoNode] = [:]
-        for r in mine ?? [] { seen[r.nameWithOwner] = r }
+        var incomplete = mine?.incomplete == true
+        var failures = mine?.failures ?? []
+        for r in mine?.repos ?? [] { seen[r.nameWithOwner] = r }
         for o in memberships {
             do {
                 let list = try await pageAll(Q.orgRepos, ["o": o.login]) { (d: OrgReposData) in d.organization?.repositories }
                 guard id == connectionID else { return }
                 for r in list.repos { seen[r.nameWithOwner] = r }
+                if list.incomplete { incomplete = true }
+                failures += list.failures
             } catch {
                 guard id == connectionID else { return }
                 warnings.append("\(o.login) 조직 저장소: \(error.localizedDescription)")
+                repoNotices.append("\(o.login) 조직 저장소: \(error.localizedDescription)")
             }
+        }
+        if let listed, let c = client {
+            let known = Set(seen.keys.map { $0.lowercased() })
+            let missing = listed.filter { !known.contains(($0.fullName ?? "").lowercased()) }
+            let ids = missing.compactMap(\.nodeID)
+            if ids.count < missing.count { incomplete = true }
+            if !ids.isEmpty {
+                guard let found = try? await c.repositories(ids: ids), id == connectionID else { return }
+                warnings += found.messages
+                for r in found.nodes { seen[r.nameWithOwner] = r }
+                if found.unreadable > 0 || !found.messages.isEmpty { incomplete = true }
+                failures += found.failures
+            }
+        }
+        if let first = failures.first {
+            repoNotices.append("저장소 정보를 읽지 못했습니다: " + first + (failures.count > 1 ? " 외 \(failures.count - 1)건" : ""))
+        } else if incomplete {
+            repoNotices.append("일부 저장소 정보를 GitHub에서 받지 못했습니다.")
         }
         if mine != nil || !seen.isEmpty || repos == nil {
             let loaded = seen.values.map(Repo.init).sorted { ($0.pushed ?? .distantPast) > ($1.pushed ?? .distantPast) }
@@ -497,7 +543,7 @@ final class AppStore {
         }
     }
 
-    private func loadProjects(_ id: UUID, memberships: [OrgNode], owners: [String], incomplete: Bool) async {
+    private func loadProjects(_ id: UUID, memberships: [OrgNode], owners: [String], incomplete: Bool, ownersListed: Bool) async {
         guard id == connectionID else { return }
         guard let c = client else { return }
         projectsError = nil
@@ -505,7 +551,7 @@ final class AppStore {
         do {
             let (list, discovered, messages) = try await c.projectSummaries(
                 login: login, memberships: memberships, repositoryOwners: owners,
-                checkMetadata: incomplete || (!hasOAuthScopes && owners.isEmpty)
+                checkMetadata: !ownersListed && (incomplete || (!hasOAuthScopes && owners.isEmpty))
             )
             guard id == connectionID else { return }
             orgs = discovered

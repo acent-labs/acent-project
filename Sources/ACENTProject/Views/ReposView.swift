@@ -78,6 +78,7 @@ struct RepoListView: View {
                     Toggle("보관됨 포함", isOn: $showArchived)
                 }
                 .toggleStyle(ACENTChipToggleStyle())
+                RepoLoadNotice()
             }
             .padding(Space.md)
             .background(Theme.bg)

@@ -60,7 +60,7 @@ struct WhoAmI {
 struct GitHubClient: Sendable {
     private let active = OSAllocatedUnfairLock(initialState: true)
     private let bearer: @Sendable () async throws -> String
-    private let usesGitHubApp: Bool
+    let usesGitHubApp: Bool
     private let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     init(token: String, transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
