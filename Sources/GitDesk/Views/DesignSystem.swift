@@ -291,6 +291,7 @@ struct Tag: View {
         .overlay {
             if tone == .outline { RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(Theme.border) }
         }
+        .fixedSize()
     }
 
     private var foreground: Color {

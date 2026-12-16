@@ -39,6 +39,7 @@ struct IssuesView: View {
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button { store.section = store.issueOrigin } label: { Image(systemName: "chevron.left") }
+                    .buttonStyle(.automatic)
                     .help("이전 화면")
             }
             ToolbarItem(placement: .primaryAction) {
@@ -50,6 +51,7 @@ struct IssuesView: View {
                     Label("새 이슈", systemImage: "plus")
                 }
                 .labelStyle(.titleAndIcon)
+                .buttonStyle(.automatic)
                 .disabled(desk.saving || desk.relations.saving || store.repos?.contains(where: { $0.canCreateIssue && !$0.isArchived }) != true)
             }
         }

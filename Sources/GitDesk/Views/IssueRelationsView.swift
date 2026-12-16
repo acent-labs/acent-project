@@ -55,6 +55,7 @@ struct IssueRelationsView: View {
                     Button { Task { await links.load(issue.id); links.refreshSummaries() } } label: {
                         Image(systemName: "arrow.clockwise")
                     }
+                    .buttonStyle(ACENTIconButtonStyle())
                     .help("계층과 의존성 다시 조회").disabled(links.saving || links.loading)
                 }
                 if let problem = links.problem {

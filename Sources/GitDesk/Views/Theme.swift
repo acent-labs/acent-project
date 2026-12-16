@@ -21,6 +21,7 @@ enum Theme {
     static let bgElevated = dynamic(light: 0xFFFFFF, dark: 0x1A1D20)
     static let border = dynamic(light: 0xC8CDD5, dark: 0x2B2F34)
     static let divider = dynamic(light: 0xECEFF3, dark: 0x2B2F34)
+    static let navActive = dynamic(light: 0xFFFFFF, dark: 0x2B2F34)
     static let hoverFill = dynamic(light: 0x111314, dark: 0xFFFFFF, lightAlpha: 0.05, darkAlpha: 0.06)
 
     static let accent = acentBlue

@@ -107,6 +107,7 @@ struct Chip: View {
             .padding(.vertical, 4)
             .foregroundStyle(fg)
             .background(bg, in: Capsule(style: .circular))
+            .fixedSize()
     }
 
     private var fg: Color {
@@ -202,22 +203,25 @@ struct WorkRow: View {
             HStack(alignment: .top, spacing: Space.md) {
                 KindIcon(kind: work.kind).font(.system(size: fonts.px(14))).frame(width: fonts.px(16)).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(work.title).font(fonts.body).foregroundStyle(Theme.fg).lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                        Text(work.title).font(fonts.body).foregroundStyle(Theme.fg).lineLimit(1)
+                        Spacer(minLength: 0)
+                        Text(Fmt.rel(work.updated)).font(fonts.caption).foregroundStyle(Theme.fgMuted).monospacedDigit().fixedSize()
+                    }
                     HStack(spacing: 6) {
-                        if showRepo, !work.ref.isEmpty { Text(work.ref) }
-                        else if let n = work.number { Text("#\(n)") }
+                        if showRepo, !work.ref.isEmpty { Text(work.ref).lineLimit(1).truncationMode(.middle).layoutPriority(1) }
+                        else if let n = work.number { Text("#\(n)").lineLimit(1) }
                         CIChip(state: work.ci)
                         ReviewChip(decision: work.review)
                         if work.mergeable == "CONFLICTING" { Chip(text: "충돌", tone: .bad) }
                         if work.isDraft { Chip(text: "초안") }
                         ForEach(work.labels.prefix(2), id: \.name) { Chip(text: $0.name) }
-                        if let a = work.author { Text("@\(a)") }
+                        if let a = work.author { Text("@\(a)").lineLimit(1) }
                     }
                     .font(fonts.caption)
                     .foregroundStyle(Theme.fgMuted)
                 }
-                Spacer(minLength: Space.sm)
-                Text(Fmt.rel(work.updated)).font(fonts.caption).foregroundStyle(Theme.fgMuted).monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 14)

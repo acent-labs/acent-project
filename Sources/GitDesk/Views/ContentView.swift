@@ -25,6 +25,7 @@ struct ContentView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 SettingsLink { Label("설정", systemImage: "gearshape") }
+                    .buttonStyle(.automatic)
                     .help("설정 (⌘,)")
             }
             ToolbarItem(placement: .primaryAction) {
@@ -33,6 +34,7 @@ struct ContentView: View {
                 } label: {
                     if store.isRefreshing { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
                 }
+                .buttonStyle(.automatic)
                 .help("새로고침 (⌘R)")
                 .disabled(store.auth != .ready || store.isRefreshing)
             }
@@ -235,7 +237,7 @@ private struct SidebarRow: View {
             .padding(.vertical, 7)
             .background {
                 RoundedRectangle(cornerRadius: Radius.md)
-                    .fill(selected ? Theme.bgElevated : (hovering ? Theme.hoverFill : .clear))
+                    .fill(selected ? Theme.navActive : (hovering ? Theme.hoverFill : .clear))
                     .acentShadow(selected ? .xs : ShadowToken(y: 0, blur: 0, alpha: 0))
             }
             .contentShape(RoundedRectangle(cornerRadius: Radius.md))

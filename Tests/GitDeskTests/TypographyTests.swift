@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreText
 import XCTest
 @testable import ACENTProject
 
@@ -49,6 +50,10 @@ final class TypographyTests: XCTestCase {
     }
 
     func testBundledBrandFontRegistersWithRegularAndSemiboldFaces() throws {
+        let url = try XCTUnwrap(BrandFont.fontURL)
+        let descriptors = try XCTUnwrap(CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor])
+        let names = Set(descriptors.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String })
+        XCTAssertTrue(names.isSuperset(of: ["PretendardVariable-Regular", "PretendardVariable-SemiBold"]))
         XCTAssertTrue(BrandFont.register())
         XCTAssertTrue(BrandFont.register())
         let regular = try XCTUnwrap(NSFont(name: "PretendardVariable-Regular", size: 16))

@@ -91,7 +91,7 @@ struct ProjectView: View {
                 Button("GitHub에서 열기") { store.open(p.url) }.buttonStyle(ACENTLinkButtonStyle()).fixedSize()
             }
         }
-        .font(fonts.body)
+        .font(fonts.callout)
         .padding(.horizontal, 18)
         .padding(.vertical, 9)
         .background(Theme.bg)
