@@ -13,7 +13,7 @@ APP="build/ACENT Project.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/ACENTProject"
-ditto Sources/GitDesk/Resources/Fonts "$APP/Contents/Resources/Fonts"
+ditto Sources/ACENTProject/Resources/Fonts "$APP/Contents/Resources/Fonts"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 commit=$(git rev-parse --verify HEAD 2>/dev/null || true)
 if [[ -n "$commit" ]]; then
@@ -21,7 +21,7 @@ if [[ -n "$commit" ]]; then
 fi
 # 아이콘 원본: Resources/AppIcon.iconset (scripts/brand/build_brand_assets.py 로 생성해 커밋)
 iconutil -c icns Resources/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
-identity="${GIT_DESK_SIGN_IDENTITY:-}"
+identity="${ACENT_PROJECT_SIGN_IDENTITY:-}"
 if [[ -z "$identity" ]]; then
   identity=$(security find-identity -v -p codesigning 2>/dev/null \
     | awk '/"Developer ID Application: .*\(88UAF8RKTZ\)"/ {print $2; exit}')

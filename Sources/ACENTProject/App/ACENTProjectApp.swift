@@ -4,12 +4,12 @@ import AppKit
 @main
 struct ACENTProjectApp: App {
     @State private var store: AppStore
-    #if GIT_DESK_UPDATER
+    #if ACENT_PROJECT_UPDATER
     @StateObject private var updates = ACENTProjectUpdater()
     #endif
 
     init() {
-        #if GIT_DESK_SPARKLE_TEST
+        #if ACENT_PROJECT_SPARKLE_TEST
         ACENTProjectUpdater.verifyTestBundle()
         #else
         BrandFont.register()
@@ -25,13 +25,13 @@ struct ACENTProjectApp: App {
                 .environment(store)
                 .modifier(DeskTypography())
                 .frame(minWidth: 1100, minHeight: 700)
-                #if GIT_DESK_UPDATER
+                #if ACENT_PROJECT_UPDATER
                 .onAppear { updates.start() }
                 #endif
         }
         .defaultSize(width: 1280, height: 820)
         .commands {
-            #if GIT_DESK_UPDATER
+            #if ACENT_PROJECT_UPDATER
             CommandGroup(after: .appInfo) {
                 Button("업데이트 확인…") { updates.check() }
                     .disabled(!updates.canCheck)

@@ -8,14 +8,16 @@
 
 ## 제품명 전환과 호환성
 
-Mac에서 보이는 이름과 번들 파일명은 **ACENT Project**와 `ACENT Project.app`이다. 실행 파일과 Swift 패키지 이름은 `ACENTProject`이다. 앱 아이콘과 `ACENT PROJECT` 워드마크는 [브랜드 원본](../Resources/Brand/README.md)에서 만든다.
+Mac에서 보이는 이름과 번들 파일명은 **ACENT Project**와 `ACENT Project.app`이다. 실행 파일, Swift 패키지, 소스 폴더(`Sources/ACENTProject`, `Tests/ACENTProjectTests`) 이름은 `ACENTProject`이고, 릴리스 환경 변수와 컴파일 조건은 `ACENT_PROJECT_*`이다. 앱 아이콘과 `ACENT PROJECT` 워드마크는 [브랜드 원본](../Resources/Brand/README.md)에서 만든다.
+
+아래 표의 값은 이전 이름(Git Desk)을 쓰지만 바꾸지 않는다. 바꾸면 설치된 앱의 로그인·설정·기록·업데이트가 끊긴다.
 
 | 구분 | 유지하는 값과 이유 |
 |---|---|
 | 설치 및 인증 | 정식 번들 ID `app.git-desk.mac`, 개발자 팀, 사용자 설정 키, PAT의 서비스와 계정 및 GitHub App의 키체인 서비스를 유지한다. 키체인 항목의 새 표시명은 새 항목을 만들 때만 적용한다. 기존 항목의 이름과 접근 권한은 일괄 변경하지 않는다. |
 | GitHub | [저장소 및 앱 홈페이지](https://github.com/acent-labs/acent-project), [ACENT Project #5](https://github.com/orgs/acent-labs/projects/5), [GitHub App ACENT Project](https://github.com/apps/acent-project)를 사용한다. 기존 Client ID와 `GitDeskGitHubClientID` 키를 유지한다. |
 | 기록 | `~/Library/Application Support/GitDesk/snapshots.json`과 계정별 설정을 그대로 사용한다. 이름 변경만으로 파일을 복사하거나 이전할 필요가 없다. 경로를 변경할 때는 기존 파일 백업·중복 확인·복구 시험을 먼저 한다. |
-| 릴리스 자동화 | `GIT_DESK_*` 환경 변수와 컴파일 조건, `GitDeskSourceCommit`과 `GitDeskPreviousBuild` 메타데이터, GitHub Actions 환경과 동시 실행 그룹, Sparkle 서명 계정을 유지한다. |
+| 릴리스 자동화 | 서명된 앱의 `GitDeskSourceCommit`과 `GitDeskPreviousBuild` 메타데이터, Sparkle 서명 계정 `git-desk-updates`를 유지한다. 이전 이름으로 서명된 앱과 키체인의 Sparkle 개인키가 이 값을 쓴다. |
 | 업데이트 | 기존 앱은 저장소, HTTPS 피드와 버전별 ZIP 주소를 정확히 비교한다. 기존 서명키를 유지한다. 자동 게시 입력은 대상 저장소에 해당하는 ZIP과 `appcast.xml` 두 파일로 제한한다. |
 
 ### 이름 전환과 원복
@@ -47,7 +49,7 @@ Mac에서 보이는 이름과 번들 파일명은 **ACENT Project**와 `ACENT Pr
 swift test --disable-automatic-resolution
 bash scripts/test-update.sh
 bash scripts/test-update.sh 'build/developer-id-0.5.8/Git Desk.app'
-bash scripts/prepare-update.sh plan acent-labs/acent-project v0.5.9 8
+bash scripts/prepare-update.sh plan acent-labs/acent-project v0.5.10 9
 ```
 
 `plan`은 공개 피드와 버전별 다운로드 주소만 계산한다. 테스트 XML의 서명 자리는 형식 검사용 가짜 데이터다. 이 검사로 실제 Sparkle 서명이나 설치 성공을 판단할 수 없다.
@@ -81,20 +83,20 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 - 피드와 ZIP은 위 표의 지정된 HTTPS 주소 쌍만 허용한다. 경로가 바뀌어도 피드와 ZIP의 서명 검사를 끄지 않는다. 저장소 공개 여부나 게시 상태를 이 문서에서 보증하지 않는다.
 - 저장소를 공개하면 소스와 이력, 공개 범위에 포함되는 이슈·PR·워크플로 기록도 외부에서 볼 수 있다. 전환 전 민감 정보와 공개 가능 범위를 점검하고 별도로 승인받는다.
 - Developer ID Application과 공증 프로필 및 Sparkle 개인키가 있는 서명용 Mac은 공개 저장소의 Actions 러너로 등록하지 않는다. 서명용 계정은 `git-desk-updates`다. [Sparkle 키 관리](https://sparkle-project.org/documentation/)에 따라 키의 보관과 복구는 별도 관리한다. 개인키를 저장소·로그·Actions에 넣지 않는다.
-- 게시 자동화는 기본적으로 꺼져 있다. 공개 전환, 보호된 main과 태그, `git-desk-release` 환경의 필수 검토, 검증용 공개키 변수 `GIT_DESK_UPDATE_PUBLIC_KEY`와 게시 승인이 갖춰진 뒤에만 `GIT_DESK_UPDATES_ENABLED`를 활성화한다. ACENT Project의 업무용 PAT는 사용하지 않는다.
+- 게시 자동화는 기본적으로 꺼져 있다. 공개 전환, 보호된 main과 태그, `acent-project-release` 환경의 필수 검토, 검증용 공개키 변수 `ACENT_PROJECT_UPDATE_PUBLIC_KEY`와 게시 승인이 갖춰진 뒤에만 `ACENT_PROJECT_UPDATES_ENABLED`를 활성화한다. ACENT Project의 업무용 PAT는 사용하지 않는다.
 
 ## 공증 전 로컬 준비와 검토
 
-인자 없는 기본 실행은 0.5.9 시험본만 만든다. 캐시한 공식 Sparkle 2.11.0 배포본을 사용하고 Swift 패키지를 원격에서 해석하지 않는다. SDK 기본 경로는 `build/isolated-sparkle-2.11.0/sdk/Sparkle-2.11.0.tar.xz`이며 `GIT_DESK_SPARKLE_ARCHIVE`로 다른 로컬 사본을 지정할 수 있다. 배포본이 없거나 체크섬이 다르면 중단한다.
+인자 없는 기본 실행은 0.5.9 시험본만 만든다. 캐시한 공식 Sparkle 2.11.0 배포본을 사용하고 Swift 패키지를 원격에서 해석하지 않는다. SDK 기본 경로는 `build/isolated-sparkle-2.11.0/sdk/Sparkle-2.11.0.tar.xz`이며 `ACENT_PROJECT_SPARKLE_ARCHIVE`로 다른 로컬 사본을 지정할 수 있다. 배포본이 없거나 체크섬이 다르면 중단한다.
 
 | 단계 | 실행 형식 | 결과와 외부 통신 |
 |---|---|---|
-| 계획 | `bash scripts/prepare-update.sh plan acent-labs/acent-project v0.5.9 8` | 버전과 주소 형식만 계산한다. |
+| 계획 | `bash scripts/prepare-update.sh plan acent-labs/acent-project v0.5.10 9` | 버전과 주소 형식만 계산한다. |
 | 로컬 | `bash scripts/prepare-update.sh` 또는 `bash scripts/prepare-update.sh local acent-labs/acent-project v0.5.9 8` | `app.git-desk.mac.sparkle-test`로 테스트·빌드하고 임시 서명한다. 타임스탬프를 명시적으로 끄며 외부 제출 없이 종료한다. |
 | 정식 후보 | `bash scripts/prepare-update.sh candidate REPO TAG PREVIOUS_BUILD` | 사용자 확인 후 Developer ID 보안 타임스탬프 요청이 발생한다. ZIP을 만든 후 **공증 제출 없이** 종료한다. |
 | 재검사 | `python3 -B scripts/notary_review.py check TAG ZIP_SHA256` | 검토본의 파일·서명·기준 커밋을 다시 대조한다. 전송이나 앱 실행은 없다. |
 
-기존 일괄 실행 모드인 `approved-release`는 거부한다. `GIT_DESK_RELEASE_APPROVED`를 지정해도 외부 요청을 승인할 수 없다. 일반 개발용 `make-app.sh`나 설치 옵션은 사용하지 않는다. `make-app.sh`는 키체인 확인을 줄이려고 이 Mac의 Developer ID 인증서로 서명할 수 있지만 타임스탬프와 공증이 없어 배포 후보가 아니다([키체인 암호 확인](../README.md#키체인-암호-확인)).
+기존 일괄 실행 모드인 `approved-release`는 거부한다. `ACENT_PROJECT_RELEASE_APPROVED`를 지정해도 외부 요청을 승인할 수 없다. 일반 개발용 `make-app.sh`나 설치 옵션은 사용하지 않는다. `make-app.sh`는 키체인 확인을 줄이려고 이 Mac의 Developer ID 인증서로 서명할 수 있지만 타임스탬프와 공증이 없어 배포 후보가 아니다([키체인 암호 확인](../README.md#키체인-암호-확인)).
 
 ### 검토 자료
 
@@ -104,9 +106,9 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 
 ### 외부 통신이 있는 세 단계
 
-1. **타임스탬프 승인.** 로컬 `HEAD`와 일치하는 검토된 태그, 깨끗한 작업 트리, 승인된 공개키 파일 경로 `GIT_DESK_UPDATE_PUBLIC_KEY_FILE` 및 공식 배포본을 준비한다. 정식 후보 명령은 사용자 터미널에서 `TIMESTAMP`와 태그·커밋을 확인한 후에만 ACENT Developer ID Application으로 서명한다. Apple의 시각 인증 서비스와 통신한다. 정식 앱은 `app.git-desk.mac`, 팀은 `88UAF8RKTZ`이며 모든 구성품에 Hardened Runtime과 보안 타임스탬프를 요구한다. 이 단계에서는 공증 프로필이 필요 없다.
-2. **Apple 공증 제출 승인.** 승인된 공증 프로필의 이름만 `GIT_DESK_NOTARY_PROFILE`로 제공한다. 기존 프로필 사용 승인과 새 인증 수단 설정 승인은 분리한다. 사용자가 별도 명령 `python3 -B scripts/notary_review.py submit TAG ZIP_SHA256`을 선택하고, 재검사 결과와 전송 대상을 대조한 후 터미널에 `SUBMIT`과 해당 태그·해시 전체를 직접 입력해야 한다. CI·파이프·불일치·취소는 거부한다. 제출 대상은 검토한 ZIP과 바이트가 같은 임시 사본이다. 서명된 앱과 포함된 리소스가 Apple로 전송된다. 승인 시에도 제출 결과만 기록하고 멈춘다.
-3. **티켓 첨부·최종 패키징 승인.** 동일 해시·태그의 시도 기록과 유효한 제출 ID의 `Accepted` 결과가 있을 때만 `python3 -B scripts/notary_review.py finalize TAG ZIP_SHA256`으로 진행한다. `GIT_DESK_SPARKLE_ARCHIVE`를 지정하고 `FINALIZE`와 태그·해시를 다시 확인한다. 검토한 ZIP은 보존하고 임시로 푼 앱에 티켓을 첨부한다. 이 단계에서 Apple 서비스 및 Sparkle 전용 서명 키를 사용한다. Gatekeeper, 서명 및 티켓을 검증한 새 ZIP과 서명된 appcast.xml을 `build/updates/TAG/`에 남기고 파일별 새 해시를 출력한다. 자동 게시하지 않는다.
+1. **타임스탬프 승인.** 로컬 `HEAD`와 일치하는 검토된 태그, 깨끗한 작업 트리, 승인된 공개키 파일 경로 `ACENT_PROJECT_UPDATE_PUBLIC_KEY_FILE` 및 공식 배포본을 준비한다. 정식 후보 명령은 사용자 터미널에서 `TIMESTAMP`와 태그·커밋을 확인한 후에만 ACENT Developer ID Application으로 서명한다. Apple의 시각 인증 서비스와 통신한다. 정식 앱은 `app.git-desk.mac`, 팀은 `88UAF8RKTZ`이며 모든 구성품에 Hardened Runtime과 보안 타임스탬프를 요구한다. 이 단계에서는 공증 프로필이 필요 없다.
+2. **Apple 공증 제출 승인.** 승인된 공증 프로필의 이름만 `ACENT_PROJECT_NOTARY_PROFILE`로 제공한다. 기존 프로필 사용 승인과 새 인증 수단 설정 승인은 분리한다. 사용자가 별도 명령 `python3 -B scripts/notary_review.py submit TAG ZIP_SHA256`을 선택하고, 재검사 결과와 전송 대상을 대조한 후 터미널에 `SUBMIT`과 해당 태그·해시 전체를 직접 입력해야 한다. CI·파이프·불일치·취소는 거부한다. 제출 대상은 검토한 ZIP과 바이트가 같은 임시 사본이다. 서명된 앱과 포함된 리소스가 Apple로 전송된다. 승인 시에도 제출 결과만 기록하고 멈춘다.
+3. **티켓 첨부·최종 패키징 승인.** 동일 해시·태그의 시도 기록과 유효한 제출 ID의 `Accepted` 결과가 있을 때만 `python3 -B scripts/notary_review.py finalize TAG ZIP_SHA256`으로 진행한다. `ACENT_PROJECT_SPARKLE_ARCHIVE`를 지정하고 `FINALIZE`와 태그·해시를 다시 확인한다. 검토한 ZIP은 보존하고 임시로 푼 앱에 티켓을 첨부한다. 이 단계에서 Apple 서비스 및 Sparkle 전용 서명 키를 사용한다. Gatekeeper, 서명 및 티켓을 검증한 새 ZIP과 서명된 appcast.xml을 `build/updates/TAG/`에 남기고 파일별 새 해시를 출력한다. 자동 게시하지 않는다.
 
 제출 전에 `submit-attempt.json`을 한 번만 생성한다. 성공 시 `accepted.json`, 유효한 제출 ID가 있는 거절 시 `not-accepted.json`을 남긴다. 응답 유실·통신 오류·불완전한 JSON·중단 시 같은 해시를 자동 재시도하지 않는다. 시도 기록을 지우지 말고 별도 승인 후 Apple에서 제출 ID와 처리 결과를 대조한다. 이 도구는 불명확한 접수의 수동 복구를 자동화하지 않는다.
 

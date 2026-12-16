@@ -1,4 +1,4 @@
-#if GIT_DESK_UPDATER
+#if ACENT_PROJECT_UPDATER
 import Sparkle
 import XCTest
 @testable import ACENTProject

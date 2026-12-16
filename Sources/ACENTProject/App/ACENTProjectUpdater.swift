@@ -1,4 +1,4 @@
-#if GIT_DESK_UPDATER
+#if ACENT_PROJECT_UPDATER
 import Combine
 import Sparkle
 import SwiftUI
@@ -9,7 +9,7 @@ final class ACENTProjectUpdater: NSObject, ObservableObject, SPUUpdaterDelegate 
     private var controller: SPUStandardUpdaterController?
     private var configuration: (policy: UpdatePolicy, build: Int)?
 
-    #if GIT_DESK_SPARKLE_TEST
+    #if ACENT_PROJECT_SPARKLE_TEST
     static func verifyTestBundle() -> Never {
         let host = Bundle.main
         let framework = Bundle(for: SPUUpdater.self)

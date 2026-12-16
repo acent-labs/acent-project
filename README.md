@@ -1,12 +1,26 @@
 # ACENT Project
 
-GitHub의 이슈, 저장소, 프로젝트를 한 창에서 관리하는 macOS 앱입니다. SwiftUI로 만들었으며 macOS 14 이상에서 실행됩니다.
+GitHub의 이슈, 저장소, 프로젝트를 한 창에서 관리하는 macOS 앱입니다. 이슈·댓글·상태 같은 업무 데이터는 모두 GitHub에 저장하므로 앱을 지워도 업무는 그대로 남습니다.
 
-기존 사용자의 로그인, 설정, 인사이트 기록과 업데이트 경로를 유지합니다. [제품명 전환과 호환성](docs/updates.md#제품명-전환과-호환성)을 확인하세요. 아래 예시에서 보이는 GitHub 프로젝트명과 저장소명은 원본 데이터입니다.
+## 설치
 
-저장소 이름이 바뀌거나 원래 이름으로 돌아가도 GitHub에서 같은 저장소임을 확인하면 즐겨찾기와 저장 보기의 저장소 필터를 현재 이름으로 표시합니다. 저장된 원본 이름과 사용자가 입력한 검색어는 자동으로 덮어쓰지 않습니다.
+**요구 사항:** macOS 14 이상, Apple Silicon(M1 이후) Mac. Intel Mac은 지원하지 않습니다.
+
+1. [최신 릴리스](https://github.com/acent-labs/acent-project/releases/latest)의 Assets에서 `ACENT-Project-<버전>-macOS.zip`을 내려받습니다.
+2. 내려받은 ZIP을 열면 나오는 **ACENT Project.app**을 **응용 프로그램** 폴더로 옮깁니다.
+3. 앱을 엽니다. 인터넷에서 내려받은 앱이라는 확인 창이 나오면 **열기**를 누릅니다. Apple 공증을 받은 앱이라 이 창은 처음 한 번만 나옵니다.
+4. **GitHub로 로그인**을 누르면 코드가 나옵니다. **GitHub에서 코드 입력**을 누르면 코드가 복사되고 [GitHub 기기 인증 화면](https://github.com/login/device)이 열립니다. 코드를 붙여 넣고, 승인 화면의 앱 이름이 **ACENT Project**, 소유자가 `acent-labs`인지 확인한 뒤 승인합니다.
+5. 내 저장소와 조직 저장소를 보려면 [GitHub App ACENT Project](https://github.com/apps/acent-project)의 **Install**에서 내 계정이나 조직을 고르고 쓸 저장소를 허용합니다. 앱은 설치한 계정·조직 가운데 나에게 권한이 있는 저장소와 프로젝트만 읽고 씁니다. 조직에 설치하려면 조직 관리자의 승인이 필요할 수 있습니다.
+
+GitHub App 대신 이 Mac의 GitHub CLI(`gh auth login`) 계정이나 개인 액세스 토큰(PAT)으로 연결하려면 로그인 화면의 **다른 로그인 방법**을 여세요. 자세한 내용은 [인증](#인증)에 있습니다.
+
+### 업데이트
+
+앱은 실행 중 6시간마다 새 버전을 확인합니다. 앱 메뉴의 **업데이트 확인…**으로 바로 확인할 수도 있습니다. 새 버전이 있으면 설치할지 묻고, 설치를 고르면 서명을 확인한 뒤 앱을 바꾸고 다시 엽니다. 자동으로 내려받거나 묻지 않고 설치하지 않습니다.
 
 ## 기능
+
+아래 예시 화면의 GitHub 프로젝트명과 저장소명은 원본 데이터입니다.
 
 ### 글꼴과 글자 크기
 
@@ -57,6 +71,7 @@ GitHub의 이슈, 저장소, 프로젝트를 한 창에서 관리하는 macOS �
 - **저장소**: 개인 + 소속 조직 저장소 전체, 검색·소유자·공개 범위·정렬 필터, PR·이슈·GitHub Actions 실행 기록, 연결된 프로젝트
 - **프로젝트 (Projects v2)**: 보드 · 표 · 간트 · 인사이트, 저장소·담당자 필터, 항목 상세 시트
 - **인사이트 추이**: GitHub API 가 과거 추이를 주지 않으므로 앱이 매일 `~/Library/Application Support/GitDesk/snapshots.json` 에 기록을 쌓아 그립니다.
+- **저장소 이름 변경**: 저장소 이름이 바뀌거나 원래 이름으로 돌아가도 GitHub에서 같은 저장소임을 확인하면 즐겨찾기와 저장 보기의 저장소 필터를 현재 이름으로 표시합니다. 저장된 원본 이름과 사용자가 입력한 검색어는 자동으로 덮어쓰지 않습니다.
 
 ### 이슈 관리
 
@@ -125,7 +140,7 @@ ACENT Project는 시작할 때 키체인에서 인증 정보를 한 번 읽습�
 
 임시 서명(`codesign -s -`) 앱은 빌드할 때마다 해시가 바뀌어 실행마다 두 번 묻습니다. 암호를 넣고 Enter를 누르면 **허용**(Allow, 이번만)이 선택되어 다음 실행에서 다시 묻습니다. 임시 서명 빌드가 토큰을 갱신하면 파티션이 그 빌드의 해시로 바뀌어, 그 뒤에는 Developer ID 서명본도 한 번 묻습니다. 이때 암호를 넣고 Enter 대신 **항상 허용**(Always Allow)을 누르면 다시 묻지 않습니다.
 
-`scripts/make-app.sh`는 이 Mac에 ACENT Developer ID Application 인증서가 있으면 그 인증서로 로컬 빌드에 서명합니다. 타임스탬프와 공증이 없어 배포할 수 없습니다. 인증서가 없는 환경(CI 등)에서는 임시 서명을 사용합니다. 빌드 결과 줄 끝에 서명 주체가 표시됩니다. `GIT_DESK_SIGN_IDENTITY=-`로 임시 서명을 강제하거나 다른 인증서 이름을 지정할 수 있습니다.
+`scripts/make-app.sh`는 이 Mac에 ACENT Developer ID Application 인증서가 있으면 그 인증서로 로컬 빌드에 서명합니다. 타임스탬프와 공증이 없어 배포할 수 없습니다. 인증서가 없는 환경(CI 등)에서는 임시 서명을 사용합니다. 빌드 결과 줄 끝에 서명 주체가 표시됩니다. `ACENT_PROJECT_SIGN_IDENTITY=-`로 임시 서명을 강제하거나 다른 인증서 이름을 지정할 수 있습니다.
 
 ## 빌드
 
@@ -142,11 +157,13 @@ ACENT Project는 시작할 때 키체인에서 인증 정보를 한 번 읽습�
 ./scripts/make-app.sh --install  # 기존 앱이 없는 경우에만 /Applications에 설치
 ```
 
-Xcode 로 열려면 `open Package.swift`. 개발 중에는 `swift run ACENTProject`를 사용합니다. 패키지와 실행 파일은 `ACENTProject`, 테스트 타깃은 `ACENTProjectTests`입니다. 기존 소스 디렉터리 이름은 유지합니다.
+Xcode 로 열려면 `open Package.swift`. 개발 중에는 `swift run ACENTProject`를 사용합니다. 패키지와 실행 파일은 `ACENTProject`, 테스트 타깃은 `ACENTProjectTests`입니다.
+
+번들 ID `app.git-desk.mac`, 키체인 항목, `~/Library/Application Support/GitDesk` 같은 일부 내부 값은 이전 이름(Git Desk)을 그대로 씁니다. 바꾸면 설치된 앱의 로그인·설정·기록·업데이트가 끊기기 때문입니다. 목록은 [제품명 전환과 호환성](docs/updates.md#제품명-전환과-호환성)에 있습니다.
 
 ## 코드 구조
 
-- `Sources/GitDesk/Core`: 인증(`Auth`), GitHub 클라이언트, 쿼리, 모델, 상태(`AppStore`), 프로젝트 기한 계산
-- `Sources/GitDesk/Views`: 화면 (현황, 저장소, 프로젝트 보드·표·간트·인사이트, 설정)
-- `Sources/GitDesk/Views/Theme.swift`: ACENT 디자인 시스템 색. 다크·라이트는 시스템 설정을 따르고, 포인트 색 Acent Blue는 follow up 대상에만 씁니다.
+- `Sources/ACENTProject/Core`: 인증(`Auth`), GitHub 클라이언트, 쿼리, 모델, 상태(`AppStore`), 프로젝트 기한 계산
+- `Sources/ACENTProject/Views`: 화면 (현황, 저장소, 프로젝트 보드·표·간트·인사이트, 설정)
+- `Sources/ACENTProject/Views/Theme.swift`: ACENT 디자인 시스템 색. 다크·라이트는 시스템 설정을 따르고, 포인트 색 Acent Blue는 follow up 대상에만 씁니다.
 - `Resources/Brand`: 앱 아이콘과 워드마크 원본. `Resources/AppIcon.iconset`과 워드마크 경로는 [생성 스크립트](Resources/Brand/README.md)로 만듭니다.

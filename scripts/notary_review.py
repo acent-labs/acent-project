@@ -179,7 +179,7 @@ def submit(dest, archive, data):
     require(data["kind"] == "candidate" and data["can_request_notarization"] is True, "정식 후보만 제출할 수 있습니다.")
     require(not any((dest / name).exists() for name in ("submit-attempt.json", "accepted.json", "not-accepted.json")),
             "이미 제출을 시도했습니다. Apple 접수 여부부터 확인하세요.")
-    profile = os.getenv("GIT_DESK_NOTARY_PROFILE", "")
+    profile = os.getenv("ACENT_PROJECT_NOTARY_PROFILE", "")
     require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", profile), "공증 전용 프로필 이름이 필요합니다.")
     consent("SUBMIT", tag, digest)
     original = dest / NAMES["candidate"]
@@ -211,12 +211,12 @@ def finalize(dest, work, data):
     out = ROOT / "build" / "updates" / tag
     require(out.resolve() == out and not out.exists(), "최종 산출물 경로 충돌")
     sdk = work / "sdk"
-    package = os.environ.get("GIT_DESK_SPARKLE_ARCHIVE")
+    package = os.environ.get("ACENT_PROJECT_SPARKLE_ARCHIVE")
     require(package, "검증된 Sparkle 배포본이 필요합니다.")
     run("/bin/bash", "-c", 'set -euo pipefail; source scripts/sparkle-bundle.sh; extract_sparkle "$1" "$2"',
         "extract", package, sdk)
     tool = work / "check"
-    run("swiftc", "-parse-as-library", "Sources/GitDesk/Core/UpdatePolicy.swift", "scripts/UpdateRelease.swift", "-o", tool)
+    run("swiftc", "-parse-as-library", "Sources/ACENTProject/Core/UpdatePolicy.swift", "scripts/UpdateRelease.swift", "-o", tool)
     print("Apple 제출 ID", receipt["id"])
     consent("FINALIZE", tag, digest)
     require(sha(work / "notarize.zip") == digest, "후처리 직전 ZIP이 변경됐습니다.")

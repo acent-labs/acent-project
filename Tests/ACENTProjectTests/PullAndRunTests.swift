@@ -25,12 +25,12 @@ private actor DeveloperServer {
     private func detail() -> [String: Any] {
         let headMoved = (mode == .newHead && details > 1) || (mode == .movedAfterApproval && reviewed)
         let repo: [String: Any] = [
-            "nameWithOwner":"demo/git-desk", "isArchived":false, "viewerPermission":mode == .readOnly ? "READ" : "WRITE",
+            "nameWithOwner":"demo/acent-project", "isArchived":false, "viewerPermission":mode == .readOnly ? "READ" : "WRITE",
             "mergeCommitAllowed":true, "squashMergeAllowed":true, "rebaseMergeAllowed":false
         ]
         var data: [String: Any] = [
             "id":"pr-42", "repository":repo, "number":42, "title":"프로젝트 홈에서 관심 업무를 바로 확인하기",
-            "url":"https://github.com/demo/git-desk/pull/42", "author":["login":"demo"], "state":merged ? "MERGED" : "OPEN",
+            "url":"https://github.com/demo/acent-project/pull/42", "author":["login":"demo"], "state":merged ? "MERGED" : "OPEN",
             "body":"프로젝트별 진행률과 기한 초과 카드 수를 함께 표시합니다.\n\n숫자를 선택하면 해당 프로젝트의 카드 목록을 엽니다.",
             "headRefName":"feature/project-home", "baseRefName":"main", "headRefOid":headMoved ? "bbbb1234" : "a8731d9582",
             "baseRefOid":mode == .newBase && details > 1 ? "newBase" : "oldBase", "locked":false,
@@ -54,10 +54,10 @@ private actor DeveloperServer {
     }
 
     nonisolated static func run(_ attempt: Int = 1, status: String = "completed", result: String? = "failure") -> RunNode {
-        RunNode(id: 67, repository: .init(full_name:"demo/git-desk"), workflow_id: 12, run_number: 48,
+        RunNode(id: 67, repository: .init(full_name:"demo/acent-project"), workflow_id: 12, run_number: 48,
                 run_attempt: attempt, head_sha:"a8731d9582", name:"macOS", display_title:"프로젝트 홈 빌드",
                 status:status, conclusion:result, head_branch:"feature/project-home", event:"pull_request",
-                html_url:"https://github.com/demo/git-desk/actions/runs/67", updated_at:"2026-12-14T09:00:00Z")
+                html_url:"https://github.com/demo/acent-project/actions/runs/67", updated_at:"2026-12-14T09:00:00Z")
     }
 
     private func pause() async {
@@ -74,28 +74,28 @@ private actor DeveloperServer {
         }
         if url.path == "/user" { return try response(["login":"tester"]) }
         if url.path == "/user/repos" { return try response([]) }
-        if url.path == "/repos/demo/git-desk/actions/runs/67" {
+        if url.path == "/repos/demo/acent-project/actions/runs/67" {
             XCTAssertEqual(request.httpMethod, "GET")
             reads += 1
             if mode == .delayed && reads == 1 { await pause() }
             let advanced = mode == .newAttempt || (writes > 0 && mode != .uncertain)
             let running = mode == .running || (advanced && reads < 3)
             var row: [String:Any] = [
-                "id":mode == .differentRun ? 99 : 67, "name":"macOS", "repository":["full_name":"demo/git-desk"],
+                "id":mode == .differentRun ? 99 : 67, "name":"macOS", "repository":["full_name":"demo/acent-project"],
                 "workflow_id":12, "run_number":48, "run_attempt":advanced ? 2 : 1, "head_sha":"a8731d9582",
                 "status":running ? "in_progress" : "completed", "html_url":"https://example.org"
             ]
             if !running { row["conclusion"] = advanced ? "success" : "failure" }
             return try response(row)
         }
-        if url.path == "/repos/demo/git-desk/actions/runs/67/rerun-failed-jobs" {
+        if url.path == "/repos/demo/acent-project/actions/runs/67/rerun-failed-jobs" {
             XCTAssertEqual(request.httpMethod, "POST")
             writes += 1
             if mode == .denied { return try response(["message":"Forbidden"], status:403) }
             if mode == .responseLost || mode == .uncertain { throw URLError(.timedOut) }
             return try response([String:String](), status:201)
         }
-        if url.path == "/repos/demo/git-desk/pulls/42/files" {
+        if url.path == "/repos/demo/acent-project/pulls/42/files" {
             let first = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "page" }?.value == "1"
             let file: [String:Any] = ["filename":first ? "Home.swift" : "HomeTests.swift", "status":"modified",
                 "additions":17, "deletions":4, "patch":"@@ -1 +1 @@\n-let count = 0\n+let count = items.count"]
@@ -118,14 +118,14 @@ private actor DeveloperServer {
             data = ["viewer":["projectsV2":["nodes":[]],"organizations":["nodes":[]]]]
         case Q.viewerRepos:
             let repo: [String:Any] = [
-                "id":"repo","name":"git-desk","nameWithOwner":"demo/git-desk","owner":["login":"demo"],
+                "id":"repo","name":"acent-project","nameWithOwner":"demo/acent-project","owner":["login":"demo"],
                 "url":"https://example.org","isPrivate":true,"isArchived":false,"isFork":false,"stargazerCount":0,
                 "issues":["totalCount":0],"pullRequests":["totalCount":1],"repositoryTopics":["nodes":[]]
             ]
             data = ["viewer":["repositories":["nodes":[repo]]]]
         case Q.dashboard, Q.repoWork:
             let work: [String:Any] = ["id":"pr-42","kind":"PullRequest","title":"프로젝트 홈에서 관심 업무를 바로 확인하기",
-                "number":42,"repository":["nameWithOwner":"demo/git-desk"],"author":["login":"demo"],"state":"OPEN"]
+                "number":42,"repository":["nameWithOwner":"demo/acent-project"],"author":["login":"demo"],"state":"OPEN"]
             let list: [String:Any] = ["nodes":merged ? [] : [work], "issueCount":merged ? 0 : 1,"totalCount":merged ? 0 : 1]
             let empty: [String:Any] = ["nodes":[],"issueCount":0,"totalCount":0]
             if query == Q.repoWork { data = ["repository":["pullRequests":list,"issues":empty]] }
@@ -164,7 +164,7 @@ private actor DeveloperServer {
 
 @MainActor
 final class PullAndRunTests: XCTestCase {
-    private let target = PullTarget(id:"pr-42", repo:"demo/git-desk", number:42)
+    private let target = PullTarget(id:"pr-42", repo:"demo/acent-project", number:42)
 
     private func setup(_ mode: DeveloperServer.Mode) async throws -> (DeveloperServer, PullWorkspace, PullDetail) {
         let server = DeveloperServer(mode)
