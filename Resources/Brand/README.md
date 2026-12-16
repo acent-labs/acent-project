@@ -7,17 +7,17 @@ pip install cairosvg pillow
 python3 scripts/brand/build_brand_assets.py
 ```
 
-제품명 표기·글꼴을 바꿀 때만 워드마크 원본 SVG부터 다시 만듭니다. Pretendard Variable은 디자인 시스템이 쓰는 공식 배포본(`orioncactus/pretendard`, npm 패키지 `pretendard`의 `dist/public/variable/PretendardVariable.ttf`, OFL)을 씁니다.
+제품명 표기를 바꿀 때만 워드마크 원본 SVG부터 다시 만듭니다. 글꼴은 디자인 시스템의 `Conthrax-SemiBold.otf`(MyFonts 라이선스)를 씁니다. 저장소가 공개이므로 글꼴 파일은 넣지 않고, 로컬 경로로 넘깁니다. 결과 SVG에는 글자 윤곽만 들어갑니다.
 
 ```sh
 pip install fonttools uharfbuzz
-python3 scripts/brand/build_brand_assets.py --product-font PretendardVariable.ttf [--product-text Project]
+python3 scripts/brand/build_brand_assets.py --product-font /path/to/Conthrax-SemiBold.otf [--product-text PROJECT]
 ```
 
 | 원본 | 만들어지는 파일 | 쓰는 곳 |
 | --- | --- | --- |
 | `icon/foreground-all-in-one.svg` | `Resources/AppIcon.iconset/*.png` | `make-app.sh`, `sparkle-bundle.sh`가 `iconutil`로 `AppIcon.icns` 생성 |
-| `wordmark/acent-project-light.svg` (ACENT 공식 경로 + Pretendard 제품명) | `Sources/GitDesk/Views/WordmarkGlyphs.swift` | 사이드바 상단, 연결 화면 |
+| `wordmark/acent-project-light.svg` (ACENT 공식 경로 + Conthrax 제품명) | `Sources/GitDesk/Views/WordmarkGlyphs.swift` | 사이드바 상단, 연결 화면 |
 
 ## 앱 아이콘
 
@@ -36,13 +36,12 @@ python3 scripts/brand/build_brand_assets.py --product-font PretendardVariable.tt
 
 ## 워드마크
 
-규칙(2026-12-16 대표님 결정): 브랜드는 대문자, 제품은 소문자, 시각적 비중은 브랜드에 둡니다. 표기는 `ACENT Project`입니다.
+규칙: ACENT 제품 라인업(ACENT OS·DESK·WORKSPACE·CRM)과 같습니다. 표기는 `ACENT PROJECT`입니다.
 
 - ACENT: 공식 워드마크 경로 그대로입니다(`acent-labs/design-system`). 밝은 바탕에서는 Dark `#292C2F`, 어두운 바탕에서는 White `#FFFFFF`를 씁니다. 둘 다 공식 변형입니다.
-- Project: Pretendard Variable 1.309, 400 Regular 윤곽입니다. Conthrax는 소문자 디자인이 없어 디자인 시스템의 본문 글꼴을 씁니다. 굵기는 디자인 시스템이 허용하는 400·600 중 가벼운 쪽입니다.
-- 크기: 제품명 대문자 높이는 ACENT 높이의 0.83배(소문자 높이 약 0.62배)이고, 기준선은 ACENT 아랫선입니다. `j`의 내림 획만 아래로 내려갑니다.
-- 간격: ACENT와 제품명 윤곽 사이를 ACENT 높이의 0.45배로 둡니다. 색은 Acent Blue `#9DADC0`입니다.
-- 앱 안 크기는 ACENT 글자 높이로 정합니다. 사이드바는 본문 크기의 62.5%(기본 16pt에서 10pt), 연결 화면은 18pt입니다.
-- 디자인 시스템 README는 "제품명도 Conthrax 대문자"라고 적고 있습니다. 이 워드마크는 그 규칙과 다르므로, 다른 제품(ACENT OS·ACENT Workspace)과 맞추려면 디자인 시스템 규칙도 함께 고쳐야 합니다.
-- 이전 대문자판(`ACENT PROJECT`, Conthrax)은 git 기록에 남아 있습니다.
+- 제품명: Conthrax SemiBold 대문자, 자간 0.05em, 글꼴 기본 커닝을 적용합니다. 색은 Acent Blue `#9DADC0`입니다.
+- 높이와 기준선: 제품명 대문자 높이는 ACENT의 A 높이와 같고, 윗선과 아랫선을 ACENT에 맞춥니다.
+- 간격: ACENT와 제품명 윤곽 사이를 47.69(ACENT 높이의 약 0.74배)로 둡니다. "ACENT OS"의 한 칸 띄움(자간 포함) 간격이며, 라인업의 모든 제품이 첫 글자와 관계없이 같은 간격을 씁니다.
+- 생성 스크립트의 제품명 배치는 라인업 SVG(`acent-os-light.svg`, `acent-desk-light.svg`, `acent-workspace-light.svg`, `acent-crm-light.svg`)의 OS·DESK·WORKSPACE·CRM을 같은 방법으로 만들었을 때 윤곽 범위와 픽셀이 모두 일치하는 것으로 확인했습니다.
+- 앱 안 크기는 ACENT 글자 높이로 정합니다. 사이드바는 본문 크기의 50%(기본 16pt에서 8pt, 너비 약 131pt)이고, 가장 좁은 사이드바에서도 모든 글자 크기 설정이 들어갑니다. 연결 화면은 12pt(너비 약 197pt)입니다.
 - 생성 스크립트는 다시 그린 경로를 원본 SVG와 픽셀로 비교하고, 다르면 실패합니다. 원본 SVG를 다시 만들 때 ACENT 경로는 글자 그대로 옮깁니다.

@@ -1,6 +1,10 @@
-# Git Desk (갓데스크)
+# ACENT Project
 
 GitHub의 이슈, 저장소, 프로젝트를 한 창에서 관리하는 macOS 앱입니다. SwiftUI로 만들었으며 macOS 14 이상에서 실행됩니다.
+
+기존 사용자의 로그인, 설정, 인사이트 기록과 업데이트 경로를 유지합니다. [제품명 전환과 호환성](docs/updates.md#제품명-전환과-호환성)을 확인하세요. 아래 예시에서 보이는 GitHub 프로젝트명과 저장소명은 원본 데이터입니다.
+
+저장소 이름이 바뀌거나 원래 이름으로 돌아가도 GitHub에서 같은 저장소임을 확인하면 즐겨찾기와 저장 보기의 저장소 필터를 현재 이름으로 표시합니다. 저장된 원본 이름과 사용자가 입력한 검색어는 자동으로 덮어쓰지 않습니다.
 
 ## 기능
 
@@ -96,34 +100,36 @@ GitHub의 이슈, 저장소, 프로젝트를 한 창에서 관리하는 macOS �
 
 ## 인증
 
-새 연결은 **GitHub로 로그인**을 먼저 표시합니다. Git Desk에 나온 코드를 [GitHub 기기 인증 화면](https://github.com/login/device)에 입력하고 앱 이름과 계정을 확인한 뒤 승인하세요. 로그인 도중 취소하거나 실패하면 기존 연결을 유지합니다. 웹 로그인을 지원하지 않는 빌드에서는 **다른 로그인 방법**이 바로 펼쳐집니다.
+![ACENT Project 로그인 화면 예시](docs/github-login.png)
+
+새 연결은 **GitHub로 로그인**을 먼저 표시합니다. ACENT Project에 나온 코드를 [GitHub 기기 인증 화면](https://github.com/login/device)에 입력하고 앱 이름과 계정을 확인한 뒤 승인하세요. 로그인 도중 취소하거나 실패하면 기존 연결을 유지합니다. **GitHub에서 코드 입력**을 누르면 이 Mac에 코드가 복사됩니다. 자동 복사에 실패하면 표시된 코드를 직접 복사하세요. 웹 로그인을 지원하지 않는 빌드에서는 **다른 로그인 방법**이 바로 펼쳐집니다.
 
 **다른 로그인 방법**에서 이 Mac의 `gh auth login`으로 연결한 계정이나 개인 액세스 토큰(PAT)을 선택할 수 있습니다. 기존 인증 방식은 자동으로 변경하지 않습니다. GitHub App 인증 정보와 PAT는 서로 다른 키체인 항목에 보관합니다.
 
-GitHub 승인 화면에서 앱 이름이 **[ACENT Git Desk](https://github.com/apps/acent-git-desk)**인지 확인하세요. 비공개 저장소를 사용하려면 해당 계정이나 조직에 GitHub App을 설치하고 저장소 접근을 허용해야 합니다. Git Desk는 사용자와 설치된 앱이 모두 접근할 수 있는 리소스만 사용할 수 있습니다.
+GitHub에 등록된 앱은 **[ACENT Project](https://github.com/apps/acent-project)**입니다. 승인 화면의 앱 이름과 소유자 `acent-labs`를 확인하세요. 비공개 저장소를 사용하려면 해당 계정이나 조직에 GitHub App을 설치하고 저장소 접근을 허용해야 합니다. ACENT Project는 사용자와 설치된 앱이 모두 접근할 수 있는 리소스만 사용할 수 있습니다.
 
 앱 번들은 `Resources/Info.plist`의 `GitDeskGitHubClientID`에 지정된 공개 Client ID로 [Device Flow](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app#using-the-device-flow-to-generate-a-user-access-token)를 시작합니다. 앱 비밀 키나 개인키를 넣지 마세요. 로그인하면 `offline_access`로 받은 세션을 [갱신](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)합니다. `swift run`처럼 번들 설정이 없는 환경에서는 다른 로그인 방법을 사용하세요.
 
 GitHub CLI와 classic 토큰으로 Projects를 조회하려면 `read:project`, 상태를 변경하려면 `project` 스코프와 해당 프로젝트의 편집 권한이 필요합니다. 권한을 바꾼 뒤 설정에서 다시 연결하세요.
 
-조직용 fine-grained PAT를 쓸 때는 리소스 소유자와 조직 승인 상태를 확인하세요. Git Desk는 조직 목록과 접근 가능한 저장소의 소유자 정보를 함께 사용합니다. 조직 목록에 빠진 소유자는 [조직 이름으로 Projects를 직접 조회](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects)합니다. 저장소 상세 정보를 불러올 수 없을 때는 [저장소 메타데이터](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user)로도 조직을 찾습니다. 두 경로 모두에서 조직이 보이지 않으면 자동으로 발견할 수 없습니다. 조직이 확인돼도 프로젝트와 카드의 조회·수정 범위는 GitHub 권한에 따릅니다.
+조직용 fine-grained PAT를 쓸 때는 리소스 소유자와 조직 승인 상태를 확인하세요. ACENT Project는 조직 목록과 접근 가능한 저장소의 소유자 정보를 함께 사용합니다. 조직 목록에 빠진 소유자는 [조직 이름으로 Projects를 직접 조회](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects)합니다. 저장소 상세 정보를 불러올 수 없을 때는 [저장소 메타데이터](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user)로도 조직을 찾습니다. 두 경로 모두에서 조직이 보이지 않으면 자동으로 발견할 수 없습니다. 조직이 확인돼도 프로젝트와 카드의 조회·수정 범위는 GitHub 권한에 따릅니다.
 
 ## 빌드
 
 `bash scripts/prepare-update.sh`는 캐시된 Sparkle을 사용해 공증할 수 없는 로컬 시험 ZIP과 검토 기록을 만듭니다. [서명·제출·후처리 분리 절차](docs/updates.md#공증-전-로컬-준비와-검토)를 확인하세요. 기본 실행에서는 Apple에 파일을 전송하지 않습니다.
 
-일반 개발 빌드는 외부 업데이트 패키지 없이 실행됩니다. 자동 업데이트용 릴리스는 [별도 빌드와 검증 절차](docs/updates.md)를 따릅니다. 현재 0.5.8에는 업데이트 모듈이 없어서 최초 전환 시 한 번 직접 설치해야 합니다.
+일반 개발 빌드는 외부 업데이트 패키지 없이 실행됩니다. 자동 업데이트용 릴리스는 [별도 빌드와 검증 절차](docs/updates.md)를 따릅니다. 0.5.8 이하에는 업데이트 모듈이 없어서 최초 전환 시 한 번 직접 설치해야 합니다.
 
 로컬에 [공식 Sparkle 2.11.0 전체 배포본](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0)이 있으면 `bash scripts/test-sparkle.sh /path/to/Sparkle-2.11.0.tar.xz`로 격리 번들을 검사할 수 있습니다. 이 번들은 앱 로그인과 업데이트 요청을 시작하지 않고 자체 검사 후 종료됩니다.
 
 패키지 버전은 사이드바 하단과 설정에서 확인합니다. `0.5.N`의 N은 v0.3 기준 커밋 이후 첫 번째 부모를 따라 계산한 커밋 수입니다. main에 변경이 병합될 때마다 증가하며 같은 커밋을 다시 패키징하면 같은 번호가 나옵니다. 전체 이력이 없는 환경에서는 `GIT_DESK_BUILD_NUMBER`에 양의 정수를 지정합니다.
 
 ```sh
-./scripts/make-app.sh            # build/Git Desk.app 생성
-./scripts/make-app.sh --install  # /Applications 에 설치
+./scripts/make-app.sh            # build/ACENT Project.app 생성
+./scripts/make-app.sh --install  # 기존 앱이 없는 경우에만 /Applications에 설치
 ```
 
-Xcode 로 열려면 `open Package.swift`. 개발 중 실행은 `swift run`.
+Xcode 로 열려면 `open Package.swift`. 개발 중에는 `swift run ACENTProject`를 사용합니다. 패키지와 실행 파일은 `ACENTProject`, 테스트 타깃은 `ACENTProjectTests`입니다. 기존 소스 디렉터리 이름은 유지합니다.
 
 ## 코드 구조
 

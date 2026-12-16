@@ -8,7 +8,7 @@
 
 ## 제품명 전환과 호환성
 
-Mac에서 보이는 이름과 번들 파일명은 **ACENT Project**와 `ACENT Project.app`이다. 실행 파일과 Swift 패키지 이름은 `ACENTProject`이다. 기존 워드마크와 아이콘 리소스는 이번 전환에서 변경하지 않는다.
+Mac에서 보이는 이름과 번들 파일명은 **ACENT Project**와 `ACENT Project.app`이다. 실행 파일과 Swift 패키지 이름은 `ACENTProject`이다. 앱 아이콘과 `ACENT PROJECT` 워드마크는 [브랜드 원본](../Resources/Brand/README.md)에서 만든다.
 
 | 구분 | 유지하는 값과 이유 |
 |---|---|
