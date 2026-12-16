@@ -14,8 +14,8 @@ Mac에서 보이는 이름과 번들 파일명은 **ACENT Project**와 `ACENT Pr
 
 | 구분 | 유지하는 값과 이유 |
 |---|---|
-| 설치 및 인증 | 정식 번들 ID `app.git-desk.mac`, 개발자 팀, 사용자 설정 키, PAT의 서비스와 계정 및 GitHub App의 키체인 서비스를 유지한다. 키체인 항목의 새 표시명은 새 항목을 만들 때만 적용한다. 기존 항목의 이름과 접근 권한은 일괄 변경하지 않는다. |
-| GitHub | [저장소 및 앱 홈페이지](https://github.com/acent-labs/acent-project), [ACENT Project #5](https://github.com/orgs/acent-labs/projects/5), [GitHub App ACENT Project](https://github.com/apps/acent-project)를 사용한다. 기존 Client ID와 `GitDeskGitHubClientID` 키를 유지한다. |
+| 설치 및 인증 | 정식 번들 ID `app.git-desk.mac`, 개발자 팀, 사용자 설정 키, PAT의 서비스와 계정 및 웹 로그인의 키체인 서비스(`app.git-desk.mac.github-app`)를 유지한다. 키체인 항목의 새 표시명은 새 항목을 만들 때만 적용한다. 기존 항목의 이름과 접근 권한은 일괄 변경하지 않는다. |
+| GitHub | [저장소 및 앱 홈페이지](https://github.com/acent-labs/acent-project), [ACENT Project #5](https://github.com/orgs/acent-labs/projects/5), 웹 로그인용 OAuth 앱 ACENT Project(소유자 `acent-labs`, #58)를 사용한다. `GitDeskGitHubClientID` 키 이름은 유지하고 값은 OAuth 앱의 Client ID다. |
 | 기록 | `~/Library/Application Support/GitDesk/snapshots.json`과 계정별 설정을 그대로 사용한다. 이름 변경만으로 파일을 복사하거나 이전할 필요가 없다. 경로를 변경할 때는 기존 파일 백업·중복 확인·복구 시험을 먼저 한다. |
 | 릴리스 자동화 | 서명된 앱의 `GitDeskSourceCommit`과 `GitDeskPreviousBuild` 메타데이터, Sparkle 서명 계정 `git-desk-updates`를 유지한다. 이전 이름으로 서명된 앱과 키체인의 Sparkle 개인키가 이 값을 쓴다. |
 | 업데이트 | 기존 앱은 저장소, HTTPS 피드와 버전별 ZIP 주소를 정확히 비교한다. 기존 서명키를 유지한다. 자동 게시 입력은 대상 저장소에 해당하는 ZIP과 `appcast.xml` 두 파일로 제한한다. |
@@ -34,7 +34,7 @@ Mac에서 보이는 이름과 번들 파일명은 **ACENT Project**와 `ACENT Pr
 앱은 저장소 목록에서 기존 GitHub 노드 ID와 위 두 이름 중 하나가 일치할 때만 즐겨찾기, 저장 보기의 저장소 필터와 현재 선택을 연결한다. 이름이 모두 보이거나 ID가 다르면 변환하지 않는다. 원래 설정은 저장된 형태로 남고, 사용자가 즐겨찾기를 해제하면 같은 저장소의 두 별칭을 함께 해제한다. 검색어, 프로젝트 ID, 작성 중인 초안과 쓰기 요청 주소는 변환하지 않는다. 원격 전환 직후에는 새로고침하고 대상 저장소를 다시 확인한다.
 
 1. 기존 사용자에게 자동 업데이트를 이어 주려면 **기존 주소**로 전환 빌드를 먼저 제공하고 설치를 확인한다. `configure`가 전환용 번들에 `ACENTProjectRepositoryTransition`을 넣는다. 이 빌드에 한해 기존 서명 정책과 버전 증가 조건 아래 두 주소 쌍을 인식한다. 각 게시물의 피드와 자산 이름을 서로 섞을 수 없다. 이전 주소에서는 수동 전달용으로 동일한 바이트의 `manual/ACENT-Project-<버전>-macOS.zip`도 생성한다.
-2. 기존 GitHub App의 ID는 `6239536`이고 `Resources/Info.plist`의 `ACENTProjectGitHubAppName`은 등록 이름과 같은 `ACENT Project`이다. Client ID, 설치 대상과 권한을 대조한다. 앱 등록을 새로 만들거나 기존 키체인 항목을 삭제하지 않는다.
+2. 웹 로그인은 OAuth 앱 ACENT Project를 쓴다(#58). `Resources/Info.plist`의 `ACENTProjectGitHubAppName`은 승인 화면에 나오는 등록 이름 `ACENT Project`와 같아야 한다. Client ID와 Device Flow 사용 설정을 대조한다. 기존 키체인 항목은 삭제하지 않는다.
 3. 저장소 ID `1495895085`와 원격, 프로젝트 링크, 외부 워크플로 참조를 대조한다. 계획을 확인할 때는 `bash scripts/prepare-update.sh plan acent-labs/acent-project v0.5.11 10`처럼 대상과 실제 버전을 명시한다. 게시 워크플로는 저장소 ID와 허용된 전체 이름을 함께 확인한다. 기존 경로의 재사용은 피한다.
 4. 이전 피드 주소에서 새 피드와 자산까지 실제로 내려받고 서명이 확인되는지 검증한다. 전환 빌드는 각 번들에 지정된 피드 한 곳만 요청한다. 이전 URL이 작동하지 않거나 전환 빌드를 건너뛴 0.5.9·0.5.10 사용자는 검증된 새 설치본을 직접 전달하는 경로가 필요하다. 새 피드가 기존 앱에 자동으로 적용된다고 가정하지 않는다.
 5. 실패하면 게시를 중단하고 이전 이름의 사용 가능 여부부터 확인한다. 동일 등록과 저장소의 이름, 원격, 안내 이름, 링크를 원복한다. 이전 주소를 재확보할 수 없으면 기존 앱을 보존하고 별도 설치 경로를 안내한다. 이미 전달된 업데이트보다 높은 빌드 번호로 복구본을 다시 검증한다.

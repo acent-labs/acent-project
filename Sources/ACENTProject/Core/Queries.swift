@@ -39,12 +39,6 @@ enum Q {
     }
     """ + repoFragment
 
-    static let repoNodes = """
-    query($ids: [ID!]!) {
-      nodes(ids: $ids) { ...R }
-    }
-    """ + repoFragment
-
     private static let searchNodes = """
     nodes {
       ... on Issue { kind: __typename id title number url updatedAt state repository { nameWithOwner } author { login } assignees(first: 4) { nodes { login } } }
