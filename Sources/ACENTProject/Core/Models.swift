@@ -112,14 +112,27 @@ struct RepoNode: Decodable {
     let repositoryTopics: Conn<TopicWrap>
 }
 
+struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        value = container.decodeNil() ? nil : try? container.decode(T.self)
+    }
+}
+
 struct ViewerReposData: Decodable {
-    struct Viewer: Decodable { let repositories: Conn<RepoNode> }
+    struct Viewer: Decodable { let repositories: Conn<Lossy<RepoNode>> }
     let viewer: Viewer
 }
 
 struct OrgReposData: Decodable {
-    struct Org: Decodable { let repositories: Conn<RepoNode> }
+    struct Org: Decodable { let repositories: Conn<Lossy<RepoNode>> }
     let organization: Org?
+}
+
+struct RepoNodesData: Decodable {
+    let nodes: [Lossy<RepoNode>?]
 }
 
 /// Issue · PullRequest · DraftIssue 공통 노드. `kind` 는 __typename 별칭.

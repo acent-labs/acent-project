@@ -12,26 +12,7 @@ extension PageInfo {
 
 extension GitHubClient {
     private func repositoryOrganizations() async throws -> [String] {
-        struct Repository: Decodable {
-            struct Owner: Decodable {
-                let type: String
-                let login: String
-            }
-            let id: Int
-            let owner: Owner
-        }
-        var page = 1
-        var owners: [String] = []
-        var seen = Set<Int>()
-        while true {
-            try Task.checkCancellation()
-            let (repos, more): ([Repository], Bool) = try await getPage("user/repos?per_page=100&page=\(page)")
-            let new = repos.filter { seen.insert($0.id).inserted }
-            owners += new.compactMap { $0.owner.type == "Organization" ? $0.owner.login : nil }
-            guard more else { return owners }
-            guard !new.isEmpty else { throw GitHubError.graphQL("저장소 소유자 조회 중 페이지가 반복되었습니다.") }
-            page += 1
-        }
+        try await listedRepositories().compactMap { $0.owner.type == "Organization" ? $0.owner.login : nil }
     }
 
     func projectSummaries(login: String, memberships: [OrgNode], repositoryOwners: [String],

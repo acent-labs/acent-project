@@ -214,6 +214,7 @@ struct RepoChoice: View {
         .popover(isPresented: $expanded) {
             VStack {
                 SearchField("저장소 찾기", text: $search)
+                RepoLoadNotice()
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 3) {
                         if !creating { option("", "모든 저장소") }
