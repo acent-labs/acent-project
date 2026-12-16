@@ -83,7 +83,14 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 - 피드와 ZIP은 위 표의 지정된 HTTPS 주소 쌍만 허용한다. 경로가 바뀌어도 피드와 ZIP의 서명 검사를 끄지 않는다. 저장소 공개 여부나 게시 상태를 이 문서에서 보증하지 않는다.
 - 저장소를 공개하면 소스와 이력, 공개 범위에 포함되는 이슈·PR·워크플로 기록도 외부에서 볼 수 있다. 전환 전 민감 정보와 공개 가능 범위를 점검하고 별도로 승인받는다.
 - Developer ID Application과 공증 프로필 및 Sparkle 개인키가 있는 서명용 Mac은 공개 저장소의 Actions 러너로 등록하지 않는다. 서명용 계정은 `git-desk-updates`다. [Sparkle 키 관리](https://sparkle-project.org/documentation/)에 따라 키의 보관과 복구는 별도 관리한다. 개인키를 저장소·로그·Actions에 넣지 않는다.
-- 게시 자동화는 기본적으로 꺼져 있다. 공개 전환, 보호된 main과 태그, `acent-project-release` 환경의 필수 검토, 검증용 공개키 변수 `ACENT_PROJECT_UPDATE_PUBLIC_KEY`와 게시 승인이 갖춰진 뒤에만 `ACENT_PROJECT_UPDATES_ENABLED`를 활성화한다. ACENT Project의 업무용 PAT는 사용하지 않는다.
+- 게시 자동화는 2026-12-16에 켰다(#52). 워크플로는 아래 설정이 모두 있을 때만 실행된다. 하나라도 지우면 태그를 푸시해도 작업이 건너뛰어진다. ACENT Project의 업무용 PAT는 사용하지 않는다.
+
+| 설정 | 값 |
+|---|---|
+| 저장소 변수 | `ACENT_PROJECT_UPDATES_ENABLED=true`. 지우거나 `false`로 바꾸면 게시가 멈춘다. |
+| 환경 `acent-project-release` | 필수 승인자 대표님, 관리자 우회 불가, `v0.5.*` 태그에서만 배포. 환경 변수 `ACENT_PROJECT_UPDATE_PUBLIC_KEY`는 설치된 앱에 들어 있는 Sparkle 공개키와 같은 값이다. |
+| 태그 규칙 | `refs/tags/v0.5.*`는 저장소 관리자만 만들 수 있고, 누구도 옮기거나 지울 수 없다. 공개된 태그를 다시 쓰지 않는다. |
+| main 규칙 | PR과 필수 검사 `macos`를 거쳐야 병합된다. |
 
 ## 공증 전 로컬 준비와 검토
 
@@ -114,8 +121,8 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 
 ### 게시와 설치는 별도 승인
 
-- 일반 커밋과 브랜치 푸시는 개발 CI만 수행한다. 검토된 main의 보호된 `v0.5.N` 태그를 사용한다. 태그를 만들기 전에 `Resources/Info.plist`의 `CFBundleShortVersionString`을 `0.5.N`, `CFBundleVersion`을 N으로 올린 커밋을 main에 병합한다. 정식 후보 명령과 게시 워크플로는 두 값이 태그와 다르면 멈춘다. 0.5.9 초안을 보존하기 위해 첫 공개 업데이트의 이전 빌드는 9로 정한다. 이후에는 9와 기존 정식 빌드 중 가장 큰 값을 사용한다. 서명된 앱에 기록된 소스 커밋과 이전 빌드가 태그 커밋 및 이 기준과 일치해야 게시할 수 있다. 기존 ZIP과 시험용 버전은 게시하지 않는다.
-- 최종 ZIP과 XML의 해시를 검토한 다음 저장소 공개, 태그 푸시, 릴리스 초안 업로드를 각각 승인한다. 공개 저장소에서 보호된 태그 푸시 또는 같은 태그를 지정한 수동 실행으로 게시 검사가 시작될 수 있다. 초안이 없거나 검증이 실패하면 게시되지 않는다. 활성화된 게시 워크플로는 환경 승인과 검증 후 바로 최신 릴리스로 공개할 수 있다. 이 단계의 승인에는 게시 결과까지 포함해야 한다.
+- 일반 커밋과 브랜치 푸시는 개발 CI만 수행한다. 검토된 main의 보호된 `v0.5.N` 태그를 사용한다. 태그를 만들기 전에 `Resources/Info.plist`의 `CFBundleShortVersionString`을 `0.5.N`, `CFBundleVersion`을 N으로 올린 커밋을 main에 병합한다. 정식 후보 명령과 게시 워크플로는 두 값이 태그와 다르면 멈춘다. 첫 공개 릴리스 0.5.10의 이전 빌드는 9였다. 이후 후보의 `PREVIOUS_BUILD`는 9와 공개된 정식 빌드 중 가장 큰 값이다(0.5.10 공개 뒤에는 10). 게시 워크플로도 같은 값을 계산해 대조한다. 서명된 앱에 기록된 소스 커밋과 이전 빌드가 태그 커밋 및 이 기준과 일치해야 게시할 수 있다. 기존 ZIP과 시험용 버전은 게시하지 않는다.
+- 게시 순서는 다음과 같다. 최종 ZIP과 XML의 해시를 검토한 뒤 태그를 푸시하면 게시 워크플로가 시작되어 `acent-project-release` 환경 승인을 기다린다. 그동안 `gh release create TAG --verify-tag --draft`로 초안을 만들고 `build/updates/TAG/`의 두 파일만 올린다. 초안의 파일 해시가 최종 산출물과 같은지 확인한 뒤 대표님이 Actions에서 배포를 승인한다. 워크플로는 테스트, 초안 파일의 해시와 Sparkle 서명, 공증, Gatekeeper, 소스 커밋을 다시 검사하고 통과하면 최신 릴리스로 공개한다. 초안이 없거나 검사가 실패하면 공개하지 않는다. 승인은 게시 결과까지 포함하므로 에이전트가 대신 승인하지 않는다.
 - 최초 업데이트 지원 앱의 설치·기존 앱 교체와 실제 버전 간 업데이트 검증은 별도 승인을 받는다.
 
 ### 오프라인 회귀 검사
