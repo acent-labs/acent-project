@@ -17,7 +17,7 @@ python3 scripts/brand/build_brand_assets.py --product-font /path/to/Conthrax-Sem
 | 원본 | 만들어지는 파일 | 쓰는 곳 |
 | --- | --- | --- |
 | `icon/foreground-all-in-one.svg` | `Resources/AppIcon.iconset/*.png` | `make-app.sh`, `sparkle-bundle.sh`가 `iconutil`로 `AppIcon.icns` 생성 |
-| `wordmark/acent-project-light.svg` (ACENT 공식 경로 + Conthrax 제품명) | `Sources/GitDesk/Views/WordmarkGlyphs.swift` | 사이드바 상단, 연결 화면 |
+| `wordmark/acent-project-light.svg` (ACENT 공식 경로 + Conthrax 제품명) | `Sources/ACENTProject/Views/WordmarkGlyphs.swift` | 사이드바 상단, 연결 화면 |
 
 ## 앱 아이콘
 

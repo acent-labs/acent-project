@@ -13,7 +13,7 @@ source scripts/sparkle-bundle.sh
 work="$(mktemp -d "${TMPDIR:-/tmp}/acent-project-ed25519-test.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 verify_sparkle_bundle "$old" developer-id legacy-qa
-swiftc -parse-as-library -DGIT_DESK_SPARKLE_TEST Sources/GitDesk/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
+swiftc -parse-as-library -DACENT_PROJECT_SPARKLE_TEST Sources/ACENTProject/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
 release=(acent-labs/git-desk v0.5.10 9)
 verify=("$work/check" verify-upgrade "${release[@]}" "$old/Contents/Info.plist")
 "${verify[@]}" "$feed" "$archive"

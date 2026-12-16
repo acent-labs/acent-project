@@ -21,7 +21,7 @@ extract_sparkle() {
 build_sparkle_bundle() {
   local app="$1" sdk="$2" work="$3" mode="$4"
   local contents="$app/Contents" bin
-  local flags=(--disable-automatic-resolution -Xswiftc -DGIT_DESK_UPDATER
+  local flags=(--disable-automatic-resolution -Xswiftc -DACENT_PROJECT_UPDATER
     -Xswiftc -F -Xswiftc "$sdk" -Xlinker -F -Xlinker "$sdk"
     -Xlinker -framework -Xlinker Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks')
   case "$mode" in
@@ -30,13 +30,13 @@ build_sparkle_bundle() {
     *) return 2 ;;
   esac
   swift test "${flags[@]}" --scratch-path "$work/tests" -Xlinker -rpath -Xlinker "$sdk"
-  if [[ "$mode" == test ]]; then flags+=(-Xswiftc -DGIT_DESK_SPARKLE_TEST); fi
+  if [[ "$mode" == test ]]; then flags+=(-Xswiftc -DACENT_PROJECT_SPARKLE_TEST); fi
   flags+=(-c release --scratch-path "$work/build")
   swift build "${flags[@]}"
   bin="$(swift build "${flags[@]}" --show-bin-path)/ACENTProject"
   mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources"
   cp "$bin" "$contents/MacOS/ACENTProject"
-  ditto Sources/GitDesk/Resources/Fonts "$contents/Resources/Fonts"
+  ditto Sources/ACENTProject/Resources/Fonts "$contents/Resources/Fonts"
   iconutil -c icns Resources/AppIcon.iconset -o "$contents/Resources/AppIcon.icns"
   ditto "$sdk/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
   cp "$sdk/LICENSE" "$contents/Resources/Sparkle-LICENSE.txt"

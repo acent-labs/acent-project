@@ -90,7 +90,7 @@ private actor LoginServer {
 @MainActor
 final class GitHubLoginTests: XCTestCase {
     private func preferences() throws -> UserDefaults {
-        let key = "test.gitdesk.\(UUID().uuidString)"
+        let key = "test.acent-project.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: key))
         addTeardownBlock { defaults.removePersistentDomain(forName: key) }
         return defaults

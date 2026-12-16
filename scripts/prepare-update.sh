@@ -16,7 +16,7 @@ tag="$3"
 previous="$4"
 work="$(mktemp -d "${TMPDIR:-/tmp}/acent-project-prepare.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
-swiftc -parse-as-library Sources/GitDesk/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
+swiftc -parse-as-library Sources/ACENTProject/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
 if [[ "$mode" == plan ]]; then
   "$work/check" plan "$repo" "$tag" "$previous"
   exit 0
@@ -32,13 +32,13 @@ if [[ "$mode" == candidate ]]; then
   test "$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)" = "${tag#v}" \
     && test "$(plutil -extract CFBundleVersion raw Resources/Info.plist)" = "${tag##*.}" \
     || { echo "Resources/Info.plist must match $tag." >&2; exit 1; }
-  : "${GIT_DESK_UPDATE_PUBLIC_KEY_FILE:?release public key file required}"
+  : "${ACENT_PROJECT_UPDATE_PUBLIC_KEY_FILE:?release public key file required}"
   [[ -t 0 && -t 1 && -z "${CI:-}" && -z "${GITHUB_ACTIONS:-}" ]] || exit 1
   printf 'Developer ID signing contacts the Apple timestamp service. No notarization.\nType TIMESTAMP %s %s to continue: ' "$tag" "$commit"
   IFS= read -r answer
   [[ "$answer" == "TIMESTAMP $tag $commit" ]] || exit 1
 fi
-archive="${GIT_DESK_SPARKLE_ARCHIVE:-$PWD/build/isolated-sparkle-2.11.0/sdk/Sparkle-2.11.0.tar.xz}"
+archive="${ACENT_PROJECT_SPARKLE_ARCHIVE:-$PWD/build/isolated-sparkle-2.11.0/sdk/Sparkle-2.11.0.tar.xz}"
 sdk="$work/sdk"
 extract_sparkle "$archive" "$sdk"
 app="$work/ACENT Project.app"
@@ -55,7 +55,7 @@ if [[ "$mode" == local ]]; then
   build_sparkle_bundle "$app" "$sdk" "$work" test
   sign_sparkle_bundle "$app" adhoc-test
 else
-  "$work/check" configure "$repo" "$tag" "$previous" "$plist" "$GIT_DESK_UPDATE_PUBLIC_KEY_FILE"
+  "$work/check" configure "$repo" "$tag" "$previous" "$plist" "$ACENT_PROJECT_UPDATE_PUBLIC_KEY_FILE"
   build_sparkle_bundle "$app" "$sdk" "$work" release
   sign_sparkle_bundle "$app" developer-id
 fi

@@ -35,7 +35,7 @@ class ReviewTests(unittest.TestCase):
             return obj
 
         start(patch.object(review, "ROOT", self.root))
-        start(patch.dict(os.environ, {"GIT_DESK_NOTARY_PROFILE": "mock-profile"}, clear=True))
+        start(patch.dict(os.environ, {"ACENT_PROJECT_NOTARY_PROFILE": "mock-profile"}, clear=True))
         start(patch.object(review, "run", side_effect=self.offline))
         self.request = start(patch.object(subprocess, "run", side_effect=self.apple))
         self.output = start(contextlib.redirect_stdout(io.StringIO()))
@@ -155,7 +155,7 @@ class ReviewTests(unittest.TestCase):
         self.answer.assert_not_called()
 
     def testCannotApproveByEnvironmentOrPipe(self):
-        os.environ["GIT_DESK_RELEASE_APPROVED"] = self.tag
+        os.environ["ACENT_PROJECT_RELEASE_APPROVED"] = self.tag
         os.environ["CI"] = "true"
         self.blocked()
         del os.environ["CI"]
@@ -275,7 +275,7 @@ class ReviewTests(unittest.TestCase):
 
     def verifyFinalization(self, repository, prefix):
         self.invoke()
-        os.environ["GIT_DESK_SPARKLE_ARCHIVE"] = "fixture"
+        os.environ["ACENT_PROJECT_SPARKLE_ARCHIVE"] = "fixture"
         actions = []
 
         def tools(*args, **options):

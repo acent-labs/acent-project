@@ -3,7 +3,7 @@
 
 만드는 것
 - Resources/AppIcon.iconset/*.png : macOS 14~15용 AppIcon.icns 재료 (make-app.sh 가 iconutil 로 묶음)
-- Sources/GitDesk/Views/WordmarkGlyphs.swift : 워드마크 경로 데이터
+- Sources/ACENTProject/Views/WordmarkGlyphs.swift : 워드마크 경로 데이터
 - (--product-font 를 줄 때만) Resources/Brand/wordmark/acent-project-light.svg : 제품명 윤곽을 Conthrax SemiBold 에서 다시 뽑는다
 
 필요: Python 3, cairosvg, Pillow. --product-font 를 쓸 때는 fonttools, uharfbuzz 도 필요하다.
@@ -24,7 +24,7 @@ from PIL import Image, ImageChops, ImageFilter
 ROOT = Path(__file__).resolve().parents[2]
 BRAND = ROOT / "Resources" / "Brand"
 ICONSET = ROOT / "Resources" / "AppIcon.iconset"
-SWIFT = ROOT / "Sources" / "GitDesk" / "Views" / "WordmarkGlyphs.swift"
+SWIFT = ROOT / "Sources" / "ACENTProject" / "Views" / "WordmarkGlyphs.swift"
 WORDMARK = BRAND / "wordmark" / "acent-project-light.svg"
 
 # ---------------------------------------------------------------- 앱 아이콘

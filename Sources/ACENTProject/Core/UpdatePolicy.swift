@@ -1,7 +1,7 @@
 import Foundation
 
 struct UpdatePolicy {
-    #if GIT_DESK_SPARKLE_TEST
+    #if ACENT_PROJECT_SPARKLE_TEST
     static let bundleID = "app.git-desk.mac.sparkle-test"
     #else
     static let bundleID = "app.git-desk.mac"

@@ -49,7 +49,7 @@ final class UpdatePolicyTests: XCTestCase {
     func testRejectsUntrustedFeedsAndPathInjection() {
         XCTAssertNil(UpdatePolicy(repository: "acent-labs/other"))
         XCTAssertNil(UpdatePolicy(repository: "other/git-desk"))
-        XCTAssertNil(UpdatePolicy(feed: feed.replacingOccurrences(of: "/git-desk/", with: "/git-desk-releases/")))
+        XCTAssertNil(UpdatePolicy(feed: feed.replacingOccurrences(of: "/git-desk/", with: "/acent-project-releases/")))
         for origin in ["http://github.com", "https://user@github.com", "https://github.com:8443",
                        "https://github.com.example.org", "file://github.com", "https://github.com@evil.test"] {
             XCTAssertNil(UpdatePolicy(feed: feed.replacingOccurrences(of: "https://github.com", with: origin)))

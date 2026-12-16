@@ -75,7 +75,7 @@ actor StatusFixture {
             let values: [[String: Any]] = [["field": ["id": "priority"], "optionId": "high"],
                                            ["field": ["id": "status"], "optionId": option]]
             let content: [String: Any] = ["kind": "Issue", "id": "issue-\(id)", "title": title,
-                "repository": ["nameWithOwner": "demo/git-desk"], "number": number, "state": "OPEN",
+                "repository": ["nameWithOwner": "demo/acent-project"], "number": number, "state": "OPEN",
                 "assignees": ["nodes": [["login": "tester"]]]]
             return ["id": id, "type": "ISSUE", "isArchived": false, "content": content, "fieldValues": ["nodes": values]]
         }
