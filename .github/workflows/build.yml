@@ -33,6 +33,8 @@ jobs:
           test "$(plutil -extract CFBundleDisplayName raw "$plist")" = "ACENT Project"
           test "$(plutil -extract CFBundleExecutable raw "$plist")" = ACENTProject
           test -x "$app/Contents/MacOS/ACENTProject"
+          iconutil -c iconset "$app/Contents/Resources/AppIcon.icns" -o build/AppIcon-check.iconset
+          test "$(sips -g pixelWidth build/AppIcon-check.iconset/icon_512x512@2x.png | awk '/pixelWidth/ {print $2}')" = 1024
           codesign --verify --deep --strict "$app"
           ditto -c -k --keepParent "$app" build/ACENT-Project-macOS.zip
       - name: Upload app

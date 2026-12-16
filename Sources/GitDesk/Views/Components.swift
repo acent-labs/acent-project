@@ -15,7 +15,7 @@ struct DeskSegments<Value: Hashable>: View {
                         .font(fonts.body.weight(selected ? .semibold : .regular))
                         .foregroundStyle(Color.primary)
                         .padding(.horizontal, 12).padding(.vertical, 5)
-                        .background(selected ? Color(nsColor: .controlBackgroundColor) : .clear, in: Capsule())
+                        .background(selected ? Theme.surface : .clear, in: Capsule())
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -272,7 +272,8 @@ struct FollowRow: View {
                     .lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Text(trailing).font(fonts.caption).foregroundStyle(trailingHot ? Palette.red : .secondary)
+                Text(trailing).font(fonts.caption.weight(trailingHot ? .semibold : .regular))
+                    .foregroundStyle(trailingHot ? Theme.followUpText : Color.secondary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -291,22 +292,23 @@ struct Panel<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
+                if hot { FollowUpMark(height: fonts.points) }
                 Text(title).font(fonts.headline)
                 Spacer()
-                Text(count).font(fonts.callout.weight(.semibold)).foregroundStyle(hot ? Palette.red : .secondary)
+                Text(count).font(fonts.callout.weight(.semibold)).foregroundStyle(hot ? Theme.followUpText : Color.secondary)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             content
         }
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.1)))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hairline))
     }
 }
 
 struct PanelDivider: View {
-    var body: some View { Divider().padding(.leading, 12) }
+    var body: some View { RuleLine().padding(.leading, 12) }
 }
 
 struct EmptyLine: View {
@@ -342,14 +344,17 @@ struct Tile: View {
 
     var body: some View {
         let card = VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(fonts.metric).foregroundStyle(hot ? Palette.red : .primary)
+            Text(value).font(fonts.metric).foregroundStyle(hot ? Theme.followUpText : Color.primary)
             Text(label).font(fonts.caption).foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(hot ? Palette.red.opacity(0.07) : Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(hot ? Palette.red.opacity(0.25) : Color.primary.opacity(0.08)))
+        .background(hot ? Theme.followUpFill : Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(alignment: .leading) {
+            if hot { FollowUpMark().padding(.vertical, 12) }
+        }
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hairline))
         .contentShape(Rectangle())
         if let action {
             Button(action: action) { card }.buttonStyle(.plain)

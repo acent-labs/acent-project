@@ -1,13 +1,12 @@
 import SwiftUI
 
 private extension HomeMetric {
+    /// follow up 대상 지표만 포인트 색을 쓴다. 완료는 상태색, 나머지는 기본 글자색
     var tint: Color {
         switch self {
-        case .blocked, .late: return Palette.red
-        case .soon, .high: return Palette.orange
+        case .blocked, .late, .soon, .high, .review, .unassigned, .stale, .changed: return Theme.followUpText
         case .done: return Palette.green
-        case .review: return .purple
-        default: return .accentColor
+        case .open, .active, .all: return .primary
         }
     }
 
@@ -135,8 +134,8 @@ struct ProjectHomeView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(active ? metric.tint.opacity(0.08) : Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(active ? metric.tint : Color.primary.opacity(0.1)))
+                    .background(active ? Theme.followUpFill : Theme.surface, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(active ? Theme.followUp : Theme.hairline))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -221,14 +220,14 @@ struct ProjectHomeView: View {
                 Text(total == 0 ? "—" : "\(done * 100 / total)%  ·  \(done)/\(total)")
                     .font(fonts.caption).monospacedDigit().foregroundStyle(.secondary)
                 ProgressView(value: Double(done), total: Double(max(1, total)))
-                    .tint(done == total ? Palette.green : Color.accentColor).controlSize(.small)
+                    .tint(done == total ? Palette.green : Color.secondary).controlSize(.small)
             }
             .padding(.trailing, 10).frame(width: progressWidth, alignment: .leading).contentShape(Rectangle())
         }
         return HStack(spacing: 6) {
             Button { home.togglePin(row.id) } label: {
                 Image(systemName: pinned ? "pin.fill" : "pin")
-                    .foregroundStyle(pinned ? Color.accentColor : .secondary)
+                    .foregroundStyle(pinned ? Color.primary : .secondary)
                     .frame(width: 22, height: 24)
             }
             .help(pinned ? "고정 해제" : "맨 위에 고정")
@@ -343,7 +342,7 @@ private struct HomeWorkRow: View {
                     .frame(width: fonts.points * 6, alignment: .trailing).lineLimit(1).font(fonts.callout).foregroundStyle(.secondary)
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(card.due.map { Fmt.md($0) + " 마감" } ?? "기한 없음")
-                        .foregroundStyle(card.metrics.contains(.late) ? Palette.red : Color.secondary)
+                        .foregroundStyle(card.metrics.contains(.late) ? Theme.followUpText : Color.secondary)
                     Text(Fmt.rel(card.ref.item.lastChange)).foregroundStyle(.tertiary)
                 }
                 .font(fonts.caption).frame(width: fonts.points * 5, alignment: .trailing)

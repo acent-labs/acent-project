@@ -59,7 +59,7 @@ struct IssueDetail: View {
                 Spacer()
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Theme.canvas)
         .sheet(isPresented: $editing) {
             if let row { IssueEditor(desk: desk, issue: row) }
         }
@@ -151,7 +151,7 @@ struct IssueDetail: View {
             }
         }
         .padding(12)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(.quaternary))
     }
 }
