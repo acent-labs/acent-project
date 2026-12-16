@@ -36,6 +36,8 @@ jobs:
         run: |
           set -euo pipefail
           bash scripts/prepare-update.sh plan "$GITHUB_REPOSITORY" "$RELEASE_TAG" 9
+          test "$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)" = "${RELEASE_TAG#v}"
+          test "$(plutil -extract CFBundleVersion raw Resources/Info.plist)" = "${RELEASE_TAG##*.}"
           test "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)"
           test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
           bash scripts/test-update.sh

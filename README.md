@@ -135,7 +135,7 @@ ACENT Project는 시작할 때 키체인에서 인증 정보를 한 번 읽습�
 
 로컬에 [공식 Sparkle 2.11.0 전체 배포본](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0)이 있으면 `bash scripts/test-sparkle.sh /path/to/Sparkle-2.11.0.tar.xz`로 격리 번들을 검사할 수 있습니다. 이 번들은 앱 로그인과 업데이트 요청을 시작하지 않고 자체 검사 후 종료됩니다.
 
-패키지 버전은 사이드바 하단과 설정에서 확인합니다. 버전은 정식 태그 하나만 따릅니다. 현재 커밋에서 닿는 가장 큰 `v0.5.N` 태그가 `0.5.N`이 되고, `CFBundleVersion`은 N입니다. 로컬 빌드, CI 빌드, 정식 배포본이 모두 같은 번호를 보여 줍니다. 설치된 앱의 자동 업데이트는 `0.5.N`과 N이 맞는 업데이트만 받으므로 두 번호를 따로 올리지 않습니다. 같은 번호의 빌드는 설정의 **빌드 커밋**(앱 정보의 `GitDeskSourceCommit`)으로 구분합니다. 태그가 없는 환경에서는 `git fetch --tags`로 태그를 가져오거나 `GIT_DESK_BUILD_NUMBER`에 양의 정수를 지정합니다.
+패키지 버전은 사이드바 하단과 설정에서 확인합니다. 버전은 `Resources/Info.plist` 한 곳에서만 정합니다. `CFBundleShortVersionString`은 `0.5.N`, `CFBundleVersion`은 N이고, 로컬 빌드와 CI 빌드는 이 값을 그대로 씁니다. 정식 배포의 `v0.5.N` 태그도 이 값과 같아야 후보 서명과 게시 검사를 통과합니다. 설치된 앱의 자동 업데이트는 `0.5.N`과 N이 맞는 업데이트만 받으므로 두 번호를 따로 올리지 않습니다. 새 버전을 배포할 때는 태그를 만들기 전에 `Resources/Info.plist`의 두 값을 함께 올립니다. 같은 번호의 빌드는 설정의 **빌드 커밋**(앱 정보의 `GitDeskSourceCommit`)으로 구분합니다.
 
 ```sh
 ./scripts/make-app.sh            # build/ACENT Project.app 생성

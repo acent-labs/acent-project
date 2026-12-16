@@ -29,7 +29,7 @@ jobs:
           plist="$app/Contents/Info.plist"
           build=$(plutil -extract CFBundleVersion raw "$plist")
           test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "0.5.$build"
-          test "$build" = "$(git tag --merged HEAD --list 'v0.5.*' | sed -n 's/^v0\.5\.\([1-9][0-9]*\)$/\1/p' | sort -n | tail -1)"
+          test "$build" = "$(plutil -extract CFBundleVersion raw Resources/Info.plist)"
           test "$(plutil -extract GitDeskSourceCommit raw "$plist")" = "$(git rev-parse HEAD)"
           test "$(plutil -extract CFBundleName raw "$plist")" = "ACENT Project"
           test "$(plutil -extract CFBundleDisplayName raw "$plist")" = "ACENT Project"

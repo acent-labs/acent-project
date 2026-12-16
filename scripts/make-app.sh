@@ -1,20 +1,12 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-build="${GIT_DESK_BUILD_NUMBER:-}"
-if [[ -z "$build" ]]; then
-  build=$(git tag --merged HEAD --list 'v0.5.*' 2>/dev/null \
-    | sed -n 's/^v0\.5\.\([1-9][0-9]*\)$/\1/p' | sort -n | tail -1)
-  if [[ -z "$build" ]]; then
-    echo "정식 태그 v0.5.N을 가져오거나(git fetch --tags) GIT_DESK_BUILD_NUMBER를 지정하세요." >&2
-    exit 1
-  fi
-fi
-if ! [[ "$build" =~ ^[1-9][0-9]*$ ]]; then
-  echo "GIT_DESK_BUILD_NUMBER는 양의 정수여야 합니다." >&2
+build=$(plutil -extract CFBundleVersion raw Resources/Info.plist)
+version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+if ! [[ "$build" =~ ^[1-9][0-9]*$ && "$version" == "0.5.$build" ]]; then
+  echo "Resources/Info.plist의 CFBundleShortVersionString은 0.5.N, CFBundleVersion은 N이어야 합니다." >&2
   exit 1
 fi
-version="0.5.$build"
 swift build --disable-automatic-resolution -c release --product ACENTProject
 BIN="$(swift build --disable-automatic-resolution -c release --show-bin-path)/ACENTProject"
 APP="build/ACENT Project.app"
@@ -23,8 +15,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/ACENTProject"
 ditto Sources/GitDesk/Resources/Fonts "$APP/Contents/Resources/Fonts"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
-plutil -replace CFBundleShortVersionString -string "$version" "$APP/Contents/Info.plist"
-plutil -replace CFBundleVersion -string "$build" "$APP/Contents/Info.plist"
 commit=$(git rev-parse --verify HEAD 2>/dev/null || true)
 if [[ -n "$commit" ]]; then
   plutil -replace GitDeskSourceCommit -string "$commit" "$APP/Contents/Info.plist"
