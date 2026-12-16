@@ -1,17 +1,26 @@
 import SwiftUI
 
-/// "ACENT PROJECT" 워드마크.
+/// "ACENT Project" 워드마크.
 ///
-/// 규칙(ACENT OS 워드마크와 같음): ACENT는 공식 워드마크 경로, 제품명은 Conthrax SemiBold 대문자로
-/// ACENT와 같은 높이, 자간 0.05em, 한 칸 띄움, Acent Blue #9DADC0.
-/// 높이를 정하면 너비는 비율대로 정해진다. 좁은 곳에서는 너비에 맞춰 줄어든다.
+/// 규칙(2026-12-16): 브랜드는 대문자, 제품은 소문자, 시각적 비중은 브랜드에.
+/// ACENT는 공식 워드마크 경로 그대로, 제품명은 Pretendard 400을 ACENT보다 낮은 높이로 Acent Blue #9DADC0에 둔다.
+/// 크기는 ACENT 글자 높이(`capHeight`)로 정한다. 제품명 내림 획(j)은 그 아래로 내려간다.
 struct ACENTProjectWordmark: View {
+    /// ACENT 글자 높이(pt)
+    var capHeight: CGFloat
+
+    static func size(capHeight: CGFloat) -> CGSize {
+        let scale = capHeight / WordmarkGlyphs.acentHeight
+        return CGSize(width: WordmarkGlyphs.size.width * scale, height: WordmarkGlyphs.size.height * scale)
+    }
+
     var body: some View {
+        let size = Self.size(capHeight: capHeight)
         ZStack {
             WordmarkShape(base: WordmarkShape.acent).fill(Theme.wordmarkInk)
             WordmarkShape(base: WordmarkShape.product).fill(Theme.acentBlue)
         }
-        .aspectRatio(WordmarkGlyphs.size, contentMode: .fit)
+        .frame(width: size.width, height: size.height)
         .accessibilityElement()
         .accessibilityLabel(AppIdentity.name)
         .accessibilityAddTraits(.isImage)

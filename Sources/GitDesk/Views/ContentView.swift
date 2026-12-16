@@ -68,18 +68,31 @@ struct ContentView: View {
     }
 }
 
+/// 사이드바 메뉴 아이콘. 모두 SF Symbols 외곽선형(채움 없음)으로 맞춘다.
+enum SidebarIcon: String, CaseIterable {
+    case home = "house"
+    case dashboard = "tray"
+    case issues = "smallcircle.filled.circle"
+    case repos = "book.closed"
+    case savedView = "bookmark"
+    case project = "rectangle.split.3x1"
+}
+
 struct Sidebar: View {
     @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
 
-    /// 사이드바는 콘텐츠보다 한 단계 낮춘다: 아이콘을 강조색 대신 회색으로
-    private func row(_ title: String, systemImage: String) -> some View {
+    /// 사이드바는 콘텐츠보다 한 단계 낮춘다: 아이콘은 한 계열(외곽선 SF Symbols)·한 굵기·한 색(보조 회색)
+    private func row(_ title: String, icon: SidebarIcon) -> some View {
         Label {
             Text(title).font(fonts.body).lineLimit(1)
         } icon: {
-            Image(systemName: systemImage)
+            Image(systemName: icon.rawValue)
+                .symbolRenderingMode(.monochrome)
+                .font(.system(size: fonts.points - 2, weight: .regular))
+                .foregroundStyle(.secondary)
+                .frame(width: fonts.points + 2)
         }
-        .listItemTint(.monochrome)
     }
 
     private enum Selection: Hashable {
@@ -116,21 +129,21 @@ struct Sidebar: View {
 
         List(selection: selection) {
             Section {
-                row("프로젝트 홈", systemImage: "square.grid.2x2.fill")
+                row("프로젝트 홈", icon: .home)
                     .tag(Selection.page(.home))
-                row("현황·팔로업", systemImage: "tray.full")
+                row("현황·팔로업", icon: .dashboard)
                     .badge(hot)
                     .tag(Selection.page(.dashboard))
-                row("이슈", systemImage: "circle.circle")
+                row("이슈", icon: .issues)
                     .tag(Selection.page(.issues))
-                row("저장소", systemImage: "books.vertical")
+                row("저장소", icon: .repos)
                     .badge(store.repos?.count ?? 0)
                     .tag(Selection.page(.repos))
             }
             if !store.home.views.isEmpty {
                 Section("저장한 보기") {
                     ForEach(store.home.views) { view in
-                        row(view.name, systemImage: "bookmark")
+                        row(view.name, icon: .savedView)
                             .tag(Selection.saved(view.id))
                             .contextMenu {
                                 Button("보기 삭제") { store.home.remove(view.id) }
@@ -147,7 +160,7 @@ struct Sidebar: View {
                     Text("열린 프로젝트가 없습니다").foregroundStyle(.secondary)
                 }
                 ForEach(open) { p in
-                    row(p.title, systemImage: "rectangle.split.3x1")
+                    row(p.title, icon: .project)
                         .help("\(p.owner) · 항목 \(p.itemCount)")
                         .tag(Selection.page(.project(p.id)))
                 }
@@ -155,8 +168,9 @@ struct Sidebar: View {
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .top, spacing: 0) {
-            ACENTProjectWordmark()
-                .frame(maxWidth: .infinity, maxHeight: 13, alignment: .leading)
+            // 로고는 메뉴 글자보다 작게: ACENT 높이 = 본문 크기의 62.5% (기본 16pt → 10pt)
+            ACENTProjectWordmark(capHeight: fonts.points * 0.625)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
                 .padding(.bottom, 10)
@@ -189,8 +203,7 @@ struct ConnectView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ACENTProjectWordmark()
-                .frame(height: 22)
+            ACENTProjectWordmark(capHeight: 18)
                 .padding(.bottom, 8)
             Text("저장소와 프로젝트를 한 창에서").font(fonts.title)
             Text("저장한 이슈와 댓글, 프로젝트 상태는 GitHub에 반영됩니다.")

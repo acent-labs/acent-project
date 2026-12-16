@@ -9,21 +9,45 @@ final class BrandTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    func testWordmarkKeepsACENTOSRule() {
+    func testWordmarkPutsWeightOnBrand() {
         let acent = WordmarkShape.acent.cgPath.boundingBoxOfPath
         let product = WordmarkShape.product.cgPath.boundingBoxOfPath
         let size = WordmarkGlyphs.size
         XCTAssertFalse(acent.isEmpty)
         XCTAssertFalse(product.isEmpty)
-        // 제품명 캡 높이는 ACENT 높이와 같다.
-        XCTAssertEqual(acent.height, product.height, accuracy: 0.1)
-        XCTAssertEqual(acent.minY, product.minY, accuracy: 0.1)
-        // ACENT 뒤에 한 칸을 띄운다 (Conthrax 공백 폭, ACENT 높이의 약 75%).
-        XCTAssertEqual((product.minX - acent.maxX) / acent.height, 0.75, accuracy: 0.1)
+        XCTAssertEqual(acent.height, WordmarkGlyphs.acentHeight, accuracy: 0.1)
+        // 브랜드가 크다: 제품명은 ACENT 윗선보다 낮게 시작한다 (대문자 높이 0.83, j 점 포함해도 ACENT보다 낮다).
+        XCTAssertGreaterThan(product.minY - acent.minY, acent.height * 0.08)
+        // 기준선은 ACENT 아랫선, 내림 획(j)만 그 아래로 내려간다.
+        XCTAssertGreaterThan(product.maxY, acent.maxY)
+        XCTAssertLessThan(product.maxY - acent.maxY, acent.height * 0.35)
+        // ACENT 뒤 간격은 ACENT 높이의 0.45.
+        XCTAssertEqual((product.minX - acent.maxX) / acent.height, 0.45, accuracy: 0.03)
         // 생성 크기는 윤곽에 딱 맞는다 (여백 없음).
         XCTAssertEqual(acent.minX, 0, accuracy: 0.5)
+        XCTAssertEqual(acent.minY, 0, accuracy: 0.5)
         XCTAssertEqual(product.maxX, size.width, accuracy: 0.5)
-        XCTAssertEqual(max(acent.maxY, product.maxY), size.height, accuracy: 0.5)
+        XCTAssertEqual(product.maxY, size.height, accuracy: 0.5)
+    }
+
+    func testWordmarkSizeFollowsACENTCapHeight() {
+        let size = ACENTProjectWordmark.size(capHeight: 10)
+        XCTAssertEqual(size.height, WordmarkGlyphs.size.height * 10 / WordmarkGlyphs.acentHeight, accuracy: 0.01)
+        XCTAssertEqual(size.width / size.height, WordmarkGlyphs.size.width / WordmarkGlyphs.size.height, accuracy: 0.01)
+        // 사이드바(본문 16pt): 로고 너비가 이전 197pt에서 크게 줄어든다.
+        XCTAssertLessThan(size.width, 120)
+        let rect = CGRect(origin: .zero, size: size)
+        let acent = WordmarkShape(base: WordmarkShape.acent).path(in: rect).cgPath.boundingBoxOfPath
+        XCTAssertEqual(acent.height, 10, accuracy: 0.05)
+    }
+
+    func testSidebarIconsExistAndShareOutlineStyle() {
+        for icon in SidebarIcon.allCases {
+            XCTAssertNotNil(NSImage(systemSymbolName: icon.rawValue, accessibilityDescription: nil), icon.rawValue)
+            // 채움형(.fill)과 섞지 않는다. 이슈 아이콘의 가운데 점은 GitHub 이슈 표시와 같은 모양이다.
+            XCTAssertFalse(icon.rawValue.hasSuffix(".fill"), icon.rawValue)
+        }
+        XCTAssertEqual(Set(SidebarIcon.allCases.map(\.rawValue)).count, SidebarIcon.allCases.count)
     }
 
     func testWordmarkFitsGivenHeightAndKeepsRatio() {

@@ -4,10 +4,15 @@
 만드는 것
 - Resources/AppIcon.iconset/*.png : macOS 14~15용 AppIcon.icns 재료 (make-app.sh 가 iconutil 로 묶음)
 - Sources/GitDesk/Views/WordmarkGlyphs.swift : 워드마크 경로 데이터
+- (--product-font 를 줄 때만) Resources/Brand/wordmark/acent-project-light.svg : 제품명 윤곽을 글꼴에서 다시 뽑는다
 
-필요: Python 3, cairosvg, Pillow (macOS CI 에서는 실행하지 않는다. 결과물을 커밋한다.)
-사용: python3 scripts/brand/build_brand_assets.py
+필요: Python 3, cairosvg, Pillow. --product-font 를 쓸 때는 fonttools, uharfbuzz 도 필요하다.
+(macOS CI 에서는 실행하지 않는다. 결과물을 커밋한다.)
+사용:
+  python3 scripts/brand/build_brand_assets.py
+  python3 scripts/brand/build_brand_assets.py --product-font PretendardVariable.ttf   # 제품명 윤곽부터 다시
 """
+import argparse
 import io
 import re
 import sys
@@ -20,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 BRAND = ROOT / "Resources" / "Brand"
 ICONSET = ROOT / "Resources" / "AppIcon.iconset"
 SWIFT = ROOT / "Sources" / "GitDesk" / "Views" / "WordmarkGlyphs.swift"
+WORDMARK = BRAND / "wordmark" / "acent-project-light.svg"
 
 # ---------------------------------------------------------------- 앱 아이콘
 # 기준: icon-composer-kit-P-white (전경 도형 폭 = 캔버스의 68%).
@@ -150,7 +156,7 @@ def absolute_segments(d: str, dx=0.0, dy=0.0):
 
 
 def wordmark_parts():
-    text = (BRAND / "wordmark" / "acent-project-light.svg").read_text()
+    text = WORDMARK.read_text()
     text = re.sub(r"<metadata>.*?</metadata>", "", text, flags=re.S)
     groups = re.findall(r"<g([^>]*)>(.*?)</g>", text, flags=re.S)
     parts = {}
@@ -202,25 +208,104 @@ def encode(segs, ox, oy):
     return "\n".join("        " + l for l in lines)
 
 
+# 제품명 규칙 (2026-12-16 대표님 결정): 브랜드는 대문자, 제품은 소문자, 시각적 비중은 브랜드에.
+# - ACENT: 공식 워드마크 경로 그대로 (색·형태 변경 없음)
+# - 제품명: Pretendard (디자인 시스템 본문 글꼴, Conthrax 는 소문자 디자인이 없음), 400 Regular
+# - 대문자 높이 = ACENT 높이 × 0.83 (소문자 x높이 ≈ 0.62), 기준선 = ACENT 아랫선
+# - ACENT 와 제품명 윤곽 사이 = ACENT 높이 × 0.45, 색 Acent Blue #9DADC0
+PRODUCT_TEXT = "Project"
+PRODUCT_WEIGHT = 400
+PRODUCT_CAP_RATIO = 0.83
+PRODUCT_GAP_RATIO = 0.45
+
+
+def product_from_font(font_path: Path, text: str):
+    """글꼴에서 제품명 윤곽을 뽑아 ACENT 와 같은 좌표계의 SVG 경로로 돌려준다."""
+    import uharfbuzz as hb
+    from fontTools.pens.basePen import BasePen
+    from fontTools.pens.svgPathPen import SVGPathPen
+    from fontTools.pens.transformPen import TransformPen
+    from fontTools.ttLib import TTFont
+    from fontTools.varLib import instancer
+
+    acent, _ = wordmark_parts()
+    _, top, right, baseline = bounds(acent)
+    height = baseline - top
+    font = TTFont(font_path)
+    if "fvar" in font:
+        font = instancer.instantiateVariableFont(font, {"wght": PRODUCT_WEIGHT})
+    k = PRODUCT_CAP_RATIO * height / font["OS/2"].sCapHeight
+
+    blob = hb.Blob.from_file_path(str(font_path))
+    shaper = hb.Font(hb.Face(blob))
+    shaper.set_variations({"wght": PRODUCT_WEIGHT})
+    buf = hb.Buffer()
+    buf.add_str(text)
+    buf.guess_segment_properties()
+    hb.shape(shaper, buf, {"kern": True, "liga": True})
+
+    class CubicPen(SVGPathPen):
+        _qCurveToOne = BasePen._qCurveToOne  # TrueType 2차 곡선을 3차 곡선(C)으로 바꿔 적는다
+
+    glyphs, order = font.getGlyphSet(), font.getGlyphOrder()
+    first = order[buf.glyph_infos[0].codepoint]
+    x0 = right + PRODUCT_GAP_RATIO * height - font["hmtx"][first][1] * k
+    pen, x = CubicPen(glyphs), 0
+    for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
+        move = TransformPen(pen, (k, 0, 0, -k, x0 + (x + pos.x_offset) * k, baseline - pos.y_offset * k))
+        glyphs[order[info.codepoint]].draw(move)
+        x += pos.x_advance
+    name = font["name"]
+    version = name.getDebugName(5).split(";")[0].replace("Version ", "")
+    return pen.getCommands(), f"{name.getDebugName(4)} {version}"
+
+
+def build_wordmark_svg(font_path: Path, text: str):
+    """ACENT 공식 경로(기존 SVG 의 #292C2F 그룹)는 글자 그대로 옮기고, 제품명만 글꼴에서 새로 뽑는다."""
+    original = re.sub(r"<metadata>.*?</metadata>", "", WORDMARK.read_text(), flags=re.S)
+    acent_group = re.search(r'<g fill="#292C2F".*?</g>', original, flags=re.S | re.I).group(0)
+    product_d, source = product_from_font(font_path, text)
+    if re.search(r"[^MLHVCZ0-9.\-\s]", product_d):
+        raise ValueError("제품명 경로에 지원하지 않는 명령이 있습니다")
+    acent, _ = wordmark_parts()
+    a = bounds(acent)
+    p = bounds(absolute_segments(product_d))
+    x, y = min(a[0], p[0]), min(a[1], p[1])
+    w, h = max(a[2], p[2]) - x, max(a[3], p[3]) - y
+    WORDMARK.write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{fmt(x)} {fmt(y)} {fmt(w)} {fmt(h)}">'
+        f'<!-- ACENT = 공식 워드마크 경로. 제품명 = 아래 글꼴 윤곽, 대문자 높이 {PRODUCT_CAP_RATIO}×ACENT, '
+        f'간격 {PRODUCT_GAP_RATIO}×ACENT, 기준선 = ACENT 아랫선. scripts/brand/build_brand_assets.py 로 만든다. -->'
+        f'{acent_group}<g fill="#9DADC0" data-text="{text}" data-font="{source}" data-weight="{PRODUCT_WEIGHT}">'
+        f'<path d="{product_d}"/></g></svg>\n')
+    return f"{text} · {source} · {PRODUCT_WEIGHT}"
+
+
 def build_wordmark():
     acent, product = wordmark_parts()
     a, p = bounds(acent), bounds(product)
     ox, oy = min(a[0], p[0]), min(a[1], p[1])
     width, height = max(a[2], p[2]) - ox, max(a[3], p[3]) - oy
+    meta = dict(re.findall(r'data-(text|font|weight)="([^"]+)"', WORDMARK.read_text()))
+    product_note = f"\"{meta.get('text', '?')}\" {meta.get('font', '?')} {meta.get('weight', '?')} 윤곽, Acent Blue #9DADC0"
     SWIFT.write_text(f'''// 자동 생성 파일: scripts/brand/build_brand_assets.py 로 다시 만든다. 직접 고치지 않는다.
 // 원본: Resources/Brand/wordmark/acent-project-light.svg
 import CoreGraphics
 
 enum WordmarkGlyphs {{
-    /// 글자 윤곽이 차지하는 크기 (여백 없음)
+    /// 글자 윤곽이 차지하는 크기 (여백 없음, 제품명 내림 획 포함)
     static let size = CGSize(width: {fmt(width)}, height: {fmt(height)})
+
+    /// ACENT 글자 높이. 화면 크기는 이 높이를 기준으로 정한다.
+    static let acentHeight: CGFloat = {fmt(a[3] - a[1])}
 
     /// ACENT: ACENT 공식 워드마크 경로 (acent-labs/design-system)
     static let acent = """
 {encode(acent, ox, oy)}
         """
 
-    /// PROJECT: Conthrax SemiBold 대문자 윤곽, 캡 높이 = ACENT 높이, 자간 0.05em, ACENT 뒤 한 칸
+    /// 제품명: {product_note}
+    /// 대문자 높이 = ACENT 높이 × {PRODUCT_CAP_RATIO}, 기준선 = ACENT 아랫선, ACENT 와 간격 = ACENT 높이 × {PRODUCT_GAP_RATIO}
     static let product = """
 {encode(product, ox, oy)}
         """
@@ -237,7 +322,7 @@ def check_wordmark(acent, product, box):
     view = f'viewBox="{ox} {oy} {w} {h}"'
     rebuilt = (f'<svg xmlns="http://www.w3.org/2000/svg" {view}>'
                f'<path fill="#292C2F" d="{path(acent)}"/><path fill="#9DADC0" d="{path(product)}"/></svg>')
-    original = (BRAND / "wordmark" / "acent-project-light.svg").read_text()
+    original = WORDMARK.read_text()
     original = re.sub(r"<metadata>.*?</metadata>", "", original, flags=re.S)
     original = re.sub(r'viewBox="[^"]+"', view, original, count=1)
     W = 2000
@@ -251,6 +336,12 @@ def check_wordmark(acent, product, box):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--product-font", type=Path, help="제품명 윤곽을 뽑을 글꼴 (Pretendard Variable)")
+    parser.add_argument("--product-text", default=PRODUCT_TEXT, help=f"제품명 표기 (기본 {PRODUCT_TEXT})")
+    args = parser.parse_args()
+    if args.product_font:
+        print(f"wordmark source: {WORDMARK.relative_to(ROOT)} ← {build_wordmark_svg(args.product_font, args.product_text)}")
     build_iconset()
     acent, product, box = build_wordmark()
     diff = check_wordmark(acent, product, box)
