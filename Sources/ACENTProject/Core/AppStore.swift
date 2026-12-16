@@ -442,13 +442,14 @@ final class AppStore {
         }
     }
 
-    private typealias RepositoryPages = (repos: [RepoNode], incomplete: Bool)
+    private typealias RepositoryPages = (repos: [RepoNode], incomplete: Bool, failures: [String])
 
-    private func pageAll<T: Decodable & Sendable>(_ query: String, _ vars: [String: Any], _ pick: (T) -> Conn<Lossy<RepoNode>>?) async throws -> RepositoryPages {
+    private func pageAll<T: Decodable & Sendable>(_ query: String, _ vars: [String: Any], _ pick: (T) -> Conn<RepoSlot>?) async throws -> RepositoryPages {
         guard let c = client else { throw CancellationError() }
         let id = connectionID
         var out: [RepoNode] = []
         var incomplete = false
+        var failures: [String] = []
         var after: Any = NSNull()
         var cursors = Set<String>()
         while true {
@@ -458,14 +459,15 @@ final class AppStore {
             let (d, errors): (T, [String]) = try await c.graphQL(query, v)
             guard id == connectionID else { throw CancellationError() }
             warnings += errors
-            guard let conn = pick(d) else { return (out, true) }
+            guard let conn = pick(d) else { return (out, true, failures) }
             let rows = conn.list.compactMap(\.value)
+            failures += conn.list.compactMap(\.failure)
             if !errors.isEmpty || conn.nodes?.count != rows.count { incomplete = true }
             out += rows
             guard let cursor = try conn.pageInfo?.next(seen: &cursors) else { break }
             after = cursor
         }
-        return (out, incomplete)
+        return (out, incomplete, failures)
     }
 
     private func loadViewerRepos(_ id: UUID) async -> RepositoryPages? {
@@ -498,6 +500,7 @@ final class AppStore {
         guard id == connectionID else { return }
         var seen: [String: RepoNode] = [:]
         var incomplete = mine?.incomplete == true
+        var failures = mine?.failures ?? []
         for r in mine?.repos ?? [] { seen[r.nameWithOwner] = r }
         for o in memberships {
             do {
@@ -505,6 +508,7 @@ final class AppStore {
                 guard id == connectionID else { return }
                 for r in list.repos { seen[r.nameWithOwner] = r }
                 if list.incomplete { incomplete = true }
+                failures += list.failures
             } catch {
                 guard id == connectionID else { return }
                 warnings.append("\(o.login) 조직 저장소: \(error.localizedDescription)")
@@ -517,19 +521,18 @@ final class AppStore {
             let ids = missing.compactMap(\.nodeID)
             if ids.count < missing.count { incomplete = true }
             if !ids.isEmpty {
-                do {
-                    let found = try await c.repositories(ids: ids)
-                    guard id == connectionID else { return }
-                    warnings += found.messages
-                    for r in found.nodes { seen[r.nameWithOwner] = r }
-                    if found.unreadable > 0 || !found.messages.isEmpty { incomplete = true }
-                } catch {
-                    guard id == connectionID else { return }
-                    repoNotices.append("저장소 상세 정보: \(error.localizedDescription)")
-                }
+                guard let found = try? await c.repositories(ids: ids), id == connectionID else { return }
+                warnings += found.messages
+                for r in found.nodes { seen[r.nameWithOwner] = r }
+                if found.unreadable > 0 || !found.messages.isEmpty { incomplete = true }
+                failures += found.failures
             }
         }
-        if incomplete { repoNotices.append("일부 저장소 정보를 GitHub에서 받지 못했습니다.") }
+        if let first = failures.first {
+            repoNotices.append("저장소 정보를 읽지 못했습니다: " + first + (failures.count > 1 ? " 외 \(failures.count - 1)건" : ""))
+        } else if incomplete {
+            repoNotices.append("일부 저장소 정보를 GitHub에서 받지 못했습니다.")
+        }
         if mine != nil || !seen.isEmpty || repos == nil {
             let loaded = seen.values.map(Repo.init).sorted { ($0.pushed ?? .distantPast) > ($1.pushed ?? .distantPast) }
             home.reconcileRepositories(loaded)
