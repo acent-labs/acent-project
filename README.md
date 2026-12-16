@@ -114,6 +114,19 @@ GitHub CLI와 classic 토큰으로 Projects를 조회하려면 `read:project`, �
 
 조직용 fine-grained PAT를 쓸 때는 리소스 소유자와 조직 승인 상태를 확인하세요. ACENT Project는 조직 목록과 접근 가능한 저장소의 소유자 정보를 함께 사용합니다. 조직 목록에 빠진 소유자는 [조직 이름으로 Projects를 직접 조회](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects)합니다. 저장소 상세 정보를 불러올 수 없을 때는 [저장소 메타데이터](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user)로도 조직을 찾습니다. 두 경로 모두에서 조직이 보이지 않으면 자동으로 발견할 수 없습니다. 조직이 확인돼도 프로젝트와 카드의 조회·수정 범위는 GitHub 권한에 따릅니다.
 
+### 키체인 암호 확인
+
+ACENT Project는 시작할 때 키체인에서 인증 정보를 한 번 읽습니다. macOS는 로그인 키체인 항목을 읽는 앱을 두 가지로 확인하고, 통과하지 못한 확인마다 로그인 키체인 암호를 묻습니다.
+
+1. **신뢰하는 앱.** 항목을 만든 앱의 서명 요구사항입니다. Developer ID로 서명된 앱이 만든 항목은 같은 팀(`88UAF8RKTZ`)이 서명한 같은 번들 ID의 다른 빌드도 통과합니다.
+2. **파티션.** 서명 팀(`teamid:88UAF8RKTZ`) 또는 임시 서명 앱의 해시(`cdhash:…`)입니다. 앱이 항목을 고쳐 쓰면 그 앱의 값으로 바뀝니다.
+
+정식 배포본은 Developer ID로 서명되므로 처음 로그인한 뒤에는 묻지 않습니다. 업데이트한 버전도 같은 팀 서명이라 두 확인을 통과합니다. 토큰 갱신(약 8시간마다)은 같은 항목을 고쳐 쓰지만 쓰기에서는 따로 묻지 않습니다.
+
+임시 서명(`codesign -s -`) 앱은 빌드할 때마다 해시가 바뀌어 실행마다 두 번 묻습니다. 암호를 넣고 Enter를 누르면 **허용**(이번만)이 선택되어 다음 실행에서 다시 묻습니다. 임시 서명 빌드가 토큰을 갱신하면 파티션이 그 빌드의 해시로 바뀌어, 그 뒤에는 Developer ID 서명본도 한 번 묻습니다. 이때 **항상 허용**을 누르면 다시 묻지 않습니다.
+
+`scripts/make-app.sh`는 이 Mac에 ACENT Developer ID Application 인증서가 있으면 그 인증서로 로컬 빌드에 서명합니다. 타임스탬프와 공증이 없어 배포할 수 없습니다. 인증서가 없는 환경(CI 등)에서는 임시 서명을 사용합니다. 빌드 결과 줄 끝에 서명 주체가 표시됩니다. `GIT_DESK_SIGN_IDENTITY=-`로 임시 서명을 강제하거나 다른 인증서 이름을 지정할 수 있습니다.
+
 ## 빌드
 
 `bash scripts/prepare-update.sh`는 캐시된 Sparkle을 사용해 공증할 수 없는 로컬 시험 ZIP과 검토 기록을 만듭니다. [서명·제출·후처리 분리 절차](docs/updates.md#공증-전-로컬-준비와-검토)를 확인하세요. 기본 실행에서는 Apple에 파일을 전송하지 않습니다.

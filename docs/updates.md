@@ -94,7 +94,7 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 | 정식 후보 | `bash scripts/prepare-update.sh candidate REPO TAG PREVIOUS_BUILD` | 사용자 확인 후 Developer ID 보안 타임스탬프 요청이 발생한다. ZIP을 만든 후 **공증 제출 없이** 종료한다. |
 | 재검사 | `python3 -B scripts/notary_review.py check TAG ZIP_SHA256` | 검토본의 파일·서명·기준 커밋을 다시 대조한다. 전송이나 앱 실행은 없다. |
 
-기존 일괄 실행 모드인 `approved-release`는 거부한다. `GIT_DESK_RELEASE_APPROVED`를 지정해도 외부 요청을 승인할 수 없다. 일반 개발용 `make-app.sh`나 설치 옵션은 사용하지 않는다.
+기존 일괄 실행 모드인 `approved-release`는 거부한다. `GIT_DESK_RELEASE_APPROVED`를 지정해도 외부 요청을 승인할 수 없다. 일반 개발용 `make-app.sh`나 설치 옵션은 사용하지 않는다. `make-app.sh`는 키체인 확인을 줄이려고 이 Mac의 Developer ID 인증서로 서명할 수 있지만 타임스탬프와 공증이 없어 배포 후보가 아니다([키체인 암호 확인](../README.md#키체인-암호-확인)).
 
 ### 검토 자료
 
