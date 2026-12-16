@@ -65,7 +65,7 @@ struct InsightView: View {
     private var statusEntries: [Entry] {
         guard let gf = project.statusField else { return [] }
         var out = gf.options.map { o in Entry(name: o.name, count: items.filter { $0.single[gf.id] == o.id }.count, color: optionColor(o.color)) }
-        out.append(Entry(name: "미지정", count: items.filter { $0.single[gf.id] == nil }.count, color: Palette.gray))
+        out.append(Entry(name: "미지정", count: items.filter { $0.single[gf.id] == nil }.count, color: Theme.fgMuted))
         return out.filter { $0.count > 0 }
     }
 
@@ -74,7 +74,7 @@ struct InsightView: View {
         for x in list { for k in key(x) { m[k, default: 0] += 1 } }
         return m.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
             .prefix(8)
-            .map { Entry(name: $0.key, count: $0.value, color: $0.key == "담당자 없음" ? Palette.orange : Palette.blue) }
+            .map { Entry(name: $0.key, count: $0.value, color: $0.key == "담당자 없음" ? Theme.warning : Theme.accent) }
     }
 
     private var snapshotDays: Int { min(store.snapshots[project.id]?.count ?? 0, 30) }
@@ -97,8 +97,8 @@ struct InsightView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hairline))
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.md))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(Theme.hairline))
     }
 
     @ViewBuilder
@@ -110,28 +110,28 @@ struct InsightView: View {
                     .foregroundStyle(by: .value("구분", pt.series))
                     .interpolationMethod(.monotone)
             }
-            .chartForegroundStyleScale(["전체": Palette.gray, "완료": Palette.green])
+            .chartForegroundStyleScale(["전체": Theme.fgMuted, "완료": Theme.success])
             .chartXAxis { AxisMarks { AxisGridLine(); AxisValueLabel().font(fonts.caption) } }
             .chartYAxis { AxisMarks { AxisGridLine(); AxisValueLabel().font(fonts.caption) } }
             .frame(height: 160)
         } else {
             Text("오늘부터 기록을 쌓기 시작했습니다. 이틀째부터 추이가 그려집니다.")
-                .font(fonts.callout).foregroundStyle(.secondary)
+                .font(fonts.callout).foregroundStyle(Theme.fgMuted)
                 .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
         }
         Text("GitHub API는 인사이트 차트 데이터를 주지 않아, 앱이 매일 스냅샷을 이 Mac에 쌓아 그립니다.")
-            .font(fonts.caption).foregroundStyle(.secondary)
+            .font(fonts.caption).foregroundStyle(Theme.fgMuted)
     }
 
     @ViewBuilder
     private func bars(_ entries: [Entry]) -> some View {
         if entries.isEmpty {
-            Text("데이터 없음").font(fonts.callout).foregroundStyle(.secondary)
+            Text("데이터 없음").font(fonts.callout).foregroundStyle(Theme.fgMuted)
         } else {
             Chart(entries) { e in
                 BarMark(x: .value("수", e.count), y: .value("이름", e.name))
                     .foregroundStyle(e.color)
-                    .annotation(position: .trailing) { Text("\(e.count)").font(fonts.caption).foregroundStyle(.secondary) }
+                    .annotation(position: .trailing) { Text("\(e.count)").font(fonts.caption).foregroundStyle(Theme.fgMuted) }
             }
             .chartXAxis(.hidden)
             .chartYAxis {

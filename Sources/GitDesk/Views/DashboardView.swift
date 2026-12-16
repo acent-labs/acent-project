@@ -57,7 +57,7 @@ struct DashboardView: View {
 
                     Text("팔로업은 조회된 전체 프로젝트 카드 기준입니다. 기한은 프로젝트별 종료일 또는 반복 주기에서 가져옵니다.")
                         .font(fonts.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.fgMuted)
                 }
                 .padding(18)
             }
@@ -138,7 +138,7 @@ struct DashboardView: View {
             Button(expanded.contains(key) ? "접기" : "전체 \(count)건 보기") {
                 if !expanded.insert(key).inserted { expanded.remove(key) }
             }
-            .buttonStyle(.link).padding(10)
+            .buttonStyle(ACENTLinkButtonStyle()).padding(10)
         }
     }
 
@@ -173,10 +173,10 @@ struct RepoMiniRow: View {
                         Text("열린 PR \(repo.openPRs)")
                         Text("이슈 \(repo.openIssues)")
                     }
-                    .font(fonts.caption).foregroundStyle(.secondary)
+                    .font(fonts.caption).foregroundStyle(Theme.fgMuted)
                 }
                 Spacer()
-                Text(repo.pushed.map { Fmt.rel($0) + " 푸시" } ?? "").font(fonts.caption).foregroundStyle(.secondary)
+                Text(repo.pushed.map { Fmt.rel($0) + " 푸시" } ?? "").font(fonts.caption).foregroundStyle(Theme.fgMuted)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

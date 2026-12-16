@@ -48,6 +48,17 @@ final class TypographyTests: XCTestCase {
         }
     }
 
+    func testBundledBrandFontRegistersWithRegularAndSemiboldFaces() throws {
+        XCTAssertTrue(BrandFont.register())
+        XCTAssertTrue(BrandFont.register())
+        let regular = try XCTUnwrap(NSFont(name: "PretendardVariable-Regular", size: 16))
+        let semibold = try XCTUnwrap(NSFont(name: "PretendardVariable-SemiBold", size: 16))
+        XCTAssertEqual(regular.familyName, BrandFont.family)
+        XCTAssertEqual(semibold.familyName, BrandFont.family)
+        XCTAssertEqual(DeskFonts.choices.first?.id, "")
+        XCTAssertFalse(DeskFonts.choices.dropFirst().contains { NSFont(name: $0.id, size: 12)?.familyName == BrandFont.family })
+    }
+
     func testGanttDatesFitNarrowAndLongTimelines() {
         for size in DeskTextSize.allCases {
             let label = CGFloat(size.rawValue) * 3.5
