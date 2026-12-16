@@ -1,5 +1,5 @@
 import XCTest
-@testable import GitDesk
+@testable import ACENTProject
 
 private actor Fixture {
     let login: String

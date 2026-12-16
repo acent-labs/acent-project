@@ -33,9 +33,9 @@ build_sparkle_bundle() {
   if [[ "$mode" == test ]]; then flags+=(-Xswiftc -DGIT_DESK_SPARKLE_TEST); fi
   flags+=(-c release --scratch-path "$work/build")
   swift build "${flags[@]}"
-  bin="$(swift build "${flags[@]}" --show-bin-path)/GitDesk"
+  bin="$(swift build "${flags[@]}" --show-bin-path)/ACENTProject"
   mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources"
-  cp "$bin" "$contents/MacOS/GitDesk"
+  cp "$bin" "$contents/MacOS/ACENTProject"
   swift scripts/make-icon.swift "$work/AppIcon.iconset"
   iconutil -c icns "$work/AppIcon.iconset" -o "$contents/Resources/AppIcon.icns"
   ditto "$sdk/Sparkle.framework" "$contents/Frameworks/Sparkle.framework"
@@ -64,6 +64,26 @@ sign_sparkle_bundle() {
 
 verify_sparkle_bundle() {
   local app="$1" mode="$2"
+  local name="ACENT Project" executable=ACENTProject plist="$1/Contents/Info.plist"
+  case "${3:-current}" in
+    current) ;;
+    legacy-qa)
+      test "$mode" = developer-id
+      test "$(plutil -extract CFBundleIdentifier raw "$plist")" = app.git-desk.mac.sparkle-test
+      name="Git Desk"
+      executable=GitDesk
+      ;;
+    *) return 2 ;;
+  esac
+  local display="$name"
+  if [[ "$(plutil -extract CFBundleIdentifier raw "$plist")" == app.git-desk.mac.sparkle-test ]]; then
+    display="$name Sparkle Test"
+  fi
+  test "$(basename "$app")" = "$name.app"
+  test "$(plutil -extract CFBundleName raw "$plist")" = "$name"
+  test "$(plutil -extract CFBundleDisplayName raw "$plist")" = "$display"
+  test "$(plutil -extract CFBundleExecutable raw "$plist")" = "$executable"
+  test -x "$app/Contents/MacOS/$executable"
   local framework="$app/Contents/Frameworks/Sparkle.framework"
   local helpers="$framework/Versions/B" component
   local verify=(codesign --verify --strict --all-architectures)
@@ -72,8 +92,8 @@ verify_sparkle_bundle() {
     adhoc-test) test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = app.git-desk.mac.sparkle-test ;;
     *) return 2 ;;
   esac
-  otool -L "$app/Contents/MacOS/GitDesk" | grep -F '@rpath/Sparkle.framework/Versions/B/Sparkle '
-  otool -l "$app/Contents/MacOS/GitDesk" | grep -F 'path @executable_path/../Frameworks ('
+  otool -L "$app/Contents/MacOS/$executable" | grep -F '@rpath/Sparkle.framework/Versions/B/Sparkle '
+  otool -l "$app/Contents/MacOS/$executable" | grep -F 'path @executable_path/../Frameworks ('
   test -s "$app/Contents/Resources/Sparkle-LICENSE.txt"
   test "$(plutil -extract CFBundleShortVersionString raw "$framework/Resources/Info.plist")" = 2.11.0
   for component in "$helpers/XPCServices/Installer.xpc" "$helpers/XPCServices/Downloader.xpc" \

@@ -109,7 +109,7 @@ struct Sidebar: View {
         let open = (store.projects ?? []).filter { !$0.closed }
 
         List(selection: selection) {
-            Section("Git Desk") {
+            Section(AppIdentity.name) {
                 row("프로젝트 홈", systemImage: "square.grid.2x2.fill")
                     .tag(Selection.page(.home))
                 row("현황·팔로업", systemImage: "tray.full")
@@ -150,7 +150,7 @@ struct Sidebar: View {
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Git Desk  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
+                Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
                 if store.auth == .ready {
                     Text("\(store.login) · \(store.authLabel)")
                     let unknown = store.orgs.isEmpty && (store.projects == nil || store.projectsError != nil)
@@ -190,6 +190,7 @@ struct ConnectView: View {
 /// 인증 설정 (설정 창과 연결 화면에서 함께 씀)
 struct AuthSettings: View {
     @Environment(\.deskFonts) private var fonts
+    @Environment(\.openURL) private var openURL
     @Environment(AppStore.self) private var store
     @State private var pat = ""
     @State private var showOptions = false
@@ -224,7 +225,7 @@ struct AuthSettings: View {
                     }
                 case .waiting(let prompt):
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("브라우저에서 아래 코드를 입력하고 Git Desk 연결을 승인하세요. 코드는 다른 사람에게 보내지 마세요.")
+                        Text("GitHub에 아래 코드를 입력하고 앱 이름이 ‘\(AppIdentity.githubAppName)’인지 확인한 뒤 승인하세요. 코드는 다른 사람에게 보내지 마세요.")
                             .fixedSize(horizontal: false, vertical: true)
                         HStack {
                             Text(prompt.code).font(.system(size: fonts.points + 8, weight: .bold, design: .monospaced))
@@ -235,12 +236,21 @@ struct AuthSettings: View {
                         .padding(12)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                         HStack {
-                            Link(destination: GitHubDeviceFlow.verificationURL) {
+                            Button {
+                                store.openGitHubVerification(for: prompt) { openURL($0) }
+                            } label: {
                                 Label("GitHub에서 코드 입력", systemImage: "arrow.up.right.square")
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.large)
                             Button("취소") { store.cancelGitHubLogin() }
+                        }
+                        if let copied = store.deviceCodeCopied {
+                            Label(copied ? "코드를 복사했습니다." : "자동 복사에 실패했습니다. 위 코드를 직접 복사해 주세요.",
+                                  systemImage: copied ? "checkmark.circle" : "exclamationmark.triangle")
+                                .font(fonts.callout)
+                                .foregroundStyle(copied ? Palette.green : Palette.orange)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Text(GitHubDeviceFlow.verificationURL.absoluteString)
                             .font(fonts.caption).foregroundStyle(.secondary).textSelection(.enabled)
@@ -300,7 +310,7 @@ struct AuthSettings: View {
                 .disabled(store.signIn.busy || store.auth == .checking)
             }
             TypographySettings()
-            LabeledContent("Git Desk 버전", value: AppVersion.current)
+            LabeledContent("\(AppIdentity.name) 버전", value: AppVersion.current)
         }
         .formStyle(.grouped)
         .onAppear {

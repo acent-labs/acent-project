@@ -1,9 +1,36 @@
 import XCTest
-@testable import GitDesk
+@testable import ACENTProject
 
 final class UpdatePolicyTests: XCTestCase {
     private let feed = "https://github.com/acent-labs/git-desk/releases/latest/download/appcast.xml"
     private let archive = "https://github.com/acent-labs/git-desk/releases/download/v0.5.10/Git-Desk-0.5.10-macOS.zip"
+
+    func testProductNameAndPersistentIdentifiers() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Resources/Info.plist"))
+        let info = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        XCTAssertEqual(AppIdentity.name, "ACENT Project")
+        XCTAssertEqual(info["CFBundleName"] as? String, AppIdentity.name)
+        XCTAssertEqual(info["CFBundleDisplayName"] as? String, AppIdentity.name)
+        let registration = try XCTUnwrap(info["ACENTProjectGitHubAppName"] as? String)
+        XCTAssertEqual(AppIdentity.registrationName(registration), AppIdentity.name)
+        XCTAssertEqual(info["CFBundleExecutable"] as? String, AppIdentity.executable)
+        XCTAssertEqual(info["CFBundleIdentifier"] as? String, "app.git-desk.mac")
+        XCTAssertEqual(Auth.service, "app.git-desk.mac")
+        XCTAssertEqual(Auth.account, "github-token")
+        XCTAssertTrue(SnapshotStore.url.path.hasSuffix("/GitDesk/snapshots.json"))
+        XCTAssertNotNil(GitHubDeviceFlow.configured(info["GitDeskGitHubClientID"] as? String))
+    }
+
+    func testRenamedBundleKeepsInstalledUpdatersArchiveContract() throws {
+        let policy = try XCTUnwrap(UpdatePolicy(feed: feed))
+        let url = "https://github.com/acent-labs/git-desk/releases/download/v0.5.11/Git-Desk-0.5.11-macOS.zip"
+        let manual = url.replacingOccurrences(of: "Git-Desk-", with: "ACENT-Project-")
+        XCTAssertEqual(policy.archive(11), url)
+        XCTAssertTrue(policy.accepts(current: 10, build: "11", version: "0.5.11", archiveURL: url, length: 42))
+        XCTAssertFalse(policy.accepts(current: 10, build: "11", version: "0.5.11", archiveURL: manual, length: 42))
+    }
 
     func testCanonicalGitHubReleaseOnly() throws {
         let policy = try XCTUnwrap(UpdatePolicy(feed: feed))
@@ -34,6 +61,33 @@ final class UpdatePolicyTests: XCTestCase {
         XCTAssertNil(UpdatePolicy(feed: feed + "?auth=1"))
     }
 
+    func testOnlyTheTwoExactSignedReleaseRoutesAreAllowedDuringTransition() throws {
+        let newFeed = "https://github.com/acent-labs/acent-project/releases/latest/download/appcast.xml"
+        let newZip = "https://github.com/acent-labs/acent-project/releases/download/v0.5.10/ACENT-Project-0.5.10-macOS.zip"
+        let renamed = try XCTUnwrap(UpdatePolicy(repository: "acent-labs/acent-project"))
+        XCTAssertEqual(renamed.feed, newFeed)
+        XCTAssertEqual(renamed.archive(10), newZip)
+        for (source, target, alternate) in [(feed, archive, newZip), (newFeed, newZip, archive)] {
+            let locked = try XCTUnwrap(UpdatePolicy(feed: source))
+            XCTAssertTrue(locked.acceptsSignedUpdate(current: 9, build: "10", version: "0.5.10", archiveURL: target, length: 1))
+            XCTAssertFalse(locked.acceptsSignedUpdate(current: 9, build: "10", version: "0.5.10", archiveURL: alternate, length: 1))
+            let bridge = try XCTUnwrap(UpdatePolicy(feed: source, supportsRename: true))
+            XCTAssertTrue(bridge.acceptsSignedUpdate(current: 9, build: "10", version: "0.5.10", archiveURL: alternate, length: 1))
+            XCTAssertFalse(bridge.accepts(current: 9, build: "10", version: "0.5.10", archiveURL: alternate, length: 1))
+            XCTAssertFalse(bridge.acceptsSignedUpdate(current: 10, build: "10", version: "0.5.10", archiveURL: alternate, length: 1))
+            XCTAssertFalse(bridge.acceptsSignedUpdate(current: 9, build: "10", version: "0.5.10", archiveURL: target, length: 0))
+            for bad in [archive.replacingOccurrences(of: "Git-Desk-", with: "ACENT-Project-"),
+                        newZip.replacingOccurrences(of: "ACENT-Project-", with: "Git-Desk-"),
+                        newZip.replacingOccurrences(of: "github.com", with: "github.com.example.org"),
+                        newZip + "?token=x", newZip + "#x", newZip.replacingOccurrences(of: "https:", with: "http:")] {
+                XCTAssertFalse(bridge.acceptsSignedUpdate(current: 9, build: "10", version: "0.5.10", archiveURL: bad, length: 1))
+            }
+        }
+        XCTAssertNil(UpdatePolicy(repository: "another/acent-project"))
+        XCTAssertNil(UpdatePolicy(feed: newFeed + "?test"))
+        XCTAssertNil(UpdatePolicy(feed: newFeed.replacingOccurrences(of: "github.com", with: "github.com@other.example")))
+    }
+
     func testBuildNumbersAreCanonicalAndStrictlyIncreasing() throws {
         let policy = try XCTUnwrap(UpdatePolicy(feed: feed))
         XCTAssertEqual(UpdatePolicy.releaseBuild(tag: "v0.5.9", previous: 8), 9)
@@ -59,6 +113,12 @@ final class UpdatePolicyTests: XCTestCase {
         let config = try XCTUnwrap(UpdatePolicy.configuration(info))
         XCTAssertEqual(config.build, 9)
         XCTAssertEqual(config.policy.archive(10), archive)
+        XCTAssertEqual(config.policy.allowedUpdateRepositories, [UpdatePolicy.legacyRepository])
+        var bridge = info
+        bridge["ACENTProjectRepositoryTransition"] = true
+        XCTAssertEqual(UpdatePolicy.configuration(bridge)?.policy.allowedUpdateRepositories, UpdatePolicy.repositories)
+        bridge["SURequireSignedFeed"] = false
+        XCTAssertNil(UpdatePolicy.configuration(bridge))
         for (key, value) in info {
             var changed = info
             changed[key] = nil

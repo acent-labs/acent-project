@@ -1,5 +1,4 @@
 #!/bin/bash
-# "Git Desk.app" 을 build/ 에 만듭니다. 사용: ./scripts/make-app.sh [--install]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 base=c5969c652d5579b85eec314d507e1327ff73f127
@@ -17,12 +16,12 @@ if ! [[ "$build" =~ ^[1-9][0-9]*$ ]]; then
   exit 1
 fi
 version="0.5.$build"
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/GitDesk"
-APP="build/Git Desk.app"
+swift build --disable-automatic-resolution -c release --product ACENTProject
+BIN="$(swift build --disable-automatic-resolution -c release --show-bin-path)/ACENTProject"
+APP="build/ACENT Project.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/GitDesk"
+cp "$BIN" "$APP/Contents/MacOS/ACENTProject"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 plutil -replace CFBundleShortVersionString -string "$version" "$APP/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$build" "$APP/Contents/Info.plist"
@@ -31,10 +30,16 @@ if [ ! -f build/AppIcon.icns ]; then
   iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
 fi
 cp build/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-codesign --force --deep -s - "$APP"
+codesign --force --deep --timestamp=none -s - "$APP"
+codesign --verify --deep --strict "$APP"
 echo "$APP · $version"
 if [ "${1:-}" = "--install" ]; then
-  rm -rf "/Applications/Git Desk.app"
-  cp -R "$APP" /Applications/
-  echo "설치됨: /Applications/Git Desk.app"
+  for existing in "/Applications/Git Desk.app" "/Applications/ACENT Project.app"; do
+    if [[ -e "$existing" || -L "$existing" ]]; then
+      echo "기존 앱을 보존하기 위해 설치를 중단했습니다. $existing" >&2
+      exit 1
+    fi
+  done
+  ditto "$APP" "/Applications/ACENT Project.app"
+  echo "설치됨: /Applications/ACENT Project.app"
 fi

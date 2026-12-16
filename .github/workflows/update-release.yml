@@ -1,4 +1,4 @@
-name: Git Desk signed update
+name: ACENT Project signed update
 
 on:
   push:
@@ -14,7 +14,8 @@ concurrency:
 jobs:
   release:
     if: >-
-      github.repository == 'acent-labs/git-desk' &&
+      github.repository_id == '1495895085' &&
+      (github.repository == 'acent-labs/git-desk' || github.repository == 'acent-labs/acent-project') &&
       github.event.repository.private == false &&
       vars.GIT_DESK_UPDATES_ENABLED == 'true' &&
       github.ref_type == 'tag' && github.ref_protected
@@ -50,7 +51,7 @@ jobs:
           test -n "$UPDATE_PUBLIC_KEY"
           repo="repos/$GITHUB_REPOSITORY"
           test "$(gh api "$repo" --jq .visibility)" = public
-          work="$(mktemp -d "$RUNNER_TEMP/gitdesk-verify.XXXXXXXX")"
+          work="$(mktemp -d "$RUNNER_TEMP/acent-project-verify.XXXXXXXX")"
           trap 'rm -rf "$work"' EXIT
           printf '%s' "$UPDATE_PUBLIC_KEY" > "$work/verify.pub"
           gh api --paginate "$repo/releases?per_page=100" --jq '.[] | {id,tag_name,draft,prerelease}' > "$work/releases"
@@ -58,9 +59,9 @@ jobs:
           previous="$(jq -sr '[.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v0\\.5\\.[1-9][0-9]{0,3}$")) | split(".")[2] | tonumber] + [9] | max' "$work/releases")"
           swiftc -parse-as-library Sources/GitDesk/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
           release=("$GITHUB_REPOSITORY" "$RELEASE_TAG" "$previous")
-          "$work/check" plan "${release[@]}"
+          plan="$("$work/check" plan "${release[@]}")"
           feed="$work/appcast.xml"
-          zip="$work/Git-Desk-${RELEASE_TAG#v}-macOS.zip"
+          zip="$work/${plan##*/}"
           gh api "$repo/releases/$draft" > "$work/draft.json"
           jq -e '.draft and (.assets|length == 2)' "$work/draft.json" >/dev/null
           for asset in "$zip" "$feed"; do
@@ -71,7 +72,7 @@ jobs:
           done
           "$work/check" verify-asset "${release[@]}" "$work/verify.pub" "$feed" "$zip"
           ditto -x -k "$zip" "$work/extracted"
-          app="$work/extracted/Git Desk.app"
+          app="$work/extracted/ACENT Project.app"
           source scripts/sparkle-bundle.sh
           verify_sparkle_bundle "$app" developer-id
           bash scripts/verify-update-app.sh "$app" "${RELEASE_TAG##*.}"

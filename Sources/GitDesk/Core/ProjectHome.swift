@@ -88,6 +88,21 @@ struct HomeProject: Identifiable {
     func count(_ metric: HomeMetric) -> Int { counts[metric, default: 0] }
 }
 
+struct RepositoryRename: Equatable {
+    static let nodeID = "R_kgDOWSmMLQ"
+    let current: String
+
+    init?(repositories: [Repo]) {
+        let matches = repositories.filter { UpdatePolicy.repositories.contains($0.nwo.lowercased()) }
+        guard matches.count == 1, let repo = matches.first, repo.id == Self.nodeID else { return nil }
+        current = repo.nwo
+    }
+
+    func resolve(_ value: String) -> String {
+        UpdatePolicy.repositories.contains(value.lowercased()) ? current : value
+    }
+}
+
 struct HomeFilter: Codable, Equatable {
     var projectID = ""
     var metric: HomeMetric = .open
@@ -145,7 +160,21 @@ final class HomePreferences {
     }
 
     var pins: Set<String> { settings.pins }
-    var views: [SavedHomeView] { settings.views }
+    private(set) var repositoryRename: RepositoryRename?
+
+    func reconcileRepositories(_ repositories: [Repo]) {
+        repositoryRename = RepositoryRename(repositories: repositories)
+        if let repositoryRename { filter.repo = repositoryRename.resolve(filter.repo) }
+    }
+
+    var views: [SavedHomeView] {
+        guard let repositoryRename else { return settings.views }
+        return settings.views.map { saved in
+            var value = saved.filter
+            value.repo = repositoryRename.resolve(value.repo)
+            return SavedHomeView(id: saved.id, name: saved.name, filter: value)
+        }
+    }
     var checked: [String: Date] { settings.checked }
 
     func togglePin(_ id: String) {
@@ -170,6 +199,7 @@ final class HomePreferences {
 
     func open(_ value: HomeFilter) {
         filter = value
+        if let repositoryRename { filter.repo = repositoryRename.resolve(value.repo) }
         showWork = true
     }
 }

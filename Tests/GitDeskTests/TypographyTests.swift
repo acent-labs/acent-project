@@ -1,6 +1,6 @@
 import SwiftUI
 import XCTest
-@testable import GitDesk
+@testable import ACENTProject
 
 @MainActor
 final class TypographyTests: XCTestCase {
@@ -10,7 +10,7 @@ final class TypographyTests: XCTestCase {
         var body: some View {
             VStack {
                 Text("프로젝트 홈")
-                Text("Git Desk #128").font(fonts.caption)
+                Text("\(AppIdentity.name) #128").font(fonts.caption)
             }
             .fixedSize()
         }

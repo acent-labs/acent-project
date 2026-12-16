@@ -1,5 +1,5 @@
 import XCTest
-@testable import GitDesk
+@testable import ACENTProject
 
 private actor PullAccessServer {
     enum Mode {

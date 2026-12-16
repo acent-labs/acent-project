@@ -1,7 +1,7 @@
 #if GIT_DESK_UPDATER
 import Sparkle
 import XCTest
-@testable import GitDesk
+@testable import ACENTProject
 
 @MainActor
 final class SparkleIntegrationTests: XCTestCase {
@@ -9,7 +9,7 @@ final class SparkleIntegrationTests: XCTestCase {
         let framework = Bundle(for: SPUUpdater.self)
         XCTAssertEqual(framework.bundleIdentifier, "org.sparkle-project.Sparkle")
         XCTAssertEqual(framework.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, "2.11.0")
-        let delegate = GitDeskUpdater()
+        let delegate = ACENTProjectUpdater()
         let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: delegate, userDriverDelegate: nil)
         XCTAssertTrue(delegate.responds(to: #selector(SPUUpdaterDelegate.feedURLString(for:))))
         XCTAssertTrue(delegate.responds(to: #selector(SPUUpdaterDelegate.updater(_:shouldProceedWithUpdate:updateCheck:))))
@@ -17,7 +17,7 @@ final class SparkleIntegrationTests: XCTestCase {
     }
 
     func testUnconfiguredBuildNeverStartsUpdateChecks() async {
-        let updater = GitDeskUpdater()
+        let updater = ACENTProjectUpdater()
         updater.start()
         updater.check()
         XCTAssertFalse(updater.canCheck)

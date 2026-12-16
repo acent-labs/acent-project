@@ -70,18 +70,22 @@ class ReviewTests(unittest.TestCase):
         self.assertTrue((self.dest / "submit-attempt.json").exists())
         return subprocess.CompletedProcess(command, self.rc, json.dumps(self.result).encode(), b"mock diagnostic")
 
-    def prepare(self, kind):
+    def prepare(self, kind, repository=review.REPO, **overrides):
         source = self.root / "fixture.zip"
         info = dict(CFBundleIdentifier=review.BUNDLE if kind == "candidate" else review.QA,
+                    CFBundleName="ACENT Project", CFBundleExecutable="ACENTProject",
+                    CFBundleDisplayName="ACENT Project" if kind == "candidate" else "ACENT Project Sparkle Test",
                     CFBundleShortVersionString="0.5.9", CFBundleVersion="9",
                     GitDeskSourceCommit=self.commit, GitDeskPreviousBuild="8")
         if kind == "candidate":
-            info.update(SUFeedURL=review.FEED, SUPublicEDKey="mock", SURequireSignedFeed=True,
+            info.update(SUFeedURL=f"https://github.com/{repository}/releases/latest/download/appcast.xml",
+                        SUPublicEDKey="mock", SURequireSignedFeed=True,
                         SURequireFeedBundleIdentifier=True, SUVerifyUpdateBeforeExtraction=True,
                         SUEnableAutomaticChecks=True, SUAutomaticallyUpdate=False, SUAllowsAutomaticUpdates=False)
+        info.update(overrides)
         with zipfile.ZipFile(source, "w") as z:
-            z.writestr("Git Desk.app/Contents/Info.plist", plistlib.dumps(info))
-        review.main(["stage", kind, self.tag, "8", self.commit, str(source)])
+            z.writestr("ACENT Project.app/Contents/Info.plist", plistlib.dumps(info))
+        review.main(["stage", kind, self.tag, "8", self.commit, str(source), repository])
         self.digest = review.sha(source)
         self.dest = review.location(self.tag, self.digest)
         self.archive = self.dest / review.NAMES[kind]
@@ -114,11 +118,39 @@ class ReviewTests(unittest.TestCase):
         self.blocked(lambda: self.invoke("finalize"))
         self.answer.assert_not_called()
 
+    def testDefaultLocalReviewUsesCurrentRepository(self):
+        self.prepare("local")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(review, "ROOT", Path(tmp).resolve()):
+            review.stage("local", self.tag, "8", self.commit, self.archive)
+            record = review.read(review.location(self.tag, self.digest) / "review.json")
+            self.assertEqual(record["repository"], "acent-labs/acent-project")
+            self.assertFalse(record["can_request_notarization"])
+        self.request.assert_not_called()
+
+    def testRenamedAppMustKeepItsIdentityAndExpectedNames(self):
+        for key, value in [("CFBundleIdentifier", "app.acent-project.mac"),
+                           ("CFBundleExecutable", "GitDesk"),
+                           ("CFBundleDisplayName", "ACENT Project Sparkle Test"),
+                           ("CFBundleName", "Git Desk")]:
+            with self.subTest(key=key):
+                self.blocked(lambda: self.prepare("candidate", **{key: value}))
+
     def testMissingActionHashOrProfile(self):
         for args in [[], ["submit", self.tag], ["approved-release", self.tag, self.digest],
                      ["submit", self.tag, "a" * 63], ["submit", "../outside", self.digest]]:
             self.blocked(lambda: review.main(args))
         os.environ.clear()
+        self.blocked()
+        self.answer.assert_not_called()
+
+    def testRepositoryMustMatchSignedFeedAndReviewRecord(self):
+        self.blocked(lambda: self.prepare("candidate", "acent-labs/other"))
+        self.blocked(lambda: self.prepare("candidate", review.RENAMED_REPO,
+                                         SUFeedURL=f"https://github.com/{review.REPO}/releases/latest/download/appcast.xml"))
+        meta = self.dest / "review.json"
+        data = review.read(meta)
+        data["repository"] = review.RENAMED_REPO
+        meta.write_text(json.dumps(data))
         self.blocked()
         self.answer.assert_not_called()
 
@@ -139,12 +171,12 @@ class ReviewTests(unittest.TestCase):
         self.blocked()
 
     def testPathTraversalSymlinkAndDuplicateStageAreRefused(self):
-        for name in ["../outside", "Other.app/Contents/file", "/absolute"]:
+        for name in ["../outside", "Other.app/Contents/file", "Git Desk.app/Contents/file", "/absolute"]:
             invalid = self.root / "invalid.zip"
             with zipfile.ZipFile(invalid, "w") as z:
                 z.writestr(name, b"fixture")
             self.blocked(lambda: review.unpack(invalid, self.root / "expanded"))
-        self.blocked(lambda: review.stage("candidate", self.tag, "8", self.commit, self.archive))
+        self.blocked(lambda: review.stage("candidate", self.tag, "8", self.commit, self.archive, review.REPO))
         link = self.root / "outside"
         link.mkdir()
         self.dest.rename(self.root / "actual")
@@ -235,6 +267,13 @@ class ReviewTests(unittest.TestCase):
         self.answer.assert_not_called()
 
     def testFinalizeRequiresSeparateConfirmationAndUsesOriginalPayload(self):
+        self.verifyFinalization("acent-labs/git-desk", "Git-Desk")
+
+    def testNewRepositoryUsesNewReleasePaths(self):
+        self.prepare("candidate", "acent-labs/acent-project")
+        self.verifyFinalization("acent-labs/acent-project", "ACENT-Project")
+
+    def verifyFinalization(self, repository, prefix):
         self.invoke()
         os.environ["GIT_DESK_SPARKLE_ARCHIVE"] = "fixture"
         actions = []
@@ -249,7 +288,10 @@ class ReviewTests(unittest.TestCase):
             elif args[0] == "/usr/bin/ditto" and args[1] == "-x" and args[-1].name == "contents":
                 return self.offline(*args, **options)
             elif Path(args[0]).name == "generate_appcast":
+                self.assertEqual(args[-2], f"https://github.com/{repository}/releases/download/{self.tag}/")
                 (args[-1] / "appcast.xml").write_bytes(b"signed-feed")
+            elif args[1] == "verify":
+                self.assertEqual(args[2], repository)
             elif args[0] == "git":
                 return self.offline(*args, **options)
             return b""
@@ -262,7 +304,11 @@ class ReviewTests(unittest.TestCase):
             self.invoke("finalize")
             self.assertEqual(actions, ["staple", "validate", "validate"])
             output = self.root / "build" / "updates" / self.tag
-            self.assertEqual((output / "Git-Desk-0.5.9-macOS.zip").read_bytes(), b"stapled")
+            self.assertEqual((output / f"{prefix}-0.5.9-macOS.zip").read_bytes(), b"stapled")
+            if repository == review.REPO:
+                self.assertEqual((output / "manual" / "ACENT-Project-0.5.9-macOS.zip").read_bytes(), b"stapled")
+            else:
+                self.assertFalse((output / "manual").exists())
             self.assertEqual((output / "appcast.xml").read_bytes(), b"signed-feed")
             self.assertEqual(review.sha(self.archive), self.digest)
             with self.assertRaises(review.Rejected):

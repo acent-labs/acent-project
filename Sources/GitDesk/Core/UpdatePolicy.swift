@@ -7,14 +7,23 @@ struct UpdatePolicy {
     static let bundleID = "app.git-desk.mac"
     #endif
     static let minimumBuild = 9
-    let repository = "acent-labs/git-desk"
+    static let legacyRepository = "acent-labs/git-desk"
+    static let renamedRepository = "acent-labs/acent-project"
+    static let repositories = [legacyRepository, renamedRepository]
+    let repository: String
+    private let supportsRename: Bool
 
     init?(repository: String) {
-        guard repository == self.repository else { return nil }
+        guard Self.repositories.contains(repository) else { return nil }
+        self.repository = repository
+        supportsRename = false
     }
 
-    init?(feed: String) {
-        guard feed == self.feed else { return nil }
+    init?(feed: String, supportsRename: Bool = false) {
+        guard let policy = Self.repositories.compactMap({ Self(repository: $0) }).first(where: { $0.feed == feed })
+        else { return nil }
+        repository = policy.repository
+        self.supportsRename = supportsRename
     }
 
     var feed: String { "https://github.com/\(repository)/releases/latest/download/appcast.xml" }
@@ -34,7 +43,17 @@ struct UpdatePolicy {
 
     func archive(_ build: Int) -> String {
         let version = Self.version(build)
-        return "https://github.com/\(repository)/releases/download/v\(version)/Git-Desk-\(version)-macOS.zip"
+        let product = repository == Self.legacyRepository ? "Git-Desk" : "ACENT-Project"
+        return "https://github.com/\(repository)/releases/download/v\(version)/\(product)-\(version)-macOS.zip"
+    }
+
+    var allowedUpdateRepositories: [String] { supportsRename ? Self.repositories : [repository] }
+
+    func acceptsSignedUpdate(current: Int, build: String, version: String, archiveURL: String, length: UInt64) -> Bool {
+        allowedUpdateRepositories.contains { name in
+            Self(repository: name)?.accepts(current: current, build: build, version: version,
+                                           archiveURL: archiveURL, length: length) == true
+        }
     }
 
     func accepts(current: Int, build: String, version: String, archiveURL: String, length: UInt64) -> Bool {
@@ -44,10 +63,11 @@ struct UpdatePolicy {
     }
 
     static func configuration(_ info: [String: Any]) -> (policy: Self, build: Int)? {
+        let supportsRename = info["ACENTProjectRepositoryTransition"] as? Bool == true
         guard info["CFBundleIdentifier"] as? String == bundleID,
               let number = info["CFBundleVersion"] as? String, let current = build(number),
               current >= minimumBuild, info["CFBundleShortVersionString"] as? String == version(current),
-              let url = info["SUFeedURL"] as? String, let policy = Self(feed: url),
+              let url = info["SUFeedURL"] as? String, let policy = Self(feed: url, supportsRename: supportsRename),
               info["SURequireSignedFeed"] as? Bool == true,
               info["SURequireFeedBundleIdentifier"] as? Bool == true,
               info["SUVerifyUpdateBeforeExtraction"] as? Bool == true,

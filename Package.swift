@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "GitDesk",
+    name: "ACENTProject",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "GitDesk", path: "Sources/GitDesk"),
-        .testTarget(name: "GitDeskTests", dependencies: ["GitDesk"])
+        .executableTarget(name: "ACENTProject", path: "Sources/GitDesk"),
+        .testTarget(name: "ACENTProjectTests", dependencies: ["ACENTProject"], path: "Tests/GitDeskTests")
     ]
 )
