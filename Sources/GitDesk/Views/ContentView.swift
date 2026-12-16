@@ -84,7 +84,7 @@ struct Sidebar: View {
     static let minWidth: CGFloat = 200
     static let logoInset: CGFloat = 16
 
-    static func logoCapHeight(_ bodyPoints: CGFloat) -> CGFloat { bodyPoints * 0.5 }
+    static func logoCapHeight(_ bodyPoints: CGFloat) -> CGFloat { min(bodyPoints * 0.625, 10) }
 
     @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
@@ -127,68 +127,72 @@ struct Sidebar: View {
         let hot = (store.dash?.review.count ?? 0) + store.failingRepos.count + fu.late.count
         let open = (store.projects ?? []).filter { !$0.closed }
 
-        ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
-                row("프로젝트 홈", icon: .home, tag: .page(.home))
-                row("현황·팔로업", icon: .dashboard, count: hot, tag: .page(.dashboard))
-                row("이슈", icon: .issues, tag: .page(.issues))
-                row("저장소", icon: .repos, count: store.repos?.count ?? 0, tag: .page(.repos))
-                if !store.home.views.isEmpty {
-                    SidebarSection(title: "저장한 보기")
-                    ForEach(store.home.views) { view in
-                        row(view.name, icon: .savedView, tag: .saved(view.id))
-                            .contextMenu {
-                                Button("보기 삭제") { store.home.remove(view.id) }
-                            }
-                    }
-                }
-                SidebarSection(title: "프로젝트")
-                if store.projects == nil, store.auth == .ready {
-                    Text("불러오는 중").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
-                } else if let err = store.projectsError, open.isEmpty {
-                    Text(err).font(fonts.caption).foregroundStyle(Theme.danger).padding(.horizontal, 10)
-                } else if open.isEmpty {
-                    Text("열린 프로젝트가 없습니다").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
-                }
-                ForEach(open) { p in
-                    row(p.title, icon: .project, tag: .page(.project(p.id)))
-                        .help("\(p.owner) · 항목 \(p.itemCount)")
-                }
-            }
-            .padding(.horizontal, Space.md)
-            .padding(.bottom, Space.lg)
-        }
-        .scrollIndicators(.never)
-        .background(Theme.bgGrayTint)
-        .overlay(alignment: .trailing) { BorderLineVertical() }
-        .safeAreaInset(edge: .top, spacing: 0) {
+        VStack(spacing: 0) {
             ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Self.logoInset + 6)
                 .padding(.top, 4)
                 .padding(.bottom, Space.lg)
-                .background(Theme.bgGrayTint)
+            ScrollView {
+                navigation(hot: hot, open: open)
+            }
+            .scrollIndicators(.never)
+            footer
         }
-        .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
-                if store.auth == .ready {
-                    Text("\(store.login) · \(store.authLabel)")
-                    let unknown = store.orgs.isEmpty && (store.projects == nil || store.projectsError != nil)
-                    let organizationCount = unknown ? "조직 미확인" : "조직 \(store.orgs.count)곳"
-                    Text(organizationCount + " · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))
-                    if !store.hasProjectScope {
-                        Text("프로젝트 권한 없음 (설정 참고)").foregroundStyle(Theme.warning)
-                    }
+        .background(Theme.bgGrayTint.ignoresSafeArea())
+        .overlay(alignment: .trailing) { BorderLineVertical() }
+    }
+
+    private func navigation(hot: Int, open: [ProjectSummary]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            row("프로젝트 홈", icon: .home, tag: .page(.home))
+            row("현황·팔로업", icon: .dashboard, count: hot, tag: .page(.dashboard))
+            row("이슈", icon: .issues, tag: .page(.issues))
+            row("저장소", icon: .repos, count: store.repos?.count ?? 0, tag: .page(.repos))
+            if !store.home.views.isEmpty {
+                SidebarSection(title: "저장한 보기")
+                ForEach(store.home.views) { view in
+                    row(view.name, icon: .savedView, tag: .saved(view.id))
+                        .contextMenu {
+                            Button("보기 삭제") { store.home.remove(view.id) }
+                        }
                 }
             }
-            .font(fonts.caption)
-            .foregroundStyle(Theme.fgMuted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Space.xl).padding(.vertical, Space.md)
-            .background(Theme.bgGrayTint)
-            .overlay(alignment: .top) { BorderLine() }
+            SidebarSection(title: "프로젝트")
+            if store.projects == nil, store.auth == .ready {
+                Text("불러오는 중").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
+            } else if let err = store.projectsError, open.isEmpty {
+                Text(err).font(fonts.caption).foregroundStyle(Theme.danger).padding(.horizontal, 10)
+            } else if open.isEmpty {
+                Text("열린 프로젝트가 없습니다").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
+            }
+            ForEach(open) { p in
+                row(p.title, icon: .project, tag: .page(.project(p.id)))
+                    .help("\(p.owner) · 항목 \(p.itemCount)")
+            }
         }
+        .padding(.horizontal, Space.md)
+        .padding(.bottom, Space.lg)
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
+            if store.auth == .ready {
+                Text("\(store.login) · \(store.authLabel)")
+                let unknown = store.orgs.isEmpty && (store.projects == nil || store.projectsError != nil)
+                let organizationCount = unknown ? "조직 미확인" : "조직 \(store.orgs.count)곳"
+                Text(organizationCount + " · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))
+                if !store.hasProjectScope {
+                    Text("프로젝트 권한 없음 (설정 참고)").foregroundStyle(Theme.warning)
+                }
+            }
+        }
+        .font(fonts.caption)
+        .foregroundStyle(Theme.fgMuted)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Space.xl).padding(.vertical, Space.md)
+        .overlay(alignment: .top) { BorderLine() }
     }
 }
 
