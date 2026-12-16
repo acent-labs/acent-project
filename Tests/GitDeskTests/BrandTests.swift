@@ -43,7 +43,7 @@ final class BrandTests: XCTestCase {
             XCTAssertLessThan(size.height, CGFloat(textSize.rawValue), "\(textSize)")
         }
         let standard = ACENTProjectWordmark.size(capHeight: Sidebar.logoCapHeight(CGFloat(DeskTextSize.standard.rawValue)))
-        XCTAssertLessThan(standard.width, 197 * 0.7)
+        XCTAssertEqual(standard.height, 10, accuracy: 0.01)
     }
 
     func testSidebarIconsExistAndShareOutlineStyle() {

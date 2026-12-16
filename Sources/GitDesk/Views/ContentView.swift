@@ -25,6 +25,7 @@ struct ContentView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 SettingsLink { Label("설정", systemImage: "gearshape") }
+                    .buttonStyle(.automatic)
                     .help("설정 (⌘,)")
             }
             ToolbarItem(placement: .primaryAction) {
@@ -33,6 +34,7 @@ struct ContentView: View {
                 } label: {
                     if store.isRefreshing { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
                 }
+                .buttonStyle(.automatic)
                 .help("새로고침 (⌘R)")
                 .disabled(store.auth != .ready || store.isRefreshing)
             }
@@ -82,21 +84,14 @@ struct Sidebar: View {
     static let minWidth: CGFloat = 200
     static let logoInset: CGFloat = 16
 
-    static func logoCapHeight(_ bodyPoints: CGFloat) -> CGFloat { bodyPoints * 0.5 }
+    static func logoCapHeight(_ bodyPoints: CGFloat) -> CGFloat { min(bodyPoints * 0.625, 10) }
 
     @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
 
-    /// 사이드바는 콘텐츠보다 한 단계 낮춘다: 아이콘은 한 계열(외곽선 SF Symbols)·한 굵기·한 색(보조 회색)
-    private func row(_ title: String, icon: SidebarIcon) -> some View {
-        Label {
-            Text(title).font(fonts.body).lineLimit(1)
-        } icon: {
-            Image(systemName: icon.rawValue)
-                .symbolRenderingMode(.monochrome)
-                .font(.system(size: fonts.points - 2, weight: .regular))
-                .foregroundStyle(.secondary)
-                .frame(width: fonts.points + 2)
+    private func row(_ title: String, icon: SidebarIcon, count: Int? = nil, tag: Selection) -> some View {
+        SidebarRow(title: title, icon: icon, count: count, selected: selection.wrappedValue == tag) {
+            selection.wrappedValue = tag
         }
     }
 
@@ -132,71 +127,129 @@ struct Sidebar: View {
         let hot = (store.dash?.review.count ?? 0) + store.failingRepos.count + fu.late.count
         let open = (store.projects ?? []).filter { !$0.closed }
 
-        List(selection: selection) {
-            Section {
-                row("프로젝트 홈", icon: .home)
-                    .tag(Selection.page(.home))
-                row("현황·팔로업", icon: .dashboard)
-                    .badge(hot)
-                    .tag(Selection.page(.dashboard))
-                row("이슈", icon: .issues)
-                    .tag(Selection.page(.issues))
-                row("저장소", icon: .repos)
-                    .badge(store.repos?.count ?? 0)
-                    .tag(Selection.page(.repos))
-            }
-            if !store.home.views.isEmpty {
-                Section("저장한 보기") {
-                    ForEach(store.home.views) { view in
-                        row(view.name, icon: .savedView)
-                            .tag(Selection.saved(view.id))
-                            .contextMenu {
-                                Button("보기 삭제") { store.home.remove(view.id) }
-                            }
-                    }
-                }
-            }
-            Section("프로젝트") {
-                if store.projects == nil, store.auth == .ready {
-                    Text("불러오는 중").foregroundStyle(.secondary)
-                } else if let err = store.projectsError, open.isEmpty {
-                    Text(err).font(fonts.caption).foregroundStyle(Palette.red)
-                } else if open.isEmpty {
-                    Text("열린 프로젝트가 없습니다").foregroundStyle(.secondary)
-                }
-                ForEach(open) { p in
-                    row(p.title, icon: .project)
-                        .help("\(p.owner) · 항목 \(p.itemCount)")
-                        .tag(Selection.page(.project(p.id)))
-                }
-            }
-        }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .top, spacing: 0) {
+        VStack(spacing: 0) {
             ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Self.logoInset)
+                .padding(.horizontal, Self.logoInset + 6)
                 .padding(.top, 4)
-                .padding(.bottom, 10)
+                .padding(.bottom, Space.lg)
+            ScrollView {
+                navigation(hot: hot, open: open)
+            }
+            .scrollIndicators(.never)
+            footer
         }
-        .safeAreaInset(edge: .bottom) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
-                if store.auth == .ready {
-                    Text("\(store.login) · \(store.authLabel)")
-                    let unknown = store.orgs.isEmpty && (store.projects == nil || store.projectsError != nil)
-                    let organizationCount = unknown ? "조직 미확인" : "조직 \(store.orgs.count)곳"
-                    Text(organizationCount + " · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))
-                    if !store.hasProjectScope {
-                        Text("프로젝트 권한 없음 (설정 참고)").foregroundStyle(Palette.orange)
-                    }
+        .background(Theme.bgGrayTint.ignoresSafeArea())
+        .overlay(alignment: .trailing) { BorderLineVertical() }
+    }
+
+    private func navigation(hot: Int, open: [ProjectSummary]) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            row("프로젝트 홈", icon: .home, tag: .page(.home))
+            row("현황·팔로업", icon: .dashboard, count: hot, tag: .page(.dashboard))
+            row("이슈", icon: .issues, tag: .page(.issues))
+            row("저장소", icon: .repos, count: store.repos?.count ?? 0, tag: .page(.repos))
+            if !store.home.views.isEmpty {
+                SidebarSection(title: "저장한 보기")
+                ForEach(store.home.views) { view in
+                    row(view.name, icon: .savedView, tag: .saved(view.id))
+                        .contextMenu {
+                            Button("보기 삭제") { store.home.remove(view.id) }
+                        }
                 }
             }
-            .font(fonts.caption)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
+            SidebarSection(title: "프로젝트")
+            if store.projects == nil, store.auth == .ready {
+                Text("불러오는 중").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
+            } else if let err = store.projectsError, open.isEmpty {
+                Text(err).font(fonts.caption).foregroundStyle(Theme.danger).padding(.horizontal, 10)
+            } else if open.isEmpty {
+                Text("열린 프로젝트가 없습니다").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
+            }
+            ForEach(open) { p in
+                row(p.title, icon: .project, tag: .page(.project(p.id)))
+                    .help("\(p.owner) · 항목 \(p.itemCount)")
+            }
         }
+        .padding(.horizontal, Space.md)
+        .padding(.bottom, Space.lg)
+    }
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
+            if store.auth == .ready {
+                Text("\(store.login) · \(store.authLabel)")
+                let unknown = store.orgs.isEmpty && (store.projects == nil || store.projectsError != nil)
+                let organizationCount = unknown ? "조직 미확인" : "조직 \(store.orgs.count)곳"
+                Text(organizationCount + " · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))
+                if !store.hasProjectScope {
+                    Text("프로젝트 권한 없음 (설정 참고)").foregroundStyle(Theme.warning)
+                }
+            }
+        }
+        .font(fonts.caption)
+        .foregroundStyle(Theme.fgMuted)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Space.xl).padding(.vertical, Space.md)
+        .overlay(alignment: .top) { BorderLine() }
+    }
+}
+
+private struct SidebarSection: View {
+    let title: String
+
+    var body: some View {
+        Eyebrow(title)
+            .padding(.horizontal, 10)
+            .padding(.top, Space.lg)
+            .padding(.bottom, Space.xs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct SidebarRow: View {
+    @Environment(\.deskFonts) private var fonts
+    let title: String
+    let icon: SidebarIcon
+    var count: Int?
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: icon.rawValue)
+                    .symbolRenderingMode(.monochrome)
+                    .font(.system(size: fonts.px(14), weight: .regular))
+                    .foregroundStyle(selected ? Theme.accent : Theme.fgMuted)
+                    .frame(width: fonts.px(16))
+                Text(title)
+                    .font(selected ? fonts.font(14, .semibold) : fonts.callout)
+                    .foregroundStyle(Theme.fg)
+                    .lineLimit(1)
+                Spacer(minLength: Space.xs)
+                if let count, count > 0 {
+                    Text("\(count)")
+                        .font(.system(size: fonts.px(11), weight: .regular, design: .monospaced))
+                        .foregroundStyle(Theme.fgMuted)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background {
+                RoundedRectangle(cornerRadius: Radius.md)
+                    .fill(selected ? Theme.navActive : (hovering ? Theme.hoverFill : .clear))
+                    .acentShadow(selected ? .xs : ShadowToken(y: 0, blur: 0, alpha: 0))
+            }
+            .contentShape(RoundedRectangle(cornerRadius: Radius.md))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(Motion.fast, value: hovering)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -211,8 +264,8 @@ struct ConnectView: View {
                 .padding(.bottom, 8)
             Text("저장소와 프로젝트를 한 창에서").font(fonts.title)
             Text("저장한 이슈와 댓글, 프로젝트 상태는 GitHub에 반영됩니다.")
-                .foregroundStyle(.secondary)
-            if !message.isEmpty { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.orange) }
+                .foregroundStyle(Theme.fgMuted)
+            if !message.isEmpty { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
             AuthSettings()
         }
         .padding(32)
@@ -261,20 +314,20 @@ struct AuthSettings: View {
                         Text("GitHub에 아래 코드를 입력하고 앱 이름이 ‘\(AppIdentity.githubAppName)’인지 확인한 뒤 승인하세요. 코드는 다른 사람에게 보내지 마세요.")
                             .fixedSize(horizontal: false, vertical: true)
                         HStack {
-                            Text(prompt.code).font(.system(size: fonts.points + 8, weight: .bold, design: .monospaced))
+                            Text(prompt.code).font(.system(size: fonts.points + 8, weight: .semibold, design: .monospaced))
                                 .tracking(2).textSelection(.enabled)
                             Spacer()
-                            Text("만료 \(prompt.expires, style: .time)").foregroundStyle(.secondary)
+                            Text("만료 \(prompt.expires, style: .time)").foregroundStyle(Theme.fgMuted)
                         }
                         .padding(12)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Theme.bgGrayTint, in: RoundedRectangle(cornerRadius: Radius.md))
                         HStack {
                             Button {
                                 store.openGitHubVerification(for: prompt) { openURL($0) }
                             } label: {
                                 Label("GitHub에서 코드 입력", systemImage: "arrow.up.right.square")
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
                             .controlSize(.large)
                             Button("취소") { store.cancelGitHubLogin() }
                         }
@@ -282,11 +335,11 @@ struct AuthSettings: View {
                             Label(copied ? "코드를 복사했습니다." : "자동 복사에 실패했습니다. 위 코드를 직접 복사해 주세요.",
                                   systemImage: copied ? "checkmark.circle" : "exclamationmark.triangle")
                                 .font(fonts.callout)
-                                .foregroundStyle(copied ? Palette.green : Palette.orange)
+                                .foregroundStyle(copied ? Theme.success : Theme.warning)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Text(GitHubDeviceFlow.verificationURL.absoluteString)
-                            .font(fonts.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                            .font(fonts.caption).foregroundStyle(Theme.fgMuted).textSelection(.enabled)
                     }
                 case .verifying:
                     ProgressView("GitHub 계정 확인 중").controlSize(.small)
@@ -299,15 +352,15 @@ struct AuthSettings: View {
                             .font(fonts.headline)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
                     .controlSize(.large)
                     .disabled(!store.canSignInWithGitHub || store.auth == .checking)
                     if !store.canSignInWithGitHub {
                         Text(GitHubLoginError.notConfigured.localizedDescription)
-                            .font(fonts.callout).foregroundStyle(.secondary)
+                            .font(fonts.callout).foregroundStyle(Theme.fgMuted)
                     }
                     if case .failed(let reason) = store.signIn {
-                        Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.orange)
+                        Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
                     }
                 }
             }
@@ -318,13 +371,13 @@ struct AuthSettings: View {
                         if Auth.ghExecutable() != nil {
                             Button("gh CLI 로그인") { Task { await store.useAlternative(.gh) } }
                         } else {
-                            Text("gh CLI가 설치되어 있지 않습니다.").foregroundStyle(.secondary)
+                            Text("gh CLI가 설치되어 있지 않습니다.").foregroundStyle(Theme.fgMuted)
                         }
-                        Divider()
-                        Text("개인 액세스 토큰(PAT)").font(fonts.callout.bold())
+                        RuleLine()
+                        Text("개인 액세스 토큰(PAT)").font(fonts.callout.weight(.semibold))
                         SecureField("ghp_… 또는 github_pat_…", text: $pat)
                             .labelsHidden()
-                            .textFieldStyle(.roundedBorder)
+                            .acentField()
                             .accessibilityLabel("개인 액세스 토큰(PAT)")
                         HStack {
                             Button("키체인에 저장하고 연결") {
@@ -332,6 +385,7 @@ struct AuthSettings: View {
                                 pat = ""
                                 Task { await store.useAlternative(.pat, newPAT: value) }
                             }
+                            .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
                             .disabled(pat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             Button("저장한 토큰 사용") { Task { await store.useAlternative(.pat) } }
                             Spacer()

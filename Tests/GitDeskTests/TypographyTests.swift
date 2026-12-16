@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreText
 import XCTest
 @testable import ACENTProject
 
@@ -46,6 +47,21 @@ final class TypographyTests: XCTestCase {
         for option in DeskFonts.choices {
             XCTAssertEqual(DeskFonts(name: option.id).name, option.id)
         }
+    }
+
+    func testBundledBrandFontRegistersWithRegularAndSemiboldFaces() throws {
+        let url = try XCTUnwrap(BrandFont.fontURL)
+        let descriptors = try XCTUnwrap(CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor])
+        let names = Set(descriptors.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontNameAttribute) as? String })
+        XCTAssertTrue(names.isSuperset(of: ["PretendardVariable-Regular", "PretendardVariable-SemiBold"]))
+        XCTAssertTrue(BrandFont.register())
+        XCTAssertTrue(BrandFont.register())
+        let regular = try XCTUnwrap(NSFont(name: "PretendardVariable-Regular", size: 16))
+        let semibold = try XCTUnwrap(NSFont(name: "PretendardVariable-SemiBold", size: 16))
+        XCTAssertEqual(regular.familyName, BrandFont.family)
+        XCTAssertEqual(semibold.familyName, BrandFont.family)
+        XCTAssertEqual(DeskFonts.choices.first?.id, "")
+        XCTAssertFalse(DeskFonts.choices.dropFirst().contains { NSFont(name: $0.id, size: 12)?.familyName == BrandFont.family })
     }
 
     func testGanttDatesFitNarrowAndLongTimelines() {

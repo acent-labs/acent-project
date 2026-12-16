@@ -50,7 +50,7 @@ struct ProjectView: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 5)
             }
-            Divider()
+            RuleLine()
             switch mode {
             case .board: BoardView(project: p, items: items)
             case .table: ProjectTableView(project: p, items: items)
@@ -84,17 +84,17 @@ struct ProjectView: View {
                 if !p.repos.isEmpty {
                     Text("연결 저장소: " + p.repos.map { $0.split(separator: "/").last.map(String.init) ?? $0 }.joined(separator: ", "))
                         .font(fonts.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.fgMuted)
                         .lineLimit(1)
                         .help(p.repos.joined(separator: ", "))
                 }
-                Button("GitHub에서 열기") { store.open(p.url) }.buttonStyle(.link).fixedSize()
+                Button("GitHub에서 열기") { store.open(p.url) }.buttonStyle(ACENTLinkButtonStyle()).fixedSize()
             }
         }
-        .font(fonts.body)
+        .font(fonts.callout)
         .padding(.horizontal, 18)
         .padding(.vertical, 9)
-        .background(.bar)
+        .background(Theme.bg)
     }
 }
 
@@ -108,12 +108,12 @@ private struct StatusNotice: View {
     var body: some View {
         Group {
             if let error = store.statusErrors[project.id] ?? store.projectErrors[project.id] {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.red)
+                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.danger)
             } else if store.isSavingStatus(project.id) {
                 ProgressView().controlSize(.small)
             } else if let notice = project.cardAccess.notice(for: project.items) {
                 Label("부분 조회 · 프로젝트 필드 읽기 전용 · " + notice, systemImage: "lock")
-                    .foregroundStyle(Palette.orange)
+                    .foregroundStyle(Theme.warning)
             } else if project.explicitStatus != nil || project.priorityField != nil || !project.dateFields.isEmpty {
                 if store.canEditFields(project) {
                     Label("프로젝트 필드 변경은 GitHub에 바로 반영됩니다.", systemImage: "arrow.triangle.2.circlepath")
@@ -123,7 +123,7 @@ private struct StatusNotice: View {
             }
         }
         .font(fonts.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.fgMuted)
     }
 }
 
@@ -180,7 +180,7 @@ struct BoardView: View {
                                 Dot(color: c.color, size: 9)
                                 Text(c.name).font(fonts.headline)
                                 Spacer()
-                                Text("\(c.items.count)").font(fonts.caption).foregroundStyle(.secondary)
+                                Text("\(c.items.count)").font(fonts.caption).foregroundStyle(Theme.fgMuted)
                             }
                             ScrollView {
                                 LazyVStack(spacing: 8) {
@@ -199,7 +199,7 @@ struct BoardView: View {
                         .padding(10)
                         .frame(width: columnWidth)
                         .frame(maxHeight: .infinity, alignment: .top)
-                        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                        .background(Theme.fgMuted.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.md))
                         .background {
                             GeometryReader { proxy in
                                 Color.clear.preference(key: ColumnFrames.self,
@@ -208,8 +208,8 @@ struct BoardView: View {
                         }
                         .overlay {
                             if let drag, !c.id.isEmpty, bounds[c.id]?.contains(drag.point) == true {
-                                RoundedRectangle(cornerRadius: 10)
-                                    .strokeBorder(Color.accentColor, lineWidth: 2)
+                                RoundedRectangle(cornerRadius: Radius.md)
+                                    .strokeBorder(Theme.interactive, lineWidth: 2)
                                     .allowsHitTesting(false)
                             }
                         }
@@ -226,8 +226,8 @@ struct BoardView: View {
                         .lineLimit(1)
                         .padding(10)
                         .frame(width: columnWidth - 30, alignment: .leading)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-                        .shadow(radius: 4, y: 2)
+                        .background(Theme.bgElevated, in: RoundedRectangle(cornerRadius: Radius.lg))
+                        .acentShadow(.md)
                         .position(drag.point)
                         .allowsHitTesting(false)
                 }
@@ -253,9 +253,9 @@ struct BoardCard: View {
         Button { store.openItem = FollowRef(project: project, item: item, span: span) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 if w.kind == .hidden {
-                    Label(w.title, systemImage: "lock").font(fonts.callout).foregroundStyle(.secondary)
+                    Label(w.title, systemImage: "lock").font(fonts.callout).foregroundStyle(Theme.fgMuted)
                     if let updated = item.updated {
-                        Text(Fmt.rel(updated) + " 변경").font(fonts.caption).foregroundStyle(.secondary)
+                        Text(Fmt.rel(updated) + " 변경").font(fonts.caption).foregroundStyle(Theme.fgMuted)
                     }
                 } else {
                     Text(w.title).font(fonts.body).multilineTextAlignment(.leading)
@@ -265,8 +265,8 @@ struct BoardCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(late ? Theme.followUp : Theme.hairline))
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Radius.md))
+            .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(late ? Theme.followUp : Theme.hairline))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -289,7 +289,7 @@ struct FlowChips: View {
             if work.state == "MERGED" { Chip(text: "병합됨", tone: .ok) }
             else if work.state == "CLOSED" { Chip(text: "닫힘") }
             if let span {
-                Text("~" + Fmt.md(span.end)).foregroundStyle(late ? Theme.followUpText : Color.secondary).fontWeight(late ? .semibold : .regular)
+                Text("~" + Fmt.md(span.end)).foregroundStyle(late ? Theme.followUpText : Theme.fgMuted).fontWeight(late ? .semibold : .regular)
             }
             if work.assignees.isEmpty {
                 if work.kind == .issue || work.kind == .pr { Chip(text: "담당자 없음", tone: .warn) }
@@ -298,7 +298,7 @@ struct FlowChips: View {
             }
         }
         .font(fonts.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.fgMuted)
     }
 }
 
@@ -405,7 +405,7 @@ struct ProjectTableView: View {
             }
             .width(min: fonts.points * 4, ideal: fonts.points * 4.5)
             TableColumn("기간", value: \.periodSort) { r in
-                Text(r.period).font(fonts.callout).foregroundStyle(r.late ? Theme.followUpText : Color.primary)
+                Text(r.period).font(fonts.callout).foregroundStyle(r.late ? Theme.followUpText : Theme.fg)
             }
             .width(min: fonts.points * 7, ideal: fonts.points * 7.5)
             TableColumn("변경", value: \.changedSort) { r in Text(r.changed).font(fonts.callout) }
@@ -431,103 +431,129 @@ struct ItemDetailSheet: View {
         let current = p.items.first { $0.id == ref.item.id }
         let x = current ?? ref.item, w = x.work
         let cfg = store.spanConfig(p)
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                Text(w.title).font(fonts.title).textSelection(.enabled)
-                Spacer()
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Space.sm) {
+                KindIcon(kind: w.kind).font(.system(size: fonts.px(13)))
+                Text(w.ref.isEmpty ? w.kind.label : w.ref)
+                    .font(fonts.label).tracking(fonts.captionTracking).foregroundStyle(Theme.fgMuted)
+                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                Spacer(minLength: Space.sm)
+                Button { store.open(w.url ?? p.url) } label: { Label("GitHub에서 열기", systemImage: "arrow.up.right.square") }
+                    .buttonStyle(ACENTIconButtonStyle()).help("GitHub에서 열기")
+                Button { dismiss() } label: { Label("닫기", systemImage: "xmark") }
+                    .buttonStyle(ACENTIconButtonStyle()).help("닫기")
+                    .keyboardShortcut(.cancelAction)
             }
-            WrapLayout {
-                Chip(text: w.kind.label)
-                if !w.ref.isEmpty { Chip(text: w.ref) }
-                if let s = w.state { Chip(text: ["OPEN": "열림", "CLOSED": "닫힘", "MERGED": "병합됨"][s] ?? s) }
-                CIChip(state: w.ci)
-                ReviewChip(decision: w.review)
-                if p.isLate(x, cfg), let sp = p.dueSpan(x, cfg) { Chip(text: "\(Day.between(sp.end, Day.today))일 지남", tone: .bad) }
+            .padding(.leading, Space.xxl).padding(.trailing, Space.lg).padding(.vertical, Space.md)
+            BorderLine()
+            VStack(alignment: .leading, spacing: Space.xl) {
+                VStack(alignment: .leading, spacing: Space.md) {
+                    Text(w.title).font(fonts.title).foregroundStyle(Theme.fg)
+                        .lineSpacing(BrandFont.lineSpacing(size: fonts.px(20), lineHeight: 1.3))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    WrapLayout {
+                        if let s = w.state { Tag(text: ["OPEN": "열림", "CLOSED": "닫힘", "MERGED": "병합됨"][s] ?? s, tone: s == "MERGED" ? .accent : (s == "OPEN" ? .outline : .muted), dot: true) }
+                        CIChip(state: w.ci)
+                        ReviewChip(decision: w.review)
+                        if p.isLate(x, cfg), let sp = p.dueSpan(x, cfg) { Chip(text: "\(Day.between(sp.end, Day.today))일 지남", tone: .bad) }
+                    }
+                }
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Eyebrow("속성").padding(.bottom, Space.xs)
+                    properties(p, x: x, current: current)
+                }
+                StatusNotice(project: p)
             }
-            Divider()
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
-                ForEach(p.singleFields) { f in
-                    if f.id == p.explicitStatus?.id || f.id == p.priorityField?.id {
-                        GridRow {
-                            Text(f.id == p.explicitStatus?.id ? "상태" : "우선순위").foregroundStyle(.secondary)
-                            let card = current.flatMap { store.fieldTarget(p, $0, f) }
-                            let selected = p.option(f, x)
-                            if store.canEditFields(p) && x.work.kind != .hidden {
-                                Menu(selected?.name ?? "미지정") {
-                                    ForEach(f.options) { option in
-                                        Button(option.name) {
-                                            if let card { Task { await store.changeField(card, to: option.id) } }
-                                        }
-                                        .disabled(option.id == selected?.id)
-                                    }
-                                }
-                                .fixedSize()
-                                .disabled(card == nil)
-                            } else {
-                                Text(selected?.name ?? "미지정")
-                            }
-                        }
-                    } else if let name = p.option(f, x)?.name {
-                        fieldRow(f.name, name)
-                    }
-                }
-                ForEach(p.dateFields) { f in
-                    GridRow {
-                        Text(f.name).foregroundStyle(.secondary)
-                        if let target = current.flatMap({ store.fieldTarget(p, $0, f) }) {
-                            ProjectDateButton(target: target, name: f.name)
-                        } else {
-                            Text(x.dates[f.id] ?? "미지정")
-                        }
-                    }
-                }
-                ForEach(p.iterationFields) { f in
-                    if let v = x.iters[f.id], let s = Fmt.day(v.start) {
-                        fieldRow(f.name, "\(Fmt.md(s)) – \(Fmt.md(Day.add(s, v.duration - 1)))")
-                    }
-                }
-                if w.kind != .hidden {
-                    fieldRow("담당", w.assignees.isEmpty ? "없음" : w.assignees.map { "@" + $0 }.joined(separator: ", "))
-                }
-                if !w.labels.isEmpty { fieldRow("라벨", w.labels.map(\.name).joined(separator: ", ")) }
-                if w.blockedBy > 0, w.kind == .issue, let repo = w.repo {
-                    GridRow {
-                        Text("선행 이슈").foregroundStyle(.secondary)
-                        Button("미완료 \(w.blockedBy)건 보기") {
-                            dismiss()
-                            store.openIssues(repo: repo, issueID: w.id, showRelations: true)
-                        }.buttonStyle(.link)
-                    }
-                }
-                fieldRow("프로젝트", p.title)
-                fieldRow("변경", Fmt.rel(x.lastChange))
-            }
-            .font(fonts.callout)
-            StatusNotice(project: p)
-            Divider()
-            HStack {
+            .padding(.horizontal, Space.xxl).padding(.vertical, Space.xl)
+            BorderLine()
+            HStack(spacing: Space.sm) {
+                Text("\(p.title) · \(Fmt.rel(x.lastChange)) 변경")
+                    .font(fonts.caption).foregroundStyle(Theme.fgMuted).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: Space.md)
                 if w.kind == .pr {
-                    Button("PR 상세") { store.openPull(w) }.buttonStyle(.borderedProminent)
+                    Button("PR 상세 열기") { store.openPull(w) }.buttonStyle(ACENTButtonStyle(.accent, size: .md))
                 } else if w.kind == .issue, let repo = w.repo {
-                    Button("이슈 상세") {
+                    Button("이슈 상세 열기") {
                         dismiss()
                         store.openIssues(repo: repo, issueID: w.id)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(ACENTButtonStyle(.accent, size: .md))
+                } else {
+                    Button("GitHub에서 열기") { store.open(w.url ?? p.url) }.buttonStyle(ACENTButtonStyle(.ghost, size: .md))
                 }
-                Button("GitHub에서 열기") { store.open(w.url ?? p.url) }
-                Button("닫기") { dismiss() }.keyboardShortcut(.cancelAction)
-                Spacer()
             }
+            .padding(.horizontal, Space.xxl).padding(.vertical, Space.lg)
+            .background(Theme.bgGrayTint)
         }
-        .padding(20)
-        .frame(width: max(440, fonts.points * 29))
+        .background(Theme.bgElevated)
+        .frame(width: max(480, fonts.points * 32))
     }
 
-    private func fieldRow(_ k: String, _ v: String) -> some View {
-        GridRow {
-            Text(k).foregroundStyle(.secondary)
-            Text(v).textSelection(.enabled)
+    @ViewBuilder
+    private func properties(_ p: Project, x: PItem, current: PItem?) -> some View {
+        let w = x.work
+        ForEach(p.singleFields) { f in
+            let isStatus = f.id == p.explicitStatus?.id
+            if isStatus || f.id == p.priorityField?.id {
+                let card = current.flatMap { store.fieldTarget(p, $0, f) }
+                let selected = p.option(f, x)
+                PropertyRow(label: isStatus ? "상태" : "우선순위", icon: isStatus ? "circle.dashed" : "chart.bar") {
+                    InlineMenu(text: selected?.name ?? "미지정", placeholder: selected == nil,
+                               color: selected.map { optionColor($0.color) },
+                               editable: store.canEditFields(p) && w.kind != .hidden && card != nil) {
+                        ForEach(f.options) { option in
+                            Button(option.name) {
+                                if let card { Task { await store.changeField(card, to: option.id) } }
+                            }
+                            .disabled(option.id == selected?.id)
+                        }
+                    }
+                }
+            } else if let option = p.option(f, x) {
+                PropertyRow(label: f.name, icon: "list.bullet") {
+                    PropertyValueLabel(text: option.name, color: optionColor(option.color), editable: false)
+                }
+            }
+        }
+        ForEach(p.dateFields) { f in
+            PropertyRow(label: f.name, icon: "calendar") {
+                if let target = current.flatMap({ store.fieldTarget(p, $0, f) }) {
+                    ProjectDateButton(target: target, name: f.name)
+                } else {
+                    PropertyValueLabel(text: x.dates[f.id] ?? "미지정", placeholder: x.dates[f.id] == nil, editable: false)
+                }
+            }
+        }
+        ForEach(p.iterationFields) { f in
+            if let v = x.iters[f.id], let s = Fmt.day(v.start) {
+                PropertyRow(label: f.name, icon: "arrow.triangle.2.circlepath") {
+                    PropertyValueLabel(text: "\(Fmt.md(s)) – \(Fmt.md(Day.add(s, v.duration - 1)))", editable: false)
+                }
+            }
+        }
+        if w.kind != .hidden {
+            PropertyRow(label: "담당", icon: "person") {
+                PropertyValueLabel(text: w.assignees.isEmpty ? "담당자 없음" : w.assignees.map { "@" + $0 }.joined(separator: ", "),
+                                   placeholder: w.assignees.isEmpty, editable: false)
+            }
+        }
+        if !w.labels.isEmpty {
+            PropertyRow(label: "라벨", icon: "tag") {
+                WrapLayout {
+                    ForEach(w.labels, id: \.name) { Tag(text: $0.name, tone: .muted) }
+                }
+            }
+        }
+        if w.blockedBy > 0, w.kind == .issue, let repo = w.repo {
+            PropertyRow(label: "선행 이슈", icon: "exclamationmark.octagon") {
+                Button("미완료 \(w.blockedBy)건 보기") {
+                    dismiss()
+                    store.openIssues(repo: repo, issueID: w.id, showRelations: true)
+                }
+                .buttonStyle(ACENTLinkButtonStyle())
+                .padding(.horizontal, Space.sm)
+            }
         }
     }
 }
@@ -546,27 +572,30 @@ private struct ProjectDateButton: View {
             date = target.original.flatMap(Fmt.day) ?? Day.today
             editing = target
         } label: {
-            Label(target.original ?? "날짜 설정", systemImage: "calendar")
+            PropertyValueLabel(text: target.original ?? "날짜 설정", placeholder: target.original == nil)
         }
+        .buttonStyle(.plain)
+        .fixedSize()
         .popover(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(name).font(fonts.headline)
+            VStack(alignment: .leading, spacing: Space.md) {
+                Text(name).font(fonts.headline).foregroundStyle(Theme.fg)
                 DatePicker(name, selection: $date, displayedComponents: .date)
                     .labelsHidden().datePickerStyle(.graphical)
-                HStack {
+                HStack(spacing: Space.sm) {
                     Spacer()
-                    Button("취소") { editing = nil }
+                    Button("취소") { editing = nil }.buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
                     Button("저장") {
                         guard let editing, editing == target else { return }
                         let day = Fmt.dayString(date)
                         self.editing = nil
                         Task { await store.changeField(editing, to: day) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
                     .disabled(editing != target || Fmt.dayString(date) == target.original)
                 }
             }
-            .padding(14)
+            .padding(Space.lg)
+            .modifier(DeskTypography())
         }
     }
 }

@@ -5,7 +5,7 @@ let package = Package(
     name: "ACENTProject",
     platforms: [.macOS(.v14)],
     targets: [
-        .executableTarget(name: "ACENTProject", path: "Sources/GitDesk"),
+        .executableTarget(name: "ACENTProject", path: "Sources/GitDesk", resources: [.copy("Resources/Fonts")]),
         .testTarget(name: "ACENTProjectTests", dependencies: ["ACENTProject"], path: "Tests/GitDeskTests")
     ]
 )

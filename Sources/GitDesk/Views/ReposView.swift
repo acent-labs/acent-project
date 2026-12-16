@@ -67,31 +67,21 @@ struct RepoListView: View {
 
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                TextField("이름, 설명, 토픽, 언어로 찾기", text: $query)
-                    .textFieldStyle(.roundedBorder)
-                HStack(spacing: 6) {
-                    Picker("소유자", selection: $owner) {
-                        Text("모든 소유자").tag("")
-                        ForEach(owners, id: \.self) { Text($0).tag($0) }
-                    }
-                    Picker("공개 범위", selection: $visibility) {
-                        ForEach(Visibility.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    Picker("정렬", selection: $sort) {
-                        ForEach(RepoSort.allCases) { Text($0.rawValue).tag($0) }
-                    }
+                SearchField("이름, 설명, 토픽, 언어로 찾기", text: $query)
+                WrapLayout(spacing: 6) {
+                    DeskMenu(title: "소유자", selection: $owner, options: [("", "모든 소유자")] + owners.map { ($0, $0) })
+                    DeskMenu(title: "공개 범위", selection: $visibility, options: Visibility.allCases.map { ($0, $0.rawValue) })
+                    DeskMenu(title: "정렬", selection: $sort, options: RepoSort.allCases.map { ($0, $0.rawValue) })
                 }
-                .labelsHidden()
-                HStack(spacing: 14) {
+                HStack(spacing: 6) {
                     Toggle("즐겨찾기만", isOn: $favOnly)
                     Toggle("보관됨 포함", isOn: $showArchived)
                 }
-                .toggleStyle(.checkbox)
-                .font(fonts.caption)
+                .toggleStyle(ACENTChipToggleStyle())
             }
-            .padding(10)
-            .background(.bar)
-            Divider()
+            .padding(Space.md)
+            .background(Theme.bg)
+            RuleLine()
 
             if store.repos == nil {
                 Spacer()
@@ -99,7 +89,7 @@ struct RepoListView: View {
                 Spacer()
             } else if let err = store.reposError, (store.repos ?? []).isEmpty {
                 Spacer()
-                Text(err).foregroundStyle(Palette.red).padding()
+                Text(err).foregroundStyle(Theme.danger).padding()
                 Spacer()
             } else {
                 let list = filtered
@@ -126,13 +116,13 @@ struct RepoListRow: View {
         HStack(alignment: .top, spacing: 8) {
             Button { store.toggleFavorite(repo.nwo) } label: {
                 Image(systemName: fav ? "star.fill" : "star")
-                    .foregroundStyle(fav ? Palette.yellow : .secondary)
+                    .foregroundStyle(fav ? Theme.warning : Theme.fgMuted)
             }
             .buttonStyle(.plain)
             .help(fav ? "즐겨찾기 해제" : "즐겨찾기 (이 Mac에만 저장)")
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
-                    Text(repo.owner + "/").foregroundStyle(.secondary)
+                    Text(repo.owner + "/").foregroundStyle(Theme.fgMuted)
                     Text(repo.name).fontWeight(.semibold)
                     if repo.isPrivate { Chip(text: "비공개") }
                     if repo.isArchived { Chip(text: "보관됨") }
@@ -146,7 +136,7 @@ struct RepoListRow: View {
                     if let p = repo.pushed { Text(Fmt.rel(p) + " 푸시") }
                 }
                 .font(fonts.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.fgMuted)
             }
         }
         .padding(.vertical, 3)
@@ -184,7 +174,7 @@ struct RepoDetailView: View {
                     ForEach(repo.topics.prefix(4), id: \.self) { Chip(text: $0) }
                 }
                 Text(repo.desc.isEmpty ? "설명 없음" : repo.desc)
-                    .foregroundStyle(repo.desc.isEmpty ? .secondary : .primary)
+                    .foregroundStyle(repo.desc.isEmpty ? Theme.fgMuted : Theme.fg)
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
                     stat("\(work?.prTotal ?? repo.openPRs)", "열린 PR")
@@ -196,7 +186,7 @@ struct RepoDetailView: View {
                 }
 
                 HStack(spacing: 8) {
-                    Button("GitHub에서 열기") { store.open(repo.url) }.buttonStyle(.borderedProminent)
+                    Button("GitHub에서 열기") { store.open(repo.url) }.buttonStyle(ACENTButtonStyle(.accent, size: .sm))
                     Button("클론 URL 복사") { store.copy((repo.url?.absoluteString ?? "") + ".git") }
                     Button("이슈 보기") { store.openIssues(repo: repo.nwo) }
                     Button("연결된 프로젝트 \(linkedProjects.count)") { tab = .projects }
@@ -242,18 +232,18 @@ struct RepoDetailView: View {
     private func stat(_ v: String, _ l: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(v).font(fonts.headline).lineLimit(1).minimumScaleFactor(0.7)
-            Text(l).font(fonts.caption).foregroundStyle(.secondary)
+            Text(l).font(fonts.caption).foregroundStyle(Theme.fgMuted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.hairline))
+        .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(Theme.hairline))
     }
 
     @ViewBuilder
     private var workTab: some View {
         if let workError {
-            Text(workError).foregroundStyle(Palette.red)
+            Text(workError).foregroundStyle(Theme.danger)
         } else if let work {
             Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 14) {
                 GridRow {
@@ -289,7 +279,7 @@ struct RepoDetailView: View {
                 if let limit, runs.count > limit {
                     PanelDivider()
                     Button("CI 탭에서 전체 보기") { tab = .ci }
-                        .buttonStyle(.link)
+                        .buttonStyle(ACENTLinkButtonStyle())
                         .padding(.horizontal, 12).padding(.vertical, 8)
                 }
             } else {
@@ -306,11 +296,11 @@ struct RepoDetailView: View {
                 PanelDivider()
                 Button { store.section = .project(p.id) } label: {
                     HStack {
-                        Image(systemName: "rectangle.split.3x1").foregroundStyle(Palette.blue)
+                        Image(systemName: "rectangle.split.3x1").foregroundStyle(Theme.accent)
                         Text(p.title)
-                        Text(p.owner).font(fonts.caption).foregroundStyle(.secondary)
+                        Text(p.owner).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                         Spacer()
-                        Text("항목 \(p.itemCount)").font(fonts.caption).foregroundStyle(.secondary)
+                        Text("항목 \(p.itemCount)").font(fonts.caption).foregroundStyle(Theme.fgMuted)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .contentShape(Rectangle())
@@ -341,10 +331,10 @@ struct RunRow: View {
                             Text("\(run.name ?? original.name ?? "워크플로") #\(run.run_number) · \(run.display_title ?? original.display_title ?? run.event ?? "Actions")")
                                 .lineLimit(1)
                             Text(["\(run.head_branch ?? original.head_branch ?? "–")", String(run.head_sha.prefix(8)), "\(run.run_attempt)차", Fmt.rel(Fmt.date(run.updated_at))].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(fonts.caption).foregroundStyle(.secondary).lineLimit(1)
+                                .font(fonts.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
                         }
                         Spacer()
-                        Text(run.conclusion ?? run.status ?? "").font(fonts.caption).foregroundStyle(.secondary)
+                        Text(run.conclusion ?? run.status ?? "").font(fonts.caption).foregroundStyle(Theme.fgMuted)
                     }
                     .contentShape(Rectangle())
                 }
@@ -359,13 +349,13 @@ struct RunRow: View {
                 Button { Task { await actions.refresh(run, repo: repo) } } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                .buttonStyle(.borderless).disabled(busy).help("실행 상태 다시 조회")
+                .buttonStyle(ACENTIconButtonStyle()).disabled(busy).help("실행 상태 다시 조회")
             }
             if let message = actions.messages[run.id] {
-                Text(message).font(fonts.caption).foregroundStyle(.secondary)
+                Text(message).font(fonts.caption).foregroundStyle(Theme.fgMuted)
             }
             if let error = actions.errors[run.id] {
-                Text(error).font(fonts.caption).foregroundStyle(Palette.red)
+                Text(error).font(fonts.caption).foregroundStyle(Theme.danger)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)

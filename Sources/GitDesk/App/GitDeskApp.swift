@@ -12,6 +12,7 @@ struct ACENTProjectApp: App {
         #if GIT_DESK_SPARKLE_TEST
         ACENTProjectUpdater.verifyTestBundle()
         #else
+        BrandFont.register()
         _store = State(initialValue: AppStore())
         // swift run 으로 띄울 때도 일반 앱처럼 Dock·메뉴가 보이게 한다.
         NSApplication.shared.setActivationPolicy(.regular)

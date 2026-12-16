@@ -54,7 +54,7 @@ struct GanttView: View {
         let isIter: Bool = { if case .iteration = cfg { return true }; return false }()
         let (a, b): (PField?, PField?) = { if case let .dates(a, b) = cfg { return (a, b) }; return (nil, nil) }()
         return WrapLayout(spacing: 10) {
-            Text("기간 기준").foregroundStyle(.secondary)
+            Text("기간 기준").foregroundStyle(Theme.fgMuted)
             DeskMenu(title: "기간 기준", selection: Binding(
                 get: { isIter ? (cfg?.key ?? "") : "dates" },
                 set: { v in
@@ -79,12 +79,12 @@ struct GanttView: View {
                     .frame(maxWidth: 240)
             }
             HStack(spacing: 4) {
-                RoundedRectangle(cornerRadius: 3).fill(Palette.gray).frame(width: 14, height: 8)
+                RoundedRectangle(cornerRadius: 3).fill(Theme.fgMuted).frame(width: 14, height: 8)
                     .overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.followUp, lineWidth: 2).padding(-2))
                 Text("기한 지남")
             }
             HStack(spacing: 4) {
-                Rectangle().fill(Color.primary.opacity(0.45)).frame(width: 2, height: 12)
+                Rectangle().fill(Theme.fg.opacity(0.45)).frame(width: 2, height: 12)
                 Text("오늘")
             }
         }
@@ -98,7 +98,7 @@ struct GanttView: View {
         let gf = project.statusField
         let bars: [Bar] = items.compactMap { x in
             guard let sp = project.span(x, cfg) else { return nil }
-            return Bar(item: x, span: sp, late: project.isLate(x, cfg), color: project.option(gf, x).map { optionColor($0.color) } ?? Palette.gray)
+            return Bar(item: x, span: sp, late: project.isLate(x, cfg), color: project.option(gf, x).map { optionColor($0.color) } ?? Theme.fgMuted)
         }
         let undated = items.filter { project.span($0, cfg) == nil }
         let today = Day.today
@@ -117,22 +117,22 @@ struct GanttView: View {
             VStack(spacing: 0) {
                 // 축
                 HStack(spacing: 0) {
-                    Text("항목 \(bars.count)").font(fonts.caption).foregroundStyle(.secondary)
+                    Text("항목 \(bars.count)").font(fonts.caption).foregroundStyle(Theme.fgMuted)
                         .frame(width: labelWidth, alignment: .leading).padding(.leading, 12)
                     GeometryReader { geo in
                         let ticks = Self.tickOffsets(days: Int(total), width: geo.size.width, labelWidth: fonts.points * 3.5)
                         ForEach(ticks, id: \.self) { day in
                             Text(Fmt.md(Day.add(lo, day)))
-                                .font(fonts.caption).monospacedDigit().foregroundStyle(.secondary)
+                                .font(fonts.caption).monospacedDigit().foregroundStyle(Theme.fgMuted)
                                 .padding(.leading, 4)
                                 .frame(height: axisHeight)
-                                .overlay(alignment: .leading) { Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1) }
+                                .overlay(alignment: .leading) { Rectangle().fill(Theme.fg.opacity(0.12)).frame(width: 1) }
                                 .offset(x: geo.size.width * Double(day) / total)
                         }
                     }
                 }
                 .frame(height: axisHeight)
-                .background(Color.secondary.opacity(0.06))
+                .background(Theme.fgMuted.opacity(0.06))
 
                 ForEach(groups) { g in
                     if !g.name.isEmpty {
@@ -140,7 +140,7 @@ struct GanttView: View {
                             .font(fonts.headline)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 12).padding(.vertical, 5)
-                            .background(Color.secondary.opacity(0.07))
+                            .background(Theme.fgMuted.opacity(0.07))
                     }
                     ForEach(g.bars) { bar in
                         row(bar, lo: lo, total: total, today: today)
@@ -148,13 +148,13 @@ struct GanttView: View {
                 }
             }
             .background(Theme.surface)
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hairline))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(Theme.hairline))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.md))
 
             if !undated.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("날짜가 없는 항목 \(undated.count)개")
-                        .font(fonts.caption).foregroundStyle(.secondary)
+                        .font(fonts.caption).foregroundStyle(Theme.fgMuted)
                         .padding(.vertical, 8)
                     ForEach(undated.prefix(30)) { x in
                         Button { store.openItem = FollowRef(project: project, item: x, span: nil) } label: {
@@ -162,7 +162,7 @@ struct GanttView: View {
                                 KindIcon(kind: x.work.kind).font(fonts.caption)
                                 Text(x.work.title).lineLimit(1)
                                 Spacer()
-                                Text(project.optionName(gf, x)).font(fonts.caption).foregroundStyle(.secondary)
+                                Text(project.optionName(gf, x)).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                             }
                             .padding(.vertical, 5)
                             .contentShape(Rectangle())
@@ -183,8 +183,8 @@ struct GanttView: View {
                     Text(bar.item.work.title)
                         .font(fonts.body)
                         .fontWeight(bar.late ? .semibold : .regular)
-                        .foregroundStyle(bar.late ? Theme.followUpText : Color.primary)
-                    Text(barLabel(bar)).font(fonts.caption).foregroundStyle(.secondary)
+                        .foregroundStyle(bar.late ? Theme.followUpText : Theme.fg)
+                    Text(barLabel(bar)).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                 }
                 .lineLimit(1)
                 .padding(.trailing, 10)
@@ -196,12 +196,12 @@ struct GanttView: View {
                     let x1 = w * Double(Day.between(lo, bar.span.end) + 1) / total
                     let tx = w * Double(Day.between(lo, today)) / total
                     ZStack(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 5)
+                        RoundedRectangle(cornerRadius: Radius.sm)
                             .fill(bar.color)
-                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(bar.late ? Theme.followUp : .clear, lineWidth: 2).padding(-1.5))
+                            .overlay(RoundedRectangle(cornerRadius: Radius.sm).stroke(bar.late ? Theme.followUp : .clear, lineWidth: 2).padding(-1.5))
                             .frame(width: max(x1 - x0, 4), height: fonts.points + 4)
                             .offset(x: x0, y: (rowHeight - fonts.points - 4) / 2)
-                        Rectangle().fill(Color.primary.opacity(0.45)).frame(width: 2, height: rowHeight).offset(x: tx)
+                        Rectangle().fill(Theme.fg.opacity(0.45)).frame(width: 2, height: rowHeight).offset(x: tx)
                     }
                 }
             }
