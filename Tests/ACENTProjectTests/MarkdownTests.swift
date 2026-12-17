@@ -108,12 +108,12 @@ final class MarkdownTests: XCTestCase {
         """)
 
         XCTAssertEqual(blocks.count, 3)
-        guard case .details(let summary, let section) = blocks[0] else { return XCTFail("\(blocks[0])") }
+        guard case .details(let summary, false, let section) = blocks[0] else { return XCTFail("\(blocks[0])") }
         XCTAssertEqual(String(summary.characters), "코드 위치")
         XCTAssertEqual(section.count, 2)
         guard case .list(false, let items) = section[0] else { return XCTFail("\(section[0])") }
         XCTAssertEqual(items.map { $0.blocks.map(text) }, [["새 이슈: IssuesView.swift"]])
-        guard case .details(let innerSummary, let inner) = section[1] else { return XCTFail("\(section[1])") }
+        guard case .details(let innerSummary, true, let inner) = section[1] else { return XCTFail("\(section[1])") }
         XCTAssertEqual(String(innerSummary.characters), "안쪽")
         XCTAssertEqual(inner.map(text), ["안쪽 본문"])
 
@@ -203,7 +203,7 @@ final class MarkdownTests: XCTestCase {
         guard case .table(let table) = blocks[2] else { return XCTFail() }
         XCTAssertEqual(table.header.count, 3)
         XCTAssertEqual(table.rows.count, 2)
-        guard case .details(_, let section) = blocks[3], case .list(_, let paths) = section.first else { return XCTFail() }
+        guard case .details(_, false, let section) = blocks[3], case .list(_, let paths) = section.first else { return XCTFail() }
         XCTAssertEqual(paths.count, 2)
         guard case .list(false, let checklist) = blocks[5] else { return XCTFail() }
         XCTAssertEqual(checklist.map(\.checked), [false, true])
@@ -241,6 +241,20 @@ final class MarkdownTests: XCTestCase {
         let size = host.sizeThatFits(in: CGSize(width: width, height: 100_000))
         XCTAssertLessThanOrEqual(size.width, width)
         XCTAssertGreaterThan(size.height, 0)
+    }
+
+    @MainActor
+    func testDetailsStartCollapsedUnlessOpen() throws {
+        func height(_ markdown: String) -> CGFloat {
+            NSHostingController(rootView: MarkdownBlocks(blocks: MarkdownBlock.parse(markdown)).modifier(DeskTypography()))
+                .sizeThatFits(in: CGSize(width: 348, height: 100_000)).height
+        }
+        let content = "\n\n" + (1...8).map { "- 항목 \($0)" }.joined(separator: "\n") + "\n\n</details>"
+        let closed = height("<details><summary>코드 위치</summary>" + content)
+        let open = height("<details open><summary>코드 위치</summary>" + content)
+        XCTAssertEqual(closed, height("<details><summary>코드 위치</summary>\n\n</details>"), accuracy: 0.5)
+        XCTAssertGreaterThan(open, closed + 100)
+        XCTAssertEqual(height("<details>\n\n요약 없는 내용\n\n</details>"), height("<details><summary>Details</summary></details>"), accuracy: 0.5)
     }
 
     private func text(_ block: MarkdownBlock) -> String {

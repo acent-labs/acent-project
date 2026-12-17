@@ -46,9 +46,37 @@ private struct MarkdownBlockView: View {
             MarkdownTableView(table: table)
         case .rule:
             RuleLine()
-        case .details(let summary, let blocks):
-            VStack(alignment: .leading, spacing: Space.sm) {
-                MarkdownLine(text: summary, weight: .semibold)
+        case .details(let summary, let open, let blocks):
+            MarkdownDetails(summary: summary, blocks: blocks, expanded: open)
+        }
+    }
+}
+
+private struct MarkdownDetails: View {
+    @Environment(\.deskFonts) private var fonts
+    let summary: AttributedString
+    let blocks: [MarkdownBlock]
+    @State var expanded: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Button {
+                withAnimation(Motion.fast) { expanded.toggle() }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                    Image(systemName: "chevron.right")
+                        .font(fonts.font(12, .semibold))
+                        .foregroundStyle(Theme.fgMuted)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .frame(width: fonts.px(12))
+                        .accessibilityHidden(true)
+                    MarkdownLine(text: summary.characters.isEmpty ? AttributedString("Details") : summary, weight: .semibold)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .textSelection(.disabled)
+            if expanded {
                 MarkdownBlocks(blocks: blocks).padding(.leading, Space.lg)
             }
         }
