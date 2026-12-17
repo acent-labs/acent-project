@@ -22,7 +22,7 @@ enum MarkdownBlock: Equatable {
     case code(language: String?, text: String)
     case table(MarkdownTable)
     case rule
-    case details(summary: AttributedString, blocks: [MarkdownBlock])
+    case details(summary: AttributedString, open: Bool, blocks: [MarkdownBlock])
 
     static func parse(_ text: String) -> [MarkdownBlock] {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
@@ -166,7 +166,7 @@ private final class MarkdownNode {
 
 private struct MarkdownFolder {
     private var output: [MarkdownBlock] = []
-    private var sections: [(summary: AttributedString, blocks: [MarkdownBlock])] = []
+    private var sections: [(summary: AttributedString, open: Bool, blocks: [MarkdownBlock])] = []
     private var line = AttributedString()
     private var summary: AttributedString?
     private var styles = MarkdownStyles()
@@ -180,12 +180,12 @@ private struct MarkdownFolder {
     mutating func html(_ source: String) {
         for token in MarkdownHTML.tokens(source) {
             switch token {
-            case .open("details", _):
+            case .open("details", let attributes):
                 flush()
-                sections.append((AttributedString(), []))
+                sections.append((AttributedString(), attributes["open"] != nil, []))
             case .close("details"):
                 flush()
-                if let section = sections.popLast() { append(.details(summary: section.summary, blocks: section.blocks)) }
+                if let section = sections.popLast() { append(.details(summary: section.summary, open: section.open, blocks: section.blocks)) }
             case .open("summary", _):
                 flush()
                 summary = AttributedString()
@@ -219,7 +219,7 @@ private struct MarkdownFolder {
         flush()
         if let text = summary.map(MarkdownInline.trimmed), !text.characters.isEmpty { append(.paragraph(text)) }
         summary = nil
-        while let section = sections.popLast() { append(.details(summary: section.summary, blocks: section.blocks)) }
+        while let section = sections.popLast() { append(.details(summary: section.summary, open: section.open, blocks: section.blocks)) }
         return output
     }
 
