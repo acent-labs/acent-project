@@ -145,6 +145,32 @@ final class MarkdownTests: XCTestCase {
         XCTAssertEqual(images[1].1, URL(string: "https://github.com/user-attachments/assets/abc"))
     }
 
+    func testWindowsLineEndingsMatchUnixLineEndings() {
+        let sample = """
+        ## 현황
+        첫 줄
+        둘째 줄
+
+        ```sh
+        swift test
+        ```
+
+        | 버튼 | 위치 |
+        | --- | --- |
+        | 새 이슈 | 도구 막대 |
+
+        <details><summary>코드 위치</summary>
+
+        - [x] 확인함
+
+        </details>
+        """
+        let windows = MarkdownBlock.parse(sample.replacingOccurrences(of: "\n", with: "\r\n"))
+        XCTAssertEqual(windows, MarkdownBlock.parse(sample))
+        XCTAssertEqual(windows.count, 5)
+        XCTAssertEqual(windows[2], .code(language: "sh", text: "swift test"))
+    }
+
     func testEmptyAndHiddenBodiesHaveNoBlocks() {
         XCTAssertEqual(MarkdownBlock.parse(""), [])
         XCTAssertEqual(MarkdownBlock.parse("  \n\n "), [])
