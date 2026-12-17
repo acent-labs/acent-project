@@ -152,22 +152,21 @@ struct IssueDetail: View {
 }
 
 struct IssueBody: View {
-    @Environment(\.deskFonts) private var fonts
     let text: String
     var body: some View {
+        let blocks = MarkdownBlock.parse(text)
         Group {
-            if text.isEmpty {
+            if blocks.isEmpty {
                 Text("본문이 없습니다.").foregroundStyle(Theme.fgSubtle)
             } else {
-                let parsed = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
-                Text(parsed ?? AttributedString(text))
-                    .environment(\.openURL, OpenURLAction { url in
-                        ["https", "http"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
-                    })
+                MarkdownBlocks(blocks: blocks)
             }
         }
+        .environment(\.openURL, OpenURLAction { url in
+            ["https", "http"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
+        })
         .foregroundStyle(Theme.fg)
-        .lineSpacing(fonts.bodyLineSpacing).textSelection(.enabled)
+        .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
     }
