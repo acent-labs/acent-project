@@ -30,7 +30,7 @@ jobs:
           app="build/ACENT Project.app"
           plist="$app/Contents/Info.plist"
           build=$(plutil -extract CFBundleVersion raw "$plist")
-          test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "0.5.$build"
+          bash scripts/check-version.sh "$(plutil -extract CFBundleShortVersionString raw "$plist")" "$build"
           test "$build" = "$(plutil -extract CFBundleVersion raw Resources/Info.plist)"
           test "$(plutil -extract GitDeskSourceCommit raw "$plist")" = "$(git rev-parse HEAD)"
           test "$(plutil -extract CFBundleName raw "$plist")" = "ACENT Project"

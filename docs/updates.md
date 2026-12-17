@@ -88,8 +88,8 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 | 설정 | 값 |
 |---|---|
 | 저장소 변수 | `ACENT_PROJECT_UPDATES_ENABLED=true`. 지우거나 `false`로 바꾸면 게시가 멈춘다. |
-| 환경 `acent-project-release` | 필수 승인자 대표님, 관리자 우회 불가. `v0.5.*` 태그(게시)와 `main`(드라이런)에서만 실행한다. 환경 변수 `ACENT_PROJECT_UPDATE_PUBLIC_KEY`는 설치된 앱에 들어 있는 Sparkle 공개키와 같은 값이다. |
-| 태그 규칙 | `refs/tags/v0.5.*`는 저장소 관리자만 만들 수 있고, 누구도 옮기거나 지울 수 없다. 공개된 태그를 다시 쓰지 않는다. |
+| 환경 `acent-project-release` | 필수 승인자 대표님, 관리자 우회 불가. `v0.*` 태그(게시)와 `main`(드라이런)에서만 실행한다. 환경 변수 `ACENT_PROJECT_UPDATE_PUBLIC_KEY`는 설치된 앱에 들어 있는 Sparkle 공개키와 같은 값이다. |
+| 태그 규칙 | `refs/tags/v0.*`는 저장소 관리자만 만들 수 있고, 누구도 옮기거나 지울 수 없다. 공개된 태그를 다시 쓰지 않는다. |
 | main 규칙 | PR과 필수 검사 `macos`를 거쳐야 병합된다. |
 
 ### 환경 비밀값
@@ -107,9 +107,10 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 
 ## 배포 순서
 
-1. **버전 올리기.** `Resources/Info.plist`의 `CFBundleShortVersionString`을 `0.5.N`, `CFBundleVersion`을 N으로 올리는 PR을 main에 병합한다. N은 공개된 마지막 빌드보다 커야 한다.
+1. **버전 올리기.** 버전 올리기 PR을 먼저 만들고 그 PR 번호를 N으로 쓴다. `Resources/Info.plist`의 `CFBundleShortVersionString`을 `0.M.N`, `CFBundleVersion`을 N으로 맞춰 main에 병합한다. M은 새 기능이 들어간 배포에서 1 올리고, 버그 수정만 있으면 그대로 둔다. PR 번호는 늘어나기만 하므로 N은 공개된 마지막 빌드보다 크다.
+   - **0.6 전환:** 0.5.11 이하 설치본은 `0.5.N`만 받는다. 둘째 자리를 받는 정책이 든 첫 빌드는 `0.5.N`으로 내고, M은 그다음 배포부터 올린다(#78). 그 사이에 업데이트하지 않은 사용자는 새 버전을 직접 내려받아야 한다.
 2. **드라이런(선택).** main에서 `gh workflow run update-release.yml --ref main`으로 *ACENT Project release*를 실행한다. 승인하면 빌드부터 공증, appcast 검증까지 하고 게시하지 않는다. 결과 파일은 7일 동안 아티팩트로 남는다.
-3. **태그 푸시.** 관리자가 그 main 커밋에 `v0.5.N` 태그를 만들어 푸시한다(`git tag v0.5.N && git push origin v0.5.N`).
+3. **태그 푸시.** 관리자가 그 main 커밋에 `v0.M.N` 태그를 만들어 푸시한다(`git tag v0.M.N && git push origin v0.M.N`).
 4. **승인.** 워크플로가 `acent-project-release` 환경 승인을 기다린다. 대표님이 Actions 실행 화면에서 **Review deployments → Approve and deploy**를 누른다. 에이전트는 대신 누르지 않는다.
 5. **자동 게시.** `scripts/release.sh`가 테스트, 빌드, Developer ID 서명(Hardened Runtime, 보안 타임스탬프), Apple 공증과 티켓 첨부, Gatekeeper 검사, Sparkle 서명 appcast 생성과 검증을 한다. 모두 통과하면 ZIP과 `appcast.xml` 두 파일로 릴리스를 만들고 최신 릴리스로 공개한다. 릴리스 노트는 GitHub가 PR 목록으로 만들며 공개 뒤 고칠 수 있다.
 6. 설치된 앱은 6시간 안에, 또는 **업데이트 확인…**을 누르면 바로 새 버전을 알린다.
@@ -117,7 +118,7 @@ bash scripts/test-signed-update.sh "/path/to/old/Git Desk.app" "/path/to/appcast
 워크플로는 다음을 확인하고 하나라도 다르면 게시하지 않는다.
 
 - 태그가 `v`와 `Info.plist` 버전을 합친 값과 같고, 태그 커밋이 main에 포함되며, 같은 태그의 릴리스가 아직 없다.
-- 이전 빌드는 공개된 `v0.5.N` 가운데 가장 큰 N(최소 9)이다.
+- 이전 빌드는 공개된 `v0.M.N`(M은 5 이상) 가운데 가장 큰 N(최소 9)이다.
 - 서명된 앱의 번들 ID, 버전, 소스 커밋, 이전 빌드, 피드 주소, 공개키가 맞다.
 - 업데이트 정책 키가 맞다. `SURequireSignedFeed`, `SURequireFeedBundleIdentifier`, `SUVerifyUpdateBeforeExtraction`, `SUEnableAutomaticChecks`는 켜고, `SUAutomaticallyUpdate`, `SUAllowsAutomaticUpdates`는 끈다.
 - 앱과 Sparkle 구성품 전체의 서명, 공증 티켓, Gatekeeper 판정, appcast 서명과 ZIP 서명이 맞다.

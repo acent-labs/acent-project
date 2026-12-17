@@ -3,10 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 build=$(plutil -extract CFBundleVersion raw Resources/Info.plist)
 version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
-if ! [[ "$build" =~ ^[1-9][0-9]*$ && "$version" == "0.5.$build" ]]; then
-  echo "Resources/Info.plist의 CFBundleShortVersionString은 0.5.N, CFBundleVersion은 N이어야 합니다." >&2
-  exit 1
-fi
+bash scripts/check-version.sh "$version" "$build"
 swift build --disable-automatic-resolution -c release --product ACENTProject
 BIN="$(swift build --disable-automatic-resolution -c release --show-bin-path)/ACENTProject"
 APP="build/ACENT Project.app"

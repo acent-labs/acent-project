@@ -7,6 +7,7 @@ struct UpdatePolicy {
     static let bundleID = "app.git-desk.mac"
     #endif
     static let minimumBuild = 9
+    static let minimumMinor = 5
     static let legacyRepository = "acent-labs/git-desk"
     static let renamedRepository = "acent-labs/acent-project"
     static let repositories = [legacyRepository, renamedRepository]
@@ -33,16 +34,22 @@ struct UpdatePolicy {
         return number
     }
 
-    static func version(_ build: Int) -> String { "0.5.\(build)" }
-
-    static func releaseBuild(tag: String, previous: Int) -> Int? {
-        guard let next = build(String(tag.dropFirst("v0.5.".count))), tag == "v" + version(next),
-              next >= minimumBuild, next > previous else { return nil }
-        return next
+    static func version(_ value: String, build: Int) -> Bool {
+        let parts = value.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[0] == "0", let minor = Int(parts[1]), String(minor) == parts[1],
+              (minimumMinor...999).contains(minor) else { return false }
+        return parts[2] == String(build)
     }
 
-    func archive(_ build: Int) -> String {
-        let version = Self.version(build)
+    static func release(tag: String, previous: Int) -> (version: String, build: Int)? {
+        guard tag.hasPrefix("v") else { return nil }
+        let version = String(tag.dropFirst())
+        guard let last = version.split(separator: ".").last, let next = build(String(last)),
+              Self.version(version, build: next), next >= minimumBuild, next > previous else { return nil }
+        return (version, next)
+    }
+
+    func archive(_ version: String) -> String {
         let product = repository == Self.legacyRepository ? "Git-Desk" : "ACENT-Project"
         return "https://github.com/\(repository)/releases/download/v\(version)/\(product)-\(version)-macOS.zip"
     }
@@ -58,15 +65,15 @@ struct UpdatePolicy {
 
     func accepts(current: Int, build: String, version: String, archiveURL: String, length: UInt64) -> Bool {
         guard let next = Self.build(build), next >= Self.minimumBuild, next > current,
-              version == Self.version(next), length > 0 else { return false }
-        return archiveURL == archive(next)
+              Self.version(version, build: next), length > 0 else { return false }
+        return archiveURL == archive(version)
     }
 
     static func configuration(_ info: [String: Any]) -> (policy: Self, build: Int)? {
         let supportsRename = info["ACENTProjectRepositoryTransition"] as? Bool == true
         guard info["CFBundleIdentifier"] as? String == bundleID,
               let number = info["CFBundleVersion"] as? String, let current = build(number),
-              current >= minimumBuild, info["CFBundleShortVersionString"] as? String == version(current),
+              current >= minimumBuild, let shortVersion = info["CFBundleShortVersionString"] as? String, version(shortVersion, build: current),
               let url = info["SUFeedURL"] as? String, let policy = Self(feed: url, supportsRename: supportsRename),
               info["SURequireSignedFeed"] as? Bool == true,
               info["SURequireFeedBundleIdentifier"] as? Bool == true,
