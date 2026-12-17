@@ -169,3 +169,7 @@ Xcode 로 열려면 `open Package.swift`. 개발 중에는 `swift run ACENTProje
 - `Sources/ACENTProject/Views`: 화면 (현황, 저장소, 프로젝트 보드·표·간트·인사이트, 설정)
 - `Sources/ACENTProject/Views/Theme.swift`: ACENT 디자인 시스템 색. 다크·라이트는 시스템 설정을 따르고, 포인트 색 Acent Blue는 follow up 대상에만 씁니다.
 - `Resources/Brand`: 앱 아이콘과 워드마크 원본. `Resources/AppIcon.iconset`과 워드마크 경로는 [생성 스크립트](Resources/Brand/README.md)로 만듭니다.
+
+## 라이선스
+
+[MIT](LICENSE). 앱에 함께 들어 있는 Pretendard 글꼴은 [SIL Open Font License 1.1](Sources/ACENTProject/Resources/Fonts/Pretendard-OFL.txt)을 따릅니다.
