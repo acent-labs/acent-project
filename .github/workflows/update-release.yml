@@ -2,7 +2,7 @@ name: ACENT Project release
 
 on:
   push:
-    tags: ['v0.5.*']
+    tags: ['v0.*']
   workflow_dispatch: {}
 
 permissions: {}
@@ -42,7 +42,7 @@ jobs:
           version="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
           build="$(plutil -extract CFBundleVersion raw Resources/Info.plist)"
           tag="v$version"
-          test "$version" = "0.5.$build"
+          bash scripts/check-version.sh "$version" "$build"
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
           repo="repos/$GITHUB_REPOSITORY"
           test "$(gh api "$repo" --jq .visibility)" = public
@@ -54,7 +54,7 @@ jobs:
           else
             test "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)"
           fi
-          previous="$(jq -sr '[.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v0\\.5\\.[1-9][0-9]{0,3}$")) | split(".")[2] | tonumber] + [9] | max' "$RUNNER_TEMP/releases")"
+          previous="$(jq -sr '[.[] | select(.draft == false and .prerelease == false) | .tag_name | select(test("^v0\\.([5-9]|[1-9][0-9]{1,2})\\.[1-9][0-9]{0,3}$")) | split(".")[2] | tonumber] + [9] | max' "$RUNNER_TEMP/releases")"
           {
             echo "RELEASE_REPO=$GITHUB_REPOSITORY"
             echo "RELEASE_TAG=$tag"

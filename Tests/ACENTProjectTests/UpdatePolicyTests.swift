@@ -27,7 +27,7 @@ final class UpdatePolicyTests: XCTestCase {
         let policy = try XCTUnwrap(UpdatePolicy(feed: feed))
         let url = "https://github.com/acent-labs/git-desk/releases/download/v0.5.11/Git-Desk-0.5.11-macOS.zip"
         let manual = url.replacingOccurrences(of: "Git-Desk-", with: "ACENT-Project-")
-        XCTAssertEqual(policy.archive(11), url)
+        XCTAssertEqual(policy.archive("0.5.11"), url)
         XCTAssertTrue(policy.accepts(current: 10, build: "11", version: "0.5.11", archiveURL: url, length: 42))
         XCTAssertFalse(policy.accepts(current: 10, build: "11", version: "0.5.11", archiveURL: manual, length: 42))
     }
@@ -66,7 +66,7 @@ final class UpdatePolicyTests: XCTestCase {
         let newZip = "https://github.com/acent-labs/acent-project/releases/download/v0.5.10/ACENT-Project-0.5.10-macOS.zip"
         let renamed = try XCTUnwrap(UpdatePolicy(repository: "acent-labs/acent-project"))
         XCTAssertEqual(renamed.feed, newFeed)
-        XCTAssertEqual(renamed.archive(10), newZip)
+        XCTAssertEqual(renamed.archive("0.5.10"), newZip)
         for (source, target, alternate) in [(feed, archive, newZip), (newFeed, newZip, archive)] {
             let locked = try XCTUnwrap(UpdatePolicy(feed: source))
             XCTAssertTrue(locked.acceptsSignedUpdate(current: 9, build: "10", version: "0.5.10", archiveURL: target, length: 1))
@@ -90,18 +90,35 @@ final class UpdatePolicyTests: XCTestCase {
 
     func testBuildNumbersAreCanonicalAndStrictlyIncreasing() throws {
         let policy = try XCTUnwrap(UpdatePolicy(feed: feed))
-        XCTAssertEqual(UpdatePolicy.releaseBuild(tag: "v0.5.9", previous: 8), 9)
-        XCTAssertEqual(UpdatePolicy.releaseBuild(tag: "v0.5.10", previous: 9), 10)
-        for tag in ["v0.5.8", "v0.5.9", "v0.5.010", "0.5.10", "v0.5.10-rc", "v0.6.10", "v0.5.+10", "v0.5.999999999999999999999"] {
-            XCTAssertNil(UpdatePolicy.releaseBuild(tag: tag, previous: 9))
+        XCTAssertEqual(UpdatePolicy.release(tag: "v0.5.9", previous: 8)?.build, 9)
+        XCTAssertEqual(UpdatePolicy.release(tag: "v0.5.10", previous: 9)?.version, "0.5.10")
+        XCTAssertEqual(UpdatePolicy.release(tag: "v0.6.80", previous: 79)?.version, "0.6.80")
+        XCTAssertEqual(UpdatePolicy.release(tag: "v0.12.120", previous: 80)?.build, 120)
+        for tag in ["v0.5.8", "v0.5.9", "v0.5.010", "0.5.10", "v0.5.10-rc", "v0.4.10", "v0.05.10", "v1.5.10",
+                    "v0.5.+10", "v0.5.999999999999999999999", "v0.5", "v0.5.10.1", "v0..10"] {
+            XCTAssertNil(UpdatePolicy.release(tag: tag, previous: 9), tag)
         }
-        XCTAssertNil(UpdatePolicy.releaseBuild(tag: "v0.5.8", previous: 0))
-        XCTAssertNil(UpdatePolicy.releaseBuild(tag: "v0.5.10000", previous: 9999))
+        XCTAssertNil(UpdatePolicy.release(tag: "v0.5.8", previous: 0))
+        XCTAssertNil(UpdatePolicy.release(tag: "v0.5.10000", previous: 9999))
         for n in [9, 10, 11] {
-            XCTAssertFalse(policy.accepts(current: n, build: "9", version: "0.5.9", archiveURL: policy.archive(9), length: 20))
+            XCTAssertFalse(policy.accepts(current: n, build: "9", version: "0.5.9", archiveURL: policy.archive("0.5.9"), length: 20))
         }
         XCTAssertFalse(policy.accepts(current: 9, build: "10", version: "0.5.11", archiveURL: archive, length: 100))
         XCTAssertFalse(policy.accepts(current: 9, build: "10", version: "0.5.10", archiveURL: archive, length: 0))
+    }
+
+    func testNewMinorVersionReachesInstalledBuildsWithThisPolicy() throws {
+        let policy = try XCTUnwrap(UpdatePolicy(repository: UpdatePolicy.renamedRepository))
+        let next = "https://github.com/acent-labs/acent-project/releases/download/v0.6.80/ACENT-Project-0.6.80-macOS.zip"
+        XCTAssertEqual(policy.archive("0.6.80"), next)
+        XCTAssertTrue(policy.accepts(current: 79, build: "80", version: "0.6.80", archiveURL: next, length: 1))
+        XCTAssertTrue(policy.accepts(current: 11, build: "79", version: "0.5.79", archiveURL: policy.archive("0.5.79"), length: 1))
+        XCTAssertFalse(policy.accepts(current: 79, build: "80", version: "0.6.81", archiveURL: next, length: 1))
+        XCTAssertFalse(policy.accepts(current: 79, build: "80", version: "0.7.80", archiveURL: next, length: 1))
+        for version in ["0.4.80", "0.06.80", "1.6.80", "0.6.080", "0.6"] {
+            XCTAssertFalse(policy.accepts(current: 79, build: "80", version: version,
+                                          archiveURL: policy.archive(version), length: 1), version)
+        }
     }
 
     func testRejectsInconsistentOrWeakenedConfiguration() throws {
@@ -112,7 +129,7 @@ final class UpdatePolicyTests: XCTestCase {
         ]
         let config = try XCTUnwrap(UpdatePolicy.configuration(info))
         XCTAssertEqual(config.build, 9)
-        XCTAssertEqual(config.policy.archive(10), archive)
+        XCTAssertEqual(config.policy.archive("0.5.10"), archive)
         XCTAssertEqual(config.policy.allowedUpdateRepositories, [UpdatePolicy.legacyRepository])
         var bridge = info
         bridge["ACENTProjectRepositoryTransition"] = true

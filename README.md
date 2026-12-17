@@ -154,13 +154,13 @@ ACENT Project는 시작할 때 키체인에서 인증 정보를 한 번 읽습�
 
 ## 빌드
 
-배포용 빌드는 GitHub Actions가 서명·공증·게시까지 합니다. 버전을 올린 PR을 병합하고 `v0.5.N` 태그를 푸시한 뒤 관리자가 배포를 승인하면 됩니다. 자세한 순서는 [배포 순서](docs/updates.md#배포-순서)에 있습니다.
+배포용 빌드는 GitHub Actions가 서명·공증·게시까지 합니다. 버전을 올린 PR을 병합하고 `v0.M.N` 태그를 푸시한 뒤 관리자가 배포를 승인하면 됩니다. 자세한 순서는 [배포 순서](docs/updates.md#배포-순서)에 있습니다.
 
 일반 개발 빌드는 외부 업데이트 패키지 없이 실행됩니다. 자동 업데이트용 릴리스는 [별도 빌드와 검증 절차](docs/updates.md)를 따릅니다. 0.5.8 이하에는 업데이트 모듈이 없어서 최초 전환 시 한 번 직접 설치해야 합니다.
 
 로컬에 [공식 Sparkle 2.11.0 전체 배포본](https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0)이 있으면 `bash scripts/test-sparkle.sh /path/to/Sparkle-2.11.0.tar.xz`로 격리 번들을 검사할 수 있습니다. 이 번들은 앱 로그인과 업데이트 요청을 시작하지 않고 자체 검사 후 종료됩니다.
 
-패키지 버전은 사이드바 하단과 설정에서 확인합니다. 버전은 `Resources/Info.plist` 한 곳에서만 정합니다. `CFBundleShortVersionString`은 `0.5.N`, `CFBundleVersion`은 N이고, 로컬 빌드와 CI 빌드는 이 값을 그대로 씁니다. 정식 배포의 `v0.5.N` 태그도 이 값과 같아야 게시 워크플로를 통과합니다. 설치된 앱의 자동 업데이트는 `0.5.N`과 N이 맞는 업데이트만 받으므로 두 번호를 따로 올리지 않습니다. 새 버전을 배포할 때는 태그를 만들기 전에 `Resources/Info.plist`의 두 값을 함께 올립니다. 같은 번호의 빌드는 설정의 **빌드 커밋**(앱 정보의 `GitDeskSourceCommit`)으로 구분합니다.
+패키지 버전은 사이드바 하단과 설정에서 확인합니다. 버전은 `Resources/Info.plist` 한 곳에서만 정합니다. `CFBundleShortVersionString`은 `0.M.N`, `CFBundleVersion`은 N이고, 로컬 빌드와 CI 빌드는 이 값을 그대로 씁니다. 마지막 숫자 N은 배포 때 만드는 버전 올리기 PR의 번호이고, 둘째 자리 M은 새 기능이 들어간 배포에서 올립니다(5 이상). 정식 배포의 `v0.M.N` 태그도 이 값과 같아야 게시 워크플로를 통과합니다. 설치된 앱은 N이 지금보다 크고 버전의 마지막 숫자가 N과 같은 업데이트만 받습니다. 검사는 `scripts/check-version.sh`가 합니다. 같은 번호의 빌드는 설정의 **빌드 커밋**(앱 정보의 `GitDeskSourceCommit`)으로 구분합니다.
 
 ```sh
 ./scripts/make-app.sh            # build/ACENT Project.app 생성

@@ -20,13 +20,12 @@ struct UpdateRelease {
     static func run(_ args: [String]) throws {
         guard args.count >= 4, let policy = UpdatePolicy(repository: args[1]),
               let previous = UpdatePolicy.build(args[3]),
-              let build = UpdatePolicy.releaseBuild(tag: args[2], previous: previous)
+              let (version, build) = UpdatePolicy.release(tag: args[2], previous: previous)
         else { throw Failure.invalidRelease }
-        let version = UpdatePolicy.version(build)
         switch (args[0], args.count) {
         case ("plan", 4):
             print(policy.feed)
-            print(policy.archive(build))
+            print(policy.archive(version))
         case ("verify-source", 6):
             let bytes = try Data(contentsOf: URL(fileURLWithPath: args[4]))
             let commit = args[5]

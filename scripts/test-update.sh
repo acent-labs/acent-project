@@ -24,6 +24,13 @@ reject "$work/check" plan acent-labs/git-desk v0.5.8 2
 reject "$work/check" plan acent-labs/git-desk v0.5.10 10
 reject "$work/check" plan acent-labs/git-desk v0.5.11-beta 10
 reject "$work/check" plan example/../other v0.5.10 9
+minorplan="$("$work/check" plan acent-labs/acent-project v0.6.80 79)"
+test "${minorplan##*/}" = ACENT-Project-0.6.80-macOS.zip
+test "$(tail -n 1 <<< "$minorplan")" = https://github.com/acent-labs/acent-project/releases/download/v0.6.80/ACENT-Project-0.6.80-macOS.zip
+for tag in v0.4.80 v0.06.80 v1.6.80 v0.6.080; do
+  reject "$work/check" plan acent-labs/acent-project "$tag" 79
+done
+reject "$work/check" plan acent-labs/acent-project v0.6.79 79
 commit=0123456789abcdef0123456789abcdef01234567
 plist="$work/Info.plist"
 plutil -create xml1 "$plist"

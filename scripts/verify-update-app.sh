@@ -9,6 +9,5 @@ grep -Eq '^CodeDirectory .+flags=.*runtime' <<< "$signature"
 grep -Eq '^Timestamp=.' <<< "$signature"
 test "$(plutil -extract CFBundleIdentifier raw "$plist")" = app.git-desk.mac
 build="$(plutil -extract CFBundleVersion raw "$plist")"
-[[ "$build" =~ ^[1-9][0-9]*$ ]]
-test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "0.5.$build"
+bash "$(dirname "$0")/check-version.sh" "$(plutil -extract CFBundleShortVersionString raw "$plist")" "$build"
 if [[ -n "${2:-}" ]]; then test "$build" = "$2"; fi
