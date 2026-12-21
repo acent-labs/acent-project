@@ -19,6 +19,9 @@ enum GitHubLoginError: LocalizedError, Equatable {
 
 struct GitHubCredential: Codable, Sendable {
     let access: String
+    var refresh: String? = nil
+    var accessExpiresAt: Date? = nil
+    var refreshExpiresAt: Date? = nil
 }
 
 private final class NoLoginRedirect: NSObject, URLSessionTaskDelegate {
@@ -57,6 +60,8 @@ struct GitHubDeviceFlow: Sendable {
         let expiresIn: Int?
         let accessToken: String?
         let tokenType: String?
+        let refreshToken: String?
+        let refreshTokenExpiresIn: Int?
         let error: String?
     }
 
@@ -106,17 +111,34 @@ struct GitHubDeviceFlow: Sendable {
         case "device_flow_disabled", "incorrect_client_credentials": throw GitHubLoginError.disabled
         case "access_denied": throw GitHubLoginError.denied
         case "expired_token", "incorrect_device_code": throw GitHubLoginError.expired
-        case "bad_verification_code": throw GitHubLoginError.signInAgain
+        case "bad_verification_code", "bad_refresh_token": throw GitHubLoginError.signInAgain
         case "authorization_pending", "slow_down", nil: return reply
         default: throw GitHubLoginError.invalidResponse
         }
     }
 
-    private func credential(_ reply: Response) throws -> GitHubCredential {
+    private func credential(_ reply: Response, previousRefresh: String? = nil) throws -> GitHubCredential {
         guard reply.error == nil, reply.tokenType?.lowercased() == "bearer",
               let access = reply.accessToken, !access.isEmpty,
               !access.contains(where: \.isWhitespace) else { throw GitHubLoginError.invalidResponse }
-        return GitHubCredential(access: access)
+        if let expiresIn = reply.expiresIn, expiresIn <= 0 { throw GitHubLoginError.invalidResponse }
+        if let refreshExpiresIn = reply.refreshTokenExpiresIn, refreshExpiresIn <= 0 { throw GitHubLoginError.invalidResponse }
+        // 만료되는 액세스 토큰을 주는 등록에서는 refresh_token과 만료를 함께 받는다.
+        // 만료되지 않는 토큰이면 둘 다 없어도 기존처럼 동작한다.
+        return GitHubCredential(
+            access: access,
+            refresh: reply.refreshToken ?? previousRefresh,
+            accessExpiresAt: reply.expiresIn.map { now().addingTimeInterval(TimeInterval($0)) },
+            refreshExpiresAt: reply.refreshTokenExpiresIn.map { now().addingTimeInterval(TimeInterval($0)) })
+    }
+
+    /// 만료된 액세스 토큰을 refresh_token으로 갱신한다. 갱신하면 새 토큰 쌍이 오고
+    /// 옛 액세스 토큰과 refresh_token은 모두 무효가 된다. Device Flow로 받은 토큰은 client_secret이 필요 없다.
+    func refresh(refreshToken: String) async throws -> GitHubCredential {
+        let reply = try await post("oauth/access_token", [
+            "grant_type": "refresh_token", "refresh_token": refreshToken
+        ])
+        return try credential(reply, previousRefresh: refreshToken)
     }
 
     func authorize(show: @MainActor (Prompt) -> Void) async throws -> GitHubCredential {

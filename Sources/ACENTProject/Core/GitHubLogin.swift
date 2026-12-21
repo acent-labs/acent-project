@@ -43,6 +43,7 @@ actor GitHubLogin {
     private let storage: GitHubLoginStorage
     private var credential: GitHubCredential?
     private var generation = UUID()
+    private var refreshTask: Task<GitHubCredential, Error>?
 
     init(flow: GitHubDeviceFlow, storage: GitHubLoginStorage) {
         self.flow = flow
@@ -80,11 +81,43 @@ actor GitHubLogin {
 
     private func client() -> GitHubClient {
         let current = generation
-        return GitHubClient(webToken: { try await self.bearer(for: current) }, transport: flow.transport)
+        return GitHubClient(
+            webToken: { try await self.bearer(for: current) },
+            refresh: { try await self.forceRefresh(for: current) },
+            transport: flow.transport)
     }
 
-    private func bearer(for current: UUID) throws -> String {
+    private func bearer(for current: UUID) async throws -> String {
         guard generation == current, let credential else { throw GitHubLoginError.signInAgain }
-        return credential.access
+        // 만료 1분 전부터는 요청 전에 갱신한다. 갱신해도 generation은 바꾸지 않아
+        // 이미 만든 클라이언트가 새 토큰으로 계속 동작한다.
+        if let expiresAt = credential.accessExpiresAt,
+           let refresh = credential.refresh, !refresh.isEmpty,
+           flow.now() >= expiresAt.addingTimeInterval(-60) {
+            self.credential = try await refreshShared(using: refresh)
+            try? storage.write(self.credential!)
+        }
+        guard generation == current, let currentCredential = self.credential else { throw GitHubLoginError.signInAgain }
+        return currentCredential.access
+    }
+
+    /// 서버가 401을 줄 때 한 번 갱신하고 호출자가 같은 요청을 다시 보낸다.
+    private func forceRefresh(for current: UUID) async throws {
+        guard generation == current, let credential,
+              let refresh = credential.refresh, !refresh.isEmpty else {
+            throw GitHubLoginError.signInAgain
+        }
+        self.credential = try await refreshShared(using: refresh)
+        try? storage.write(self.credential!)
+    }
+
+    /// 동시 요청이 여러 개 와도 갱신은 한 번만 한다. refresh_token은 갱신할 때마다 회전하므로
+    /// 옛 값으로 두 번 보내면 두 번째가 bad_refresh_token이 된다.
+    private func refreshShared(using refreshToken: String) async throws -> GitHubCredential {
+        if let task = refreshTask { return try await task.value }
+        let task = Task { try await flow.refresh(refreshToken: refreshToken) }
+        refreshTask = task
+        defer { if refreshTask == task { refreshTask = nil } }
+        return try await task.value
     }
 }
