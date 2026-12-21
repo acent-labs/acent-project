@@ -60,6 +60,7 @@ struct WhoAmI {
 struct GitHubClient: Sendable {
     private let active = OSAllocatedUnfairLock(initialState: true)
     private let bearer: @Sendable () async throws -> String
+    private let refresh: @Sendable () async throws -> Void
     private let webSession: Bool
     private let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
@@ -67,13 +68,16 @@ struct GitHubClient: Sendable {
         try await URLSession.shared.data(for: $0)
     }) {
         self.bearer = { token }
+        self.refresh = { throw GitHubLoginError.signInAgain }
         self.webSession = false
         self.transport = transport
     }
 
     init(webToken: @escaping @Sendable () async throws -> String,
+         refresh: @escaping @Sendable () async throws -> Void = { throw GitHubLoginError.signInAgain },
          transport: @escaping GitHubDeviceFlow.Transport) {
         self.bearer = webToken
+        self.refresh = refresh
         self.webSession = true
         self.transport = transport
     }
@@ -101,28 +105,58 @@ struct GitHubClient: Sendable {
         return req
     }
 
+    /// 401 한 번으로 바로 만료로 보지 않고, 현재 토큰으로 GET /user를 한 번 더 확인한다.
+    /// 401이면 false, 2xx이면 true, 그 외 상태나 전송 오류는 그대로 던진다.
+    private func recheck() async throws -> Bool {
+        try checkConnection()
+        var req = request("user")
+        let token = try await bearer()
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        try checkConnection()
+        let (_, resp) = try await transport(req)
+        try checkConnection()
+        guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, "응답 없음") }
+        if http.statusCode == 401 { return false }
+        guard (200..<300).contains(http.statusCode) else {
+            throw GitHubError.http(http.statusCode, HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
+        }
+        return true
+    }
+
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         var req = request
         guard let url = req.url, url.scheme == "https", url.host == Self.api.host,
               url.user == nil, url.password == nil, url.port == nil else { throw URLError(.badURL) }
-        try checkConnection()
-        let token = try await bearer()
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        try checkConnection()
-        let (data, resp) = try await transport(req)
-        try checkConnection()
-        guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, "응답 없음") }
-        if webSession, http.statusCode == 401 { throw GitHubLoginError.signInAgain }
-        if http.statusCode == 403 || http.statusCode == 429,
+        var retried = false
+        while true {
+            try checkConnection()
+            let token = try await bearer()
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            try checkConnection()
+            let (data, resp) = try await transport(req)
+            try checkConnection()
+            guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, "응답 없음") }
+            // 웹 로그인에서 401을 받으면 바로 만료로 보지 않는다.
+            // 먼저 refresh_token으로 갱신하고, 갱신이 안 되면 GET /user로 한 번 더 확인한다.
+            // 두 번째 확인에서도 401일 때만 만료로 처리한다(#80).
+            if webSession, http.statusCode == 401 {
+                if retried { throw GitHubLoginError.signInAgain }
+                retried = true
+                do { try await refresh(); continue } catch { /* 갱신 불가: 아래에서 다시 확인한다 */ }
+                if try await recheck() { continue }
+                throw GitHubLoginError.signInAgain
+            }
+            if http.statusCode == 403 || http.statusCode == 429,
            http.value(forHTTPHeaderField: "x-ratelimit-remaining") == "0" {
             let reset = http.value(forHTTPHeaderField: "x-ratelimit-reset").flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }
             throw GitHubError.rateLimited(reset)
         }
-        guard (200..<300).contains(http.statusCode) else {
-            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
-            throw GitHubError.http(http.statusCode, msg ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
+            guard (200..<300).contains(http.statusCode) else {
+                let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
+                throw GitHubError.http(http.statusCode, msg ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
+            }
+            return (data, http)
         }
-        return (data, http)
     }
 
     func whoami() async throws -> WhoAmI {

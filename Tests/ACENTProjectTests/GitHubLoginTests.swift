@@ -31,6 +31,7 @@ private final class TestVault: @unchecked Sendable {
     }
 
     var counts: [Int] { lock.withLock { [reads, writes] } }
+    var savedCredential: GitHubCredential? { lock.withLock { saved } }
     var delays: [Int] { lock.withLock { waits } }
     var date: Date { Date(timeIntervalSince1970: 1_000_000 + Double(delays.reduce(0, +))) }
     func advance(_ seconds: Int) { lock.withLock { waits.append(seconds) } }
@@ -39,13 +40,17 @@ private final class TestVault: @unchecked Sendable {
 private actor LoginServer {
     static let device = #"{"device_code":"opaque+device&value","user_code":"ABCD-1234","verification_uri":"https://github.com/login/device","expires_in":900,"interval":5}"#
     static let success = #"{"access_token":"sample","token_type":"bearer","scope":"project,read:org,repo"}"#
+    static let successExpiring = #"{"access_token":"fresh","token_type":"bearer","scope":"project,read:org,repo","expires_in":28800,"refresh_token":"ghr-1","refresh_token_expires_in":15897600}"#
+    static let refreshSuccess = #"{"access_token":"renewed","token_type":"bearer","scope":"project,read:org,repo","expires_in":28800,"refresh_token":"ghr-2","refresh_token_expires_in":15897600}"#
     private var replies: [String]
     private var userStatus: Int
+    private var firstUserStatus: Int?
     private(set) var requests: [URLRequest] = []
 
-    init(_ replies: [String], userStatus: Int = 200) {
+    init(_ replies: [String], userStatus: Int = 200, firstUserStatus: Int? = nil) {
         self.replies = replies
         self.userStatus = userStatus
+        self.firstUserStatus = firstUserStatus
     }
 
     func recover() { userStatus = 200 }
@@ -62,7 +67,8 @@ private actor LoginServer {
             status = userStatus
             result = "{}"
         } else if url.host == "api.github.com", url.path == "/user" {
-            status = userStatus
+            status = firstUserStatus ?? userStatus
+            firstUserStatus = nil
             result = #"{"login":"fixture-user"}"#
         } else if url.host == "api.github.com", url.path == "/user/repos" {
             result = "[]"
@@ -418,7 +424,7 @@ final class GitHubLoginTests: XCTestCase {
         })
     }
 
-    func testRevokedTokenAsksToSignInAgainWithoutRetry() async throws {
+    func testRevokedTokenRechecksOnceAndAsksToSignInAgain() async throws {
         let vault = TestVault(GitHubCredential(access: "fixture"))
         let server = LoginServer([], userStatus: 401)
         let login = GitHubLogin(flow: server.flow(vault), storage: vault.storage)
@@ -428,9 +434,26 @@ final class GitHubLoginTests: XCTestCase {
             try await client.rerunFailedJobs(repo: "fixture/test", runID: 1)
             XCTFail()
         } catch { XCTAssertEqual(error as? GitHubLoginError, .signInAgain) }
-        let count = await server.requests.count
-        XCTAssertEqual(count, 1)
+        let requests = await server.requests
+        // 원래 요청(401) + GET /user 재확인(401)만 있고, 원래 요청은 다시 보내지 않는다.
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests[1].url?.path, "/user")
         XCTAssertEqual(vault.counts, [1, 0])
+    }
+
+    func testSingleUnauthorizedRequestSucceedsAfterRecheckWithoutRefreshToken() async throws {
+        let vault = TestVault(GitHubCredential(access: "fixture"))
+        let server = LoginServer([], firstUserStatus: 401)
+        let login = GitHubLogin(flow: server.flow(vault), storage: vault.storage)
+        let restored = try await login.restore()
+        let client = try XCTUnwrap(restored)
+        let who = try await client.whoami()
+        XCTAssertEqual(who.login, "fixture-user")
+        let requests = await server.requests
+        // 원래 요청(401) + GET /user 재확인(200) + 원래 요청 재시도(200)
+        XCTAssertEqual(requests.count, 3)
+        XCTAssertTrue(requests.allSatisfy { $0.url?.path == "/user" })
+        XCTAssertTrue(requests.allSatisfy { $0.url?.host == "api.github.com" })
     }
 
     func testWebLoginWithoutStoredSessionShowsSignInWithoutNetwork() async throws {
@@ -502,5 +525,92 @@ final class GitHubLoginTests: XCTestCase {
         catch { XCTAssertEqual(error as? GitHubLoginError, .signInAgain) }
         let count = await server.requests.count
         XCTAssertEqual(count, 2)
+    }
+
+    func testAuthorizeKeepsRefreshTokenAndExpiry() async throws {
+        let server = LoginServer([LoginServer.device, LoginServer.successExpiring])
+        let flow = GitHubDeviceFlow(clientID: "fixture-id", transport: { try await server.send($0) },
+                                    now: { Date(timeIntervalSince1970: 1_000_000) }, sleep: { _ in })
+        let credential = try await flow.authorize { _ in }
+        XCTAssertEqual(credential.access, "fresh")
+        XCTAssertEqual(credential.refresh, "ghr-1")
+        XCTAssertEqual(credential.accessExpiresAt, Date(timeIntervalSince1970: 1_028_800))
+        XCTAssertEqual(credential.refreshExpiresAt, Date(timeIntervalSince1970: 1_000_000 + 15_897_600))
+    }
+
+    func testLegacyStoredCredentialWithoutRefreshFieldsDecodes() throws {
+        let legacy = try XCTUnwrap(try? JSONDecoder().decode(GitHubCredential.self,
+                                                              from: Data(#"{"access":"old"}"#.utf8)))
+        XCTAssertEqual(legacy.access, "old")
+        XCTAssertNil(legacy.refresh)
+        XCTAssertNil(legacy.accessExpiresAt)
+        XCTAssertNil(legacy.refreshExpiresAt)
+    }
+
+    func testExpiredStoredSessionRefreshesBeforeRequestWithoutDeviceFlow() async throws {
+        let vault = TestVault(GitHubCredential(access: "stale", refresh: "ghr-1",
+                                               accessExpiresAt: Date(timeIntervalSince1970: 999_000)))
+        let server = LoginServer([LoginServer.refreshSuccess])
+        let login = GitHubLogin(flow: server.flow(vault), storage: vault.storage)
+        let restored = try await login.restore()
+        let client = try XCTUnwrap(restored)
+        let who = try await client.whoami()
+        XCTAssertEqual(who.login, "fixture-user")
+        XCTAssertEqual(vault.counts, [1, 1])
+        XCTAssertEqual(vault.savedCredential?.access, "renewed")
+        XCTAssertEqual(vault.savedCredential?.refresh, "ghr-2")
+        let requests = await server.requests
+        XCTAssertEqual(requests.count, 2)
+        XCTAssertEqual(requests[0].url?.absoluteString, "https://github.com/login/oauth/access_token")
+        let body = String(decoding: try XCTUnwrap(requests[0].httpBody), as: UTF8.self)
+        XCTAssertTrue(body.contains("grant_type=refresh_token"))
+        XCTAssertTrue(body.contains("refresh_token=ghr-1"))
+        XCTAssertEqual(requests[1].url?.absoluteString, "https://api.github.com/user")
+        XCTAssertEqual(requests[1].value(forHTTPHeaderField: "Authorization"), "Bearer renewed")
+    }
+
+    func testUnauthorizedRequestRefreshesOnceAndRetries() async throws {
+        let vault = TestVault(GitHubCredential(access: "stale", refresh: "ghr-1"))
+        let server = LoginServer([LoginServer.refreshSuccess], firstUserStatus: 401)
+        let login = GitHubLogin(flow: server.flow(vault), storage: vault.storage)
+        let restored = try await login.restore()
+        let client = try XCTUnwrap(restored)
+        let who = try await client.whoami()
+        XCTAssertEqual(who.login, "fixture-user")
+        let requests = await server.requests
+        XCTAssertEqual(requests.count, 3)
+        XCTAssertEqual(requests[0].value(forHTTPHeaderField: "Authorization"), "Bearer stale")
+        XCTAssertEqual(requests[1].url?.absoluteString, "https://github.com/login/oauth/access_token")
+        XCTAssertEqual(requests[2].value(forHTTPHeaderField: "Authorization"), "Bearer renewed")
+    }
+
+    func testBadRefreshTokenAsksToSignInAgainWithoutSaving() async throws {
+        let vault = TestVault(GitHubCredential(access: "stale", refresh: "bad",
+                                               accessExpiresAt: Date(timeIntervalSince1970: 999_000)))
+        let server = LoginServer([#"{"error":"bad_refresh_token"}"#])
+        let login = GitHubLogin(flow: server.flow(vault), storage: vault.storage)
+        let restored = try await login.restore()
+        let client = try XCTUnwrap(restored)
+        do { _ = try await client.whoami(); XCTFail() }
+        catch { XCTAssertEqual(error as? GitHubLoginError, .signInAgain) }
+        XCTAssertEqual(vault.counts, [1, 0])
+        let requestCount = await server.requests.count
+        XCTAssertEqual(requestCount, 1)
+    }
+
+    func testExpiredStoredSessionRefreshesOnLaunch() async throws {
+        let defaults = try preferences()
+        defaults.set("github", forKey: "authSource")
+        let vault = TestVault(GitHubCredential(access: "stale", refresh: "ghr-1",
+                                               accessExpiresAt: Date(timeIntervalSince1970: 999_000)))
+        let server = LoginServer([LoginServer.refreshSuccess])
+        let app = store(GitHubLogin(flow: server.flow(vault), storage: vault.storage), defaults: defaults)
+        await app.connectOnLaunch()
+        XCTAssertEqual(app.auth, .ready)
+        XCTAssertEqual(vault.counts, [1, 1])
+        let requests = await server.requests
+        XCTAssertTrue(requests.filter { $0.url?.host == "github.com" }.allSatisfy {
+            $0.url?.absoluteString == "https://github.com/login/oauth/access_token"
+        })
     }
 }
