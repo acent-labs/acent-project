@@ -228,6 +228,21 @@ struct WorkRow: View {
         }
         .buttonStyle(ACENTRowButtonStyle())
         .help(work.url?.absoluteString ?? "")
+        .contextMenu {
+            Button("열기") {
+                if work.kind == .pr {
+                    store.openPull(work, repository: repository)
+                } else if work.kind == .issue, let repo = work.repo ?? repository {
+                    store.openIssues(repo: repo, issueID: work.id)
+                } else {
+                    store.open(work.url)
+                }
+            }
+            if let url = work.url {
+                Button("GitHub에서 열기") { store.open(url) }
+                Button("링크 복사") { store.copy(url.absoluteString) }
+            }
+        }
     }
 }
 
@@ -265,6 +280,13 @@ struct FollowRow: View {
             .padding(.vertical, 14)
         }
         .buttonStyle(ACENTRowButtonStyle())
+        .contextMenu {
+            Button("열기") { store.openItem = ref }
+            if let url = ref.item.work.url ?? ref.project.url {
+                Button("GitHub에서 열기") { store.open(url) }
+                Button("링크 복사") { store.copy(url.absoluteString) }
+            }
+        }
     }
 }
 

@@ -86,6 +86,24 @@ final class AppStore {
         if let issueID { Task { await issues.show(issueID, viaRelation: showRelations) } }
     }
 
+    /// 프로젝트별로 마지막으로 본 보기(보드·표·간트·인사이트)를 기억한다.
+    var projectModes: [String: ProjectMode] = [:]
+
+    func openProject(_ id: String, mode: ProjectMode) {
+        projectModes[id] = mode
+        section = .project(id)
+    }
+
+    /// 저장소 메뉴에서 [새 이슈 만들기]를 눌렀을 때 이슈 화면이 새 이슈 창을 연다.
+    var pendingNewIssueRepo: String?
+
+    func requestNewIssue(repo: String) {
+        guard let issues else { return }
+        issues.newRepository = repo
+        section = .issues
+        pendingNewIssueRepo = repo
+    }
+
     var selectedRepo: String?
     var openItem: FollowRef?
 

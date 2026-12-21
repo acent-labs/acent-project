@@ -169,6 +169,16 @@ struct Sidebar: View {
             ForEach(open) { p in
                 row(p.title, icon: .project, tag: .page(.project(p.id)))
                     .help("\(p.owner) · 항목 \(p.itemCount)")
+                    .contextMenu {
+                        Button("보드로 열기") { store.openProject(p.id, mode: .board) }
+                        Button("표로 열기") { store.openProject(p.id, mode: .table) }
+                        Button("간트로 열기") { store.openProject(p.id, mode: .gantt) }
+                        Divider()
+                        if let url = p.url {
+                            Button("GitHub에서 열기") { store.open(url) }
+                            Button("링크 복사") { store.copy(url.absoluteString) }
+                        }
+                    }
             }
         }
         .padding(.horizontal, Space.md)
