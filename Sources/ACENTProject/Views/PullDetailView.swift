@@ -122,7 +122,7 @@ struct PullDetailView: View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    IssueBody(text: pull.body)
+                    IssueBody(text: pull.body, repository: pull.repository.nameWithOwner)
                     RuleLine()
                     if desk.comments.isEmpty {
                         Text(pull.comments.totalCount > 0 ? "댓글을 모두 불러오지 못했습니다." : "등록된 일반 댓글이 없습니다.")
@@ -134,7 +134,7 @@ struct PullDetailView: View {
                                 Text("@" + (comment.author?.login ?? "ghost")).font(fonts.font(13, .semibold)).foregroundStyle(Theme.fg)
                                 Text(Fmt.rel(Fmt.date(comment.updatedAt))).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                             }
-                            IssueBody(text: comment.body)
+                            IssueBody(text: comment.body, repository: pull.repository.nameWithOwner)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .acentCard(.border, padding: EdgeInsets(top: Space.md, leading: Space.lg, bottom: Space.md, trailing: Space.lg))

@@ -257,6 +257,54 @@ final class MarkdownTests: XCTestCase {
         XCTAssertEqual(height("<details>\n\n요약 없는 내용\n\n</details>"), height("<details><summary>Details</summary></details>"), accuracy: 0.5)
     }
 
+    func testReferencesBecomeGitHubLinks() throws {
+        let blocks = MarkdownBlock.parse("로드맵 #2와 acent-labs/acent-project#55, 담당 @starlessrider", repository: "acent-labs/acent-project")
+        guard blocks.count == 1, case .paragraph(let paragraph) = blocks[0] else { return XCTFail("\(blocks)") }
+        XCTAssertEqual(String(paragraph.characters), "로드맵 #2와 acent-labs/acent-project#55, 담당 @starlessrider")
+        XCTAssertEqual(linkList(paragraph), [
+            "#2 → https://github.com/acent-labs/acent-project/issues/2",
+            "acent-labs/acent-project#55 → https://github.com/acent-labs/acent-project/issues/55",
+            "@starlessrider → https://github.com/starlessrider",
+        ])
+    }
+
+    func testReferencesWithoutRepositoryLinkOnlyQualifiedAndMentions() throws {
+        let blocks = MarkdownBlock.parse("#2와 acent-labs/acent-project#55, @starlessrider")
+        guard blocks.count == 1, case .paragraph(let paragraph) = blocks[0] else { return XCTFail("\(blocks)") }
+        XCTAssertEqual(linkList(paragraph), [
+            "acent-labs/acent-project#55 → https://github.com/acent-labs/acent-project/issues/55",
+            "@starlessrider → https://github.com/starlessrider",
+        ])
+    }
+
+    func testReferencesSkipCodeAndExistingLinks() throws {
+        let blocks = MarkdownBlock.parse("`#42`와 `acent-labs/acent-project#42`와 [링크 #43](https://example.com) 그리고 #44", repository: "acent-labs/acent-project")
+        guard blocks.count == 1, case .paragraph(let paragraph) = blocks[0] else { return XCTFail("\(blocks)") }
+        XCTAssertEqual(linkList(paragraph), [
+            "링크 #43 → https://example.com",
+            "#44 → https://github.com/acent-labs/acent-project/issues/44",
+        ])
+        let bold = MarkdownBlock.parse("**#45**", repository: "acent-labs/acent-project")
+        guard case .paragraph(let strong) = bold[0] else { return XCTFail("\(bold)") }
+        XCTAssertEqual(linkList(strong), ["#45 → https://github.com/acent-labs/acent-project/issues/45"])
+        XCTAssertTrue(strong.runs.contains { $0.link != nil && $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
+        guard case .code(_, let code) = MarkdownBlock.parse("```\n#42\n```")[0] else { return XCTFail("code block expected") }
+        XCTAssertEqual(code, "#42")
+    }
+
+    func testReferencesSkipEmailsAndFragments() throws {
+        let blocks = MarkdownBlock.parse("foo@bar.com 과 owner#12 와 #abc 와 @-bad", repository: "acent-labs/acent-project")
+        guard blocks.count == 1, case .paragraph(let paragraph) = blocks[0] else { return XCTFail("\(blocks)") }
+        XCTAssertEqual(linkList(paragraph), ["foo@bar.com → mailto:foo@bar.com"])
+    }
+
+    private func linkList(_ text: AttributedString) -> [String] {
+        text.runs.compactMap { run in
+            guard let url = run.link else { return nil }
+            return "\(String(text[run.range].characters)) → \(url.absoluteString)"
+        }
+    }
+
     private func text(_ block: MarkdownBlock) -> String {
         switch block {
         case .paragraph(let text), .heading(_, let text): return String(text.characters)
