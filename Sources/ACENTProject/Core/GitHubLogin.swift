@@ -4,6 +4,15 @@ import Security
 struct GitHubLoginStorage: Sendable {
     let read: @Sendable () throws -> GitHubCredential?
     let write: @Sendable (GitHubCredential) throws -> Void
+    let delete: @Sendable () -> Void
+
+    init(read: @escaping @Sendable () throws -> GitHubCredential?,
+         write: @escaping @Sendable (GitHubCredential) throws -> Void,
+         delete: @escaping @Sendable () -> Void = {}) {
+        self.read = read
+        self.write = write
+        self.delete = delete
+    }
 
     static func keychain(clientID: String) -> Self {
         @Sendable func query() -> [String: Any] {
@@ -34,6 +43,8 @@ struct GitHubLoginStorage: Sendable {
             } else if status != errSecSuccess {
                 throw GitHubLoginError.keychain
             }
+        }, delete: {
+            SecItemDelete(query() as CFDictionary)
         })
     }
 }
@@ -54,6 +65,14 @@ actor GitHubLogin {
         let id = Bundle.main.object(forInfoDictionaryKey: "GitDeskGitHubClientID") as? String
         guard let flow = GitHubDeviceFlow.configured(id) else { return nil }
         return GitHubLogin(flow: flow, storage: .keychain(clientID: flow.clientID))
+    }
+
+    /// 이 Mac에 저장한 토큰을 지우고, 이미 만든 클라이언트가 토큰을 쓰지 못하게 세대를 바꾼다.
+    func clear() {
+        generation = UUID()
+        credential = nil
+        refreshTask = nil
+        storage.delete()
     }
 
     func restore() throws -> GitHubClient? {

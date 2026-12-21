@@ -94,6 +94,8 @@ final class AppStore {
     var authLabel = ""
     var scopes: [String]?
     var login = ""
+    var displayName: String?
+    var avatarURL: URL?
     var orgs: [OrgNode] = []
 
     // 데이터
@@ -204,6 +206,8 @@ final class AppStore {
         resetAccountData()
         self.client = client
         login = who.login
+        displayName = who.name
+        avatarURL = who.avatarURL
         home = HomePreferences(account: login, defaults: authDefaults)
         workflows = WorkflowActions(client: client)
         let id = connectionID
@@ -228,6 +232,12 @@ final class AppStore {
     func connect(resolve: ((AuthSource) async -> (GitHubClient, String)?)? = nil) async {
         guard !signIn.busy else { return }
         signIn = .idle
+        if authDefaults.bool(forKey: "authSignedOut") {
+            _ = beginConnection()
+            resetAccountData()
+            auth = .missing("")
+            return
+        }
         let id = beginConnection()
         let src = authSource
         do {
@@ -289,10 +299,18 @@ final class AppStore {
             signIn = .failed(GitHubLoginError.expired.localizedDescription)
             return
         }
+        _ = copyDeviceCode(active)
+        open(GitHubDeviceFlow.verificationURL)
+    }
+
+    /// 기기 코드를 클립보드에 복사한다. 일시·민감 표시와 이 Mac 전용으로 복사하고,
+    /// 앱을 끝낼 때 지운다. 코드가 표시될 때 자동으로 복사하지는 않는다.
+    @discardableResult
+    func copyDeviceCode(_ prompt: GitHubDeviceFlow.Prompt) -> Bool {
         let clipboard = deviceClipboard ?? DeviceCodeClipboard(board: .general)
         deviceClipboard = clipboard
         copyNoticeTask?.cancel()
-        let copied = clipboard.copy(active)
+        let copied = clipboard.copy(prompt)
         deviceCodeCopied = copied
         if copied {
             copyNoticeTask = Task { [weak self] in
@@ -300,7 +318,28 @@ final class AppStore {
                 self?.deviceCodeCopied = nil
             }
         }
-        open(GitHubDeviceFlow.verificationURL)
+        return copied
+    }
+
+    /// 이 Mac의 연결을 끊는다. GitHub 로그인은 키체인 토큰을 지우고, PAT는 `deletePATToken`일 때만 지운다.
+    /// gh CLI 로그인은 터미널의 로그인을 건드리지 않는다. 계정별 로컬 설정은 그대로 둔다.
+    func logout(deletePATToken: Bool = false) async {
+        signInTask?.cancel()
+        signInTask = nil
+        attempt = UUID()
+        signIn = .idle
+        _ = beginConnection()
+        if authSource == .github { await githubLogin?.clear() }
+        if deletePATToken { Auth.deletePAT() }
+        resetAccountData()
+        authDefaults.set(true, forKey: "authSignedOut")
+        auth = .missing("")
+    }
+
+    /// 현재 로그인을 지우고 GitHub 웹 로그인으로 다른 계정에 로그인한다.
+    func switchGitHubAccount() async {
+        await logout(deletePATToken: true)
+        startGitHubLogin()
     }
 
     func cancelGitHubLogin() {
@@ -314,6 +353,7 @@ final class AppStore {
     private func useConnection(_ source: AuthSource, client: GitHubClient, who: WhoAmI, label: String) async {
         authSource = source
         authDefaults.set(source.rawValue, forKey: "authSource")
+        authDefaults.set(false, forKey: "authSignedOut")
         signInTask = nil
         signIn = .idle
         _ = beginConnection()
@@ -354,6 +394,8 @@ final class AppStore {
     private func resetAccountData() {
         home = HomePreferences()
         login = ""
+        displayName = nil
+        avatarURL = nil
         authLabel = ""
         scopes = nil
         repos = nil

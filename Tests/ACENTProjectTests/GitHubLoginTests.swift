@@ -7,6 +7,7 @@ private final class TestVault: @unchecked Sendable {
     private var saved: GitHubCredential?
     private var reads = 0
     private var writes = 0
+    private var deletes = 0
     private var waits: [Int] = []
     private let reject: Bool
 
@@ -27,10 +28,16 @@ private final class TestVault: @unchecked Sendable {
                 self.writes += 1
                 self.saved = value
             }
+        }, delete: {
+            self.lock.withLock {
+                self.deletes += 1
+                self.saved = nil
+            }
         })
     }
 
     var counts: [Int] { lock.withLock { [reads, writes] } }
+    var deleteCount: Int { lock.withLock { deletes } }
     var savedCredential: GitHubCredential? { lock.withLock { saved } }
     var delays: [Int] { lock.withLock { waits } }
     var date: Date { Date(timeIntervalSince1970: 1_000_000 + Double(delays.reduce(0, +))) }
@@ -69,7 +76,7 @@ private actor LoginServer {
         } else if url.host == "api.github.com", url.path == "/user" {
             status = firstUserStatus ?? userStatus
             firstUserStatus = nil
-            result = #"{"login":"fixture-user"}"#
+            result = #"{"login":"fixture-user","name":"Fixture User","avatar_url":"https://avatars.githubusercontent.com/u/1?v=4"}"#
         } else if url.host == "api.github.com", url.path == "/user/repos" {
             result = "[]"
         } else if url.host == "api.github.com", url.path == "/graphql" {
@@ -231,6 +238,31 @@ final class GitHubLoginTests: XCTestCase {
         XCTAssertTrue(requests.filter { $0.url?.host == "api.github.com" }.allSatisfy {
             $0.value(forHTTPHeaderField: "Authorization") == "Bearer sample"
         })
+    }
+
+    func testLogoutClearsStoredCredentialAndStaysSignedOutOnRelaunch() async throws {
+        let defaults = try preferences()
+        let vault = TestVault()
+        let server = LoginServer([LoginServer.device, LoginServer.success])
+        let app = store(GitHubLogin(flow: server.flow(vault), storage: vault.storage), defaults: defaults)
+        await app.connectOnLaunch()
+        app.startGitHubLogin()
+        try await until { !app.signIn.busy && !app.isRefreshing }
+        XCTAssertEqual(app.auth, .ready)
+        XCTAssertEqual(app.displayName, "Fixture User")
+        XCTAssertEqual(app.avatarURL?.absoluteString, "https://avatars.githubusercontent.com/u/1?v=4")
+        await app.logout()
+        XCTAssertEqual(app.auth, .missing(""))
+        XCTAssertEqual(app.login, "")
+        XCTAssertNil(app.displayName)
+        XCTAssertNil(app.avatarURL)
+        XCTAssertNil(vault.savedCredential)
+        XCTAssertEqual(vault.deleteCount, 1)
+        XCTAssertTrue(defaults.bool(forKey: "authSignedOut"))
+        let next = store(GitHubLogin(flow: server.flow(vault), storage: vault.storage), defaults: defaults)
+        await next.connectOnLaunch()
+        XCTAssertEqual(next.auth, .missing(""))
+        XCTAssertEqual(next.login, "")
     }
 
     func testStoredSessionCanRetryAfterTemporaryFailureWithoutDeviceFlow() async throws {

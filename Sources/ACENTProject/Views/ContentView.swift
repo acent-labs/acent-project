@@ -280,12 +280,54 @@ struct AuthSettings: View {
     @Environment(AppStore.self) private var store
     @State private var pat = ""
     @State private var showOptions = false
+    @State private var confirmingLogout = false
+
+    private var accountDisplayName: String {
+        guard let name = store.displayName, !name.isEmpty else { return store.login }
+        return name
+    }
 
     var body: some View {
         Form {
             if store.auth == .ready {
                 Section {
-                    LabeledContent("연결됨") { Text("\(store.login) · \(store.authLabel)") }
+                    HStack(alignment: .center, spacing: 12) {
+                        if let avatarURL = store.avatarURL {
+                            AsyncImage(url: avatarURL) { image in
+                                image.resizable().aspectRatio(contentMode: .fill)
+                            } placeholder: {
+                                ProgressView().controlSize(.small)
+                            }
+                            .frame(width: 44, height: 44)
+                            .clipShape(Circle())
+                            .background(Theme.bgGrayTint, in: Circle())
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(accountDisplayName).font(fonts.headline)
+                            Text("@\(store.login) · \(store.authLabel)").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                        }
+                        Spacer()
+                        Button("로그아웃", role: .destructive) {
+                            if store.authSource == .pat { confirmingLogout = true }
+                            else { Task { await store.logout() } }
+                        }
+                        .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+                        .confirmationDialog("PAT 토큰을 지울까요?", isPresented: $confirmingLogout) {
+                            Button("토큰도 지우기", role: .destructive) { Task { await store.logout(deletePATToken: true) } }
+                            Button("연결만 끊기") { Task { await store.logout() } }
+                            Button("취소", role: .cancel) {}
+                        } message: {
+                            Text("키체인에 저장한 PAT도 함께 지울 수 있습니다. 지우지 않으면 다른 로그인 방법에서 다시 사용할 수 있습니다.")
+                        }
+                    }
+                    if store.authSource == .github {
+                        HStack {
+                            Text("GitHub 설정에서 이 앱의 권한을 취소할 수 있습니다.").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                            Spacer()
+                            Button("권한 취소 페이지 열기") { openURL(URL(string: "https://github.com/settings/applications")!) }
+                                .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+                        }
+                    }
                     if let scopes = store.scopes {
                         LabeledContent("토큰 스코프") { Text(scopes.isEmpty ? "없음" : scopes.joined(separator: ", ")) }
                     }
@@ -318,6 +360,9 @@ struct AuthSettings: View {
                                 .tracking(2).textSelection(.enabled)
                             Spacer()
                             Text("만료 \(prompt.expires, style: .time)").foregroundStyle(Theme.fgMuted)
+                            Button("복사") { store.copyDeviceCode(prompt) }
+                                .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+                                .help("인증 코드를 클립보드에 복사합니다.")
                         }
                         .padding(12)
                         .background(Theme.bgGrayTint, in: RoundedRectangle(cornerRadius: Radius.md))
@@ -347,17 +392,22 @@ struct AuthSettings: View {
                     if store.canRetryConnection {
                         Button("다시 연결") { Task { await store.connect() } }
                     }
-                    Button { store.startGitHubLogin() } label: {
-                        Label("GitHub로 로그인", systemImage: "person.crop.circle")
-                            .font(fonts.headline)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
-                    .controlSize(.large)
-                    .disabled(!store.canSignInWithGitHub || store.auth == .checking)
-                    if !store.canSignInWithGitHub {
-                        Text(GitHubLoginError.notConfigured.localizedDescription)
-                            .font(fonts.callout).foregroundStyle(Theme.fgMuted)
+                    if store.auth == .ready {
+                        Button("다른 계정으로 로그인") { Task { await store.switchGitHubAccount() } }
+                            .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+                    } else {
+                        Button { store.startGitHubLogin() } label: {
+                            Label("GitHub로 로그인", systemImage: "person.crop.circle")
+                                .font(fonts.headline)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
+                        .controlSize(.large)
+                        .disabled(!store.canSignInWithGitHub || store.auth == .checking)
+                        if !store.canSignInWithGitHub {
+                            Text(GitHubLoginError.notConfigured.localizedDescription)
+                                .font(fonts.callout).foregroundStyle(Theme.fgMuted)
+                        }
                     }
                     if case .failed(let reason) = store.signIn {
                         Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
