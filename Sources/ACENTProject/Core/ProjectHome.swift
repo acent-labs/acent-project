@@ -208,7 +208,8 @@ extension AppStore {
     var homeProjects: [HomeProject] {
         let checked = home.checked
         return (projects ?? []).compactMap { summary -> HomeProject? in
-            guard !summary.closed, projectErrors[summary.id] == nil,
+            guard OrganizationFilter.matches(organizationFilter, owner: summary.owner),
+                  !summary.closed, projectErrors[summary.id] == nil,
                   let project = displayedProject(summary.id), !project.closed else { return nil }
             return HomeProject(project, config: spanConfig(project), checked: checked[project.id])
         }

@@ -52,7 +52,7 @@ struct IssuesView: View {
                 }
                 .labelStyle(.titleAndIcon)
                 .buttonStyle(.automatic)
-                .disabled(desk.saving || desk.relations.saving || store.repos?.contains(where: { $0.canCreateIssue && !$0.isArchived }) != true)
+                .disabled(desk.saving || desk.relations.saving || !store.visibleRepos.contains(where: { $0.canCreateIssue && !$0.isArchived }))
             }
         }
         .sheet(isPresented: $create) { IssueEditor(desk: desk, issue: nil) }
@@ -218,7 +218,7 @@ struct RepoChoice: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 3) {
                         if !creating { option("", "모든 저장소") }
-                        let matches = (store.repos ?? []).filter {
+                        let matches = store.visibleRepos.filter {
                             (!creating || (!$0.isArchived && $0.canCreateIssue)) &&
                                 (search.isEmpty || $0.nwo.localizedCaseInsensitiveContains(search))
                         }

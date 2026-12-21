@@ -38,7 +38,7 @@ struct ProjectHomeView: View {
 
     var body: some View {
         let all = store.homeProjects
-        let count = (store.projects ?? []).filter { !$0.closed }.count
+        let count = store.visibleProjects.filter { !$0.closed }.count
         let hidden = all.reduce(0) { $0 + $1.hidden }
         let complete = all.count == count && store.projectsError == nil && !store.isRefreshing && all.allSatisfy(\.canReview)
         VStack(spacing: 0) {
