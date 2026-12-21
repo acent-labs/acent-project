@@ -104,6 +104,10 @@ final class AppStore {
     var dashError: String?
     var projects: [ProjectSummary]?
     var projectsError: String?
+    var projectMessages: [String] = []
+    var referenceWarnings: [LoadWarning] = []
+    private(set) var ignoredWarningOrganizations: Set<String> = []
+    private var restrictionMessages: [String] = []
     var projectCache: [String: Project] = [:]
     var projectErrors: [String: String] = [:]
     @ObservationIgnored private var projectLoads: [String: UUID] = [:]
@@ -204,6 +208,7 @@ final class AppStore {
         resetAccountData()
         self.client = client
         login = who.login
+        loadIgnoredWarningOrganizations()
         home = HomePreferences(account: login, defaults: authDefaults)
         workflows = WorkflowActions(client: client)
         let id = connectionID
@@ -352,6 +357,10 @@ final class AppStore {
 
     /// 계정이 바뀌면 앞 계정의 데이터와 화면 선택을 모두 비운다.
     private func resetAccountData() {
+        referenceWarnings = []
+        restrictionMessages = []
+        projectMessages = []
+        ignoredWarningOrganizations = []
         home = HomePreferences()
         login = ""
         authLabel = ""
@@ -371,6 +380,62 @@ final class AppStore {
         openItem = nil
         section = .home
         lastRefresh = nil
+    }
+
+    // MARK: 참고용 경고
+
+    var githubClientID: String? {
+        Bundle.main.object(forInfoDictionaryKey: "GitDeskGitHubClientID") as? String
+    }
+
+    private func ignoredWarningOrganizationsKey() -> String {
+        "ignoredWarningOrganizations.\(login.lowercased())"
+    }
+
+    private func loadIgnoredWarningOrganizations() {
+        ignoredWarningOrganizations = Set(authDefaults.stringArray(forKey: ignoredWarningOrganizationsKey()) ?? [])
+        refreshReferenceWarnings()
+    }
+
+    private func saveIgnoredWarningOrganizations() {
+        authDefaults.set(Array(ignoredWarningOrganizations).sorted(), forKey: ignoredWarningOrganizationsKey())
+    }
+
+    /// 새로고침이 끝나면 접근 제한 경고를 배너용 목록에서 빼고 모서리 표시용으로 모은다.
+    /// 같은 조직의 오류는 LoadWarning.make가 한 줄로 묶는다.
+    private func applyLoadWarningClassification() {
+        let sources = projectMessages + warnings + repoNotices
+        restrictionMessages = sources.filter(LoadWarning.isAccessRestriction)
+        warnings = uniqueNonRestriction(warnings)
+        repoNotices = uniqueNonRestriction(repoNotices)
+        refreshReferenceWarnings()
+    }
+
+    private func uniqueNonRestriction(_ messages: [String]) -> [String] {
+        var seen = Set<String>()
+        return messages.filter { !LoadWarning.isAccessRestriction($0) && seen.insert($0).inserted }
+    }
+
+    private func refreshReferenceWarnings() {
+        referenceWarnings = LoadWarning.make(from: restrictionMessages, ignoredOrganizations: ignoredWarningOrganizations)
+    }
+
+    func ignoreOrganization(_ name: String) {
+        ignoredWarningOrganizations.insert(name)
+        saveIgnoredWarningOrganizations()
+        refreshReferenceWarnings()
+    }
+
+    func restoreIgnoredOrganization(_ name: String) {
+        ignoredWarningOrganizations.remove(name)
+        saveIgnoredWarningOrganizations()
+        refreshReferenceWarnings()
+    }
+
+    func restoreIgnoredOrganizations() {
+        ignoredWarningOrganizations = []
+        saveIgnoredWarningOrganizations()
+        refreshReferenceWarnings()
     }
 
     // MARK: 불러오기
@@ -403,7 +468,9 @@ final class AppStore {
         async let projectRefresh: Void = loadProjects(id, memberships: memberships, owners: owners, incomplete: mine?.incomplete ?? true)
         async let repoRefresh: Void = loadRepos(id, mine: mine, memberships: memberships)
         _ = await (dashboard, projectRefresh, repoRefresh, issueRefresh)
-        if id == connectionID { lastRefresh = Date() }
+        guard id == connectionID else { return }
+        applyLoadWarningClassification()
+        lastRefresh = Date()
     }
 
     private func refreshIssues(_ id: UUID) async {
@@ -525,9 +592,9 @@ final class AppStore {
             )
             guard id == connectionID else { return }
             orgs = discovered
-            if let message = messages.first {
-                projectsError = "일부 프로젝트를 불러오지 못했습니다. \(message)"
-            }
+            projectMessages = messages
+            projectsError = messages.first(where: { !LoadWarning.isAccessRestriction($0) })
+                .map { "일부 프로젝트를 불러오지 못했습니다. \($0)" }
             projects = list
             let accessible = Set(list.map(\.id))
             projectCache = projectCache.filter { accessible.contains($0.key) }

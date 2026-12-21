@@ -133,7 +133,7 @@ struct IssuesView: View {
             }
             if let message = desk.error ?? desk.warnings.first {
                 HStack {
-                    Label(message, systemImage: "exclamationmark.triangle").lineLimit(3).help(message)
+                    Label(message, systemImage: "exclamationmark.triangle").lineLimit(3).textSelection(.enabled).help(message)
                     Spacer()
                     Button("다시 시도") { Task { await desk.load(reset: !desk.retryPage) } }.disabled(desk.loading)
                 }
