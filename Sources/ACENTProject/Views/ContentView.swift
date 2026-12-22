@@ -42,6 +42,9 @@ struct ContentView: View {
                     .help("설정 (⌘,)")
             }
             ToolbarItem(placement: .primaryAction) {
+                ReferenceWarningIndicator()
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     Task { await store.refreshAll() }
                 } label: {
@@ -138,7 +141,7 @@ struct Sidebar: View {
     var body: some View {
         let fu = store.followups
         let hot = (store.dash?.review.count ?? 0) + store.failingRepos.count + fu.late.count
-        let open = (store.projects ?? []).filter { !$0.closed }
+        let open = store.visibleProjects.filter { !$0.closed }
 
         VStack(spacing: 0) {
             ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
@@ -161,7 +164,7 @@ struct Sidebar: View {
             row("프로젝트 홈", icon: .home, tag: .page(.home))
             row("현황·팔로업", icon: .dashboard, count: hot, tag: .page(.dashboard))
             row("이슈", icon: .issues, tag: .page(.issues))
-            row("저장소", icon: .repos, count: store.repos?.count ?? 0, tag: .page(.repos))
+            row("저장소", icon: .repos, count: store.visibleRepos.count, tag: .page(.repos))
             if !store.home.views.isEmpty {
                 SidebarSection(title: "저장한 보기")
                 ForEach(store.home.views) { view in
@@ -184,6 +187,16 @@ struct Sidebar: View {
             ForEach(open) { p in
                 row(p.title, icon: .project, tag: .page(.project(p.id)))
                     .help("\(p.owner) · 항목 \(p.itemCount)")
+                    .contextMenu {
+                        Button("보드로 열기") { store.openProject(p.id, mode: .board) }
+                        Button("표로 열기") { store.openProject(p.id, mode: .table) }
+                        Button("간트로 열기") { store.openProject(p.id, mode: .gantt) }
+                        Divider()
+                        if let url = p.url {
+                            Button("GitHub에서 열기") { store.open(url) }
+                            Button("링크 복사") { store.copy(url.absoluteString) }
+                        }
+                    }
             }
         }
         .padding(.horizontal, Space.md)
@@ -195,6 +208,14 @@ struct Sidebar: View {
             Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
             if store.auth == .ready {
                 Text("\(store.login) · \(store.authLabel)")
+                Picker("조직", selection: Binding(get: { store.organizationFilter }, set: { store.selectOrganization($0) })) {
+                    Text("모든 조직").tag(OrganizationFilter.all)
+                    Text(store.login).tag(OrganizationFilter.organization(store.login))
+                    ForEach(store.orgs) { org in
+                        Text(org.login).tag(OrganizationFilter.organization(org.login))
+                    }
+                }
+                .pickerStyle(.menu)
                 let unknown = store.orgs.isEmpty && (store.projects == nil || store.projectsError != nil)
                 let organizationCount = unknown ? "조직 미확인" : "조직 \(store.orgs.count)곳"
                 Text(organizationCount + " · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))
@@ -433,6 +454,20 @@ struct AuthSettings: View {
                     }
                     Button("다시 연결") { Task { await store.connect() } }
                         .disabled(store.signIn.busy)
+                }
+            }
+
+            if !store.ignoredWarningOrganizations.isEmpty {
+                Section("무시한 조직 경고") {
+                    ForEach(Array(store.ignoredWarningOrganizations).sorted(), id: \.self) { organization in
+                        HStack {
+                            Text(organization)
+                            Spacer()
+                            Button("되돌리기") { store.restoreIgnoredOrganization(organization) }
+                                .buttonStyle(ACENTLinkButtonStyle())
+                        }
+                    }
+                    Button("모두 되돌리기") { store.restoreIgnoredOrganizations() }
                 }
             }
 

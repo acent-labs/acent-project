@@ -24,7 +24,7 @@ enum MarkdownBlock: Equatable {
     case rule
     case details(summary: AttributedString, open: Bool, blocks: [MarkdownBlock])
 
-    static func parse(_ text: String) -> [MarkdownBlock] {
+    static func parse(_ text: String, repository: String? = nil) -> [MarkdownBlock] {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
         guard let parsed = try? AttributedString(markdown: text, options: options) else {
             let plain = AttributedString(text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -55,7 +55,7 @@ enum MarkdownBlock: Equatable {
                 node.text += piece
             }
         }
-        return root.content()
+        return root.content(repository: repository)
     }
 }
 
@@ -72,32 +72,32 @@ private final class MarkdownNode {
         self.html = html
     }
 
-    func content() -> [MarkdownBlock] {
-        var folder = MarkdownFolder()
-        folder.emit(MarkdownInline.paragraph(text))
+    func content(repository: String? = nil) -> [MarkdownBlock] {
+        var folder = MarkdownFolder(repository: repository)
+        folder.emit(MarkdownInline.paragraph(text, repository: repository))
         for child in children {
             if child.html {
                 folder.html(String(child.text.characters))
             } else {
-                folder.emit(child.blocks())
+                folder.emit(child.blocks(repository: repository))
             }
         }
         return folder.finish()
     }
 
-    private func blocks() -> [MarkdownBlock] {
+    private func blocks(repository: String? = nil) -> [MarkdownBlock] {
         switch kind {
         case .paragraph?:
-            return MarkdownInline.paragraph(text)
+            return MarkdownInline.paragraph(text, repository: repository)
         case .header(let level)?:
-            let line = MarkdownInline.convert(text)
+            let line = MarkdownInline.convert(text, repository: repository)
             return line.characters.isEmpty ? [] : [.heading(level, line)]
         case .orderedList?:
-            return [.list(ordered: true, items: children.filter { !$0.html }.map { $0.item(ordered: true) })]
+            return [.list(ordered: true, items: children.filter { !$0.html }.map { $0.item(ordered: true, repository: repository) })]
         case .unorderedList?:
-            return [.list(ordered: false, items: children.filter { !$0.html }.map { $0.item(ordered: false) })]
+            return [.list(ordered: false, items: children.filter { !$0.html }.map { $0.item(ordered: false, repository: repository) })]
         case .blockQuote?:
-            let inner = content()
+            let inner = content(repository: repository)
             return inner.isEmpty ? [] : [.quote(inner)]
         case .codeBlock(let language)?:
             var code = String(text.characters)
@@ -106,14 +106,14 @@ private final class MarkdownNode {
         case .thematicBreak?:
             return [.rule]
         case .table(let columns)?:
-            return [.table(table(columns))]
+            return [.table(table(columns, repository: repository))]
         default:
-            return content()
+            return content(repository: repository)
         }
     }
 
-    private func item(ordered: Bool) -> MarkdownListItem {
-        var inner = content()
+    private func item(ordered: Bool, repository: String? = nil) -> MarkdownListItem {
+        var inner = content(repository: repository)
         var checked: Bool?
         if case .paragraph(let first)? = inner.first, let task = MarkdownInline.task(first) {
             checked = task.checked
@@ -128,14 +128,14 @@ private final class MarkdownNode {
         return MarkdownListItem(number: number, checked: checked, blocks: inner)
     }
 
-    private func table(_ columns: [PresentationIntent.TableColumn]) -> MarkdownTable {
+    private func table(_ columns: [PresentationIntent.TableColumn], repository: String? = nil) -> MarkdownTable {
         let width = columns.count
         let empty = Array(repeating: AttributedString(), count: width)
         func cells(_ row: MarkdownNode) -> [AttributedString] {
             var line = empty
             for cell in row.children {
                 if case .tableCell(let column)? = cell.kind, line.indices.contains(column) {
-                    line[column] = MarkdownInline.convert(cell.text)
+                    line[column] = MarkdownInline.convert(cell.text, repository: repository)
                 }
             }
             return line
@@ -165,11 +165,16 @@ private final class MarkdownNode {
 }
 
 private struct MarkdownFolder {
+    let repository: String?
     private var output: [MarkdownBlock] = []
     private var sections: [(summary: AttributedString, open: Bool, blocks: [MarkdownBlock])] = []
     private var line = AttributedString()
     private var summary: AttributedString?
     private var styles = MarkdownStyles()
+
+    init(repository: String? = nil) {
+        self.repository = repository
+    }
 
     mutating func emit(_ blocks: [MarkdownBlock]) {
         guard !blocks.isEmpty else { return }
@@ -241,7 +246,7 @@ private struct MarkdownFolder {
         guard !text.isEmpty else { return }
         var piece = AttributedString(text)
         styles.apply(&piece)
-        write(piece)
+        write(MarkdownInline.linkReferences(piece, repository: repository))
     }
 
     private mutating func write(_ piece: AttributedString) {
@@ -268,12 +273,12 @@ private struct MarkdownFolder {
 }
 
 private enum MarkdownInline {
-    static func paragraph(_ source: AttributedString) -> [MarkdownBlock] {
-        let text = convert(source)
+    static func paragraph(_ source: AttributedString, repository: String? = nil) -> [MarkdownBlock] {
+        let text = convert(source, repository: repository)
         return text.characters.isEmpty ? [] : [.paragraph(text)]
     }
 
-    static func convert(_ source: AttributedString) -> AttributedString {
+    static func convert(_ source: AttributedString, repository: String? = nil) -> AttributedString {
         var styles = MarkdownStyles()
         var result = AttributedString()
         for run in source.runs {
@@ -308,9 +313,122 @@ private enum MarkdownInline {
                 piece.inlinePresentationIntent = run.inlinePresentationIntent
             }
             styles.apply(&piece)
-            result.append(piece)
+            result.append(linkReferences(piece, repository: repository))
         }
         return trimmed(result)
+    }
+
+    /// 평문 실행(코드·기존 링크·이미지가 아닌 것)에서 `#번호`, `owner/repo#번호`, `@계정`을 링크로 바꾼다.
+    /// 링크는 GitHub 주소로 만들며, 현재 렌더러의 `openURL` 환경이 브라우저에서 연다.
+    static func linkReferences(_ piece: AttributedString, repository: String? = nil) -> AttributedString {
+        let intent = piece.inlinePresentationIntent ?? []
+        guard piece.link == nil, piece.imageURL == nil, !intent.contains(.code) else { return piece }
+        let text = String(piece.characters)
+        guard !text.isEmpty else { return piece }
+        var result = AttributedString()
+        var cursor = text.startIndex
+        for match in references(in: text, repository: repository) {
+            if match.range.lowerBound > cursor {
+                result.append(segment(text[cursor..<match.range.lowerBound], intent: intent))
+            }
+            var linked = segment(text[match.range], intent: intent)
+            linked.link = match.url
+            result.append(linked)
+            cursor = match.range.upperBound
+        }
+        if cursor < text.endIndex { result.append(segment(text[cursor...], intent: intent)) }
+        return result.characters.isEmpty ? piece : result
+    }
+
+    private static func segment(_ text: Substring, intent: InlinePresentationIntent) -> AttributedString {
+        var piece = AttributedString(text)
+        if !intent.isEmpty { piece.inlinePresentationIntent = intent }
+        return piece
+    }
+
+    private struct Reference: Equatable {
+        let range: Range<String.Index>
+        let url: URL
+    }
+
+    private static func references(in text: String, repository: String?) -> [Reference] {
+        var found: [Reference] = []
+        var index = text.startIndex
+        while index < text.endIndex {
+            let character = text[index]
+            if character == "#", let match = numberReference(in: text, at: index, repository: repository) {
+                found.append(match)
+                index = match.range.upperBound
+            } else if character == "@", let match = mentionReference(in: text, at: index) {
+                found.append(match)
+                index = match.range.upperBound
+            } else if isNameStart(character), let match = qualifiedReference(in: text, at: index) {
+                found.append(match)
+                index = match.range.upperBound
+            } else {
+                index = text.index(after: index)
+            }
+        }
+        return found
+    }
+
+    private static func blockedPreceded(_ text: String, at index: String.Index) -> Bool {
+        guard index > text.startIndex else { return false }
+        let previous = text[text.index(before: index)]
+        return previous.isLetter || previous.isNumber || "_-.@".contains(previous)
+    }
+
+    private static func numberReference(in text: String, at start: String.Index, repository: String?) -> Reference? {
+        guard let repository, !blockedPreceded(text, at: start) else { return nil }
+        let digitsStart = text.index(after: start)
+        guard digitsStart < text.endIndex, text[digitsStart].isNumber else { return nil }
+        var end = digitsStart
+        while end < text.endIndex, text[end].isNumber { end = text.index(after: end) }
+        guard let url = URL(string: "https://github.com/\(repository)/issues/\(text[digitsStart..<end])") else { return nil }
+        return Reference(range: start..<end, url: url)
+    }
+
+    private static func qualifiedReference(in text: String, at start: String.Index) -> Reference? {
+        guard !blockedPreceded(text, at: start) else { return nil }
+        var cursor = start
+        guard let owner = scanName(in: text, from: &cursor) else { return nil }
+        guard cursor < text.endIndex, text[cursor] == "/" else { return nil }
+        cursor = text.index(after: cursor)
+        guard let repo = scanName(in: text, from: &cursor) else { return nil }
+        guard cursor < text.endIndex, text[cursor] == "#" else { return nil }
+        cursor = text.index(after: cursor)
+        guard cursor < text.endIndex, text[cursor].isNumber else { return nil }
+        let digitsStart = cursor
+        while cursor < text.endIndex, text[cursor].isNumber { cursor = text.index(after: cursor) }
+        guard let url = URL(string: "https://github.com/\(owner)/\(repo)/issues/\(text[digitsStart..<cursor])") else { return nil }
+        return Reference(range: start..<cursor, url: url)
+    }
+
+    private static func mentionReference(in text: String, at start: String.Index) -> Reference? {
+        guard !blockedPreceded(text, at: start) else { return nil }
+        var cursor = text.index(after: start)
+        guard cursor < text.endIndex, text[cursor].isLetter || text[cursor].isNumber else { return nil }
+        let nameStart = cursor
+        while cursor < text.endIndex, text[cursor].isLetter || text[cursor].isNumber || text[cursor] == "-" {
+            cursor = text.index(after: cursor)
+        }
+        var end = cursor
+        while end > nameStart, text[text.index(before: end)] == "-" { end = text.index(before: end) }
+        let name = text[nameStart..<end]
+        guard !name.isEmpty, name.count <= 39, let url = URL(string: "https://github.com/\(name)") else { return nil }
+        return Reference(range: start..<end, url: url)
+    }
+
+    private static func scanName(in text: String, from cursor: inout String.Index) -> String? {
+        let start = cursor
+        while cursor < text.endIndex, text[cursor].isLetter || text[cursor].isNumber || "_-." .contains(text[cursor]) {
+            cursor = text.index(after: cursor)
+        }
+        return cursor > start ? String(text[start..<cursor]) : nil
+    }
+
+    private static func isNameStart(_ character: Character) -> Bool {
+        character.isLetter || character.isNumber
     }
 
     static func task(_ text: AttributedString) -> (checked: Bool, rest: AttributedString)? {

@@ -14,8 +14,7 @@ struct ProjectView: View {
     @State private var mode: ProjectMode = .board
     @State private var repoFilter = ""
     @State private var whoFilter = ""
-
-    private static let draftKey = "_draft", noneKey = "_none"
+    @State private var search = ""
 
     var body: some View {
         Group {
@@ -28,13 +27,13 @@ struct ProjectView: View {
             }
         }
         .task(id: projectId) { await store.loadProject(projectId) }
+        .onAppear { if let saved = store.projectModes[projectId] { mode = saved } }
+        .onChange(of: store.projectModes[projectId]) { _, saved in if let saved { mode = saved } }
+        .onChange(of: mode) { _, new in store.projectModes[projectId] = new }
     }
 
     private func filtered(_ p: Project) -> [PItem] {
-        p.items.filter { x in
-            (repoFilter.isEmpty || x.work.repo == repoFilter || (repoFilter == Self.draftKey && x.work.kind == .draft))
-                && (whoFilter.isEmpty || (whoFilter == Self.noneKey ? x.work.kind != .hidden && x.work.assignees.isEmpty : x.work.assignees.contains(whoFilter)))
-        }
+        ProjectViewFilter.items(p.items, repo: repoFilter, assignee: whoFilter, search: search)
     }
 
     @ViewBuilder
@@ -54,7 +53,7 @@ struct ProjectView: View {
             switch mode {
             case .board: BoardView(project: p, items: items)
             case .table: ProjectTableView(project: p, items: items)
-            case .gantt: GanttView(project: p, items: items)
+            case .gantt: GanttView(project: p, items: items, searching: ProjectViewFilter.isSearching(search))
             case .insight: InsightView(project: p, items: items)
             }
         }
@@ -67,11 +66,13 @@ struct ProjectView: View {
         return WrapLayout(spacing: 10) {
             DeskSegments(title: "보기", selection: $mode, options: ProjectMode.allCases.map { ($0, $0.rawValue) })
             DeskMenu(title: "저장소", selection: $repoFilter,
-                     options: [("", "모든 저장소 (\(repos.count))")] + repos.map { ($0, $0) } + [(Self.draftKey, "메모(초안)만")])
+                     options: [("", "모든 저장소 (\(repos.count))")] + repos.map { ($0, $0) } + [(ProjectViewFilter.draftKey, "메모(초안)만")])
                 .frame(maxWidth: 240)
             DeskMenu(title: "담당자", selection: $whoFilter,
-                     options: [("", "모든 담당자")] + who.map { ($0, "@" + $0) } + [(Self.noneKey, "담당자 없음")])
+                     options: [("", "모든 담당자")] + who.map { ($0, "@" + $0) } + [(ProjectViewFilter.noneKey, "담당자 없음")])
                 .frame(maxWidth: 180)
+            SearchField("제목, 저장소, #번호 검색", text: $search)
+                .frame(maxWidth: 240)
             if mode == .board, p.singleFields.count > 1 {
                 DeskMenu(title: "그룹", selection: Binding(
                     get: { store.groupField(p)?.id ?? "" },
@@ -129,7 +130,8 @@ private struct StatusNotice: View {
 
 struct BoardView: View {
     @Environment(\.deskFonts) private var fonts
-    private var columnWidth: CGFloat { max(250, fonts.points * 17) }
+    @State private var columnWidthOverride: CGFloat = UserDefaults.standard.object(forKey: "boardColumnWidth") as? CGFloat ?? 0
+    private var columnWidth: CGFloat { columnWidthOverride > 0 ? columnWidthOverride : max(250, fonts.points * 17) }
     @GestureState private var drag: (item: String, point: CGPoint)?
     @State private var bounds: [String: CGRect] = [:]
     @State private var viewport: CGSize = .zero
@@ -198,6 +200,11 @@ struct BoardView: View {
                         }
                         .padding(10)
                         .frame(width: columnWidth)
+                        .overlay(alignment: .trailing) {
+                            ResizeHandle(value: Binding(
+                                get: { columnWidth },
+                                set: { columnWidthOverride = $0 }), range: 220...420, key: "boardColumnWidth")
+                        }
                         .frame(maxHeight: .infinity, alignment: .top)
                         .background(Theme.fgMuted.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.md))
                         .background {
@@ -270,6 +277,28 @@ struct BoardCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button("상세 열기") { store.openItem = FollowRef(project: project, item: item, span: span) }
+            if let url = item.work.url ?? project.url {
+                Button("GitHub에서 열기") { store.open(url) }
+                Button("링크 복사") { store.copy(url.absoluteString) }
+            }
+            if let field = store.groupField(project), field.id == project.explicitStatus?.id,
+               let card = store.statusCard(project, item) {
+                Divider()
+                Menu("상태 이동") {
+                    ForEach(field.options) { option in
+                        Button(option.name) { Task { await store.changeStatus(card, to: option.id) } }
+                            .disabled(option.id == item.single[field.id])
+                    }
+                }
+            }
+            if item.work.kind != .hidden {
+                Divider()
+                Button("속성 편집") { store.openItem = FollowRef(project: project, item: item, span: span) }
+                    .help("상태·우선순위·날짜는 상세 시트에서 바꿉니다.")
+            }
+        }
     }
 }
 
@@ -411,7 +440,21 @@ struct ProjectTableView: View {
             TableColumn("변경", value: \.changedSort) { r in Text(r.changed).font(fonts.callout) }
             .width(min: fonts.points * 5)
         }
-        .contextMenu(forSelectionType: String.self) { _ in } primaryAction: { ids in
+        .contextMenu(forSelectionType: String.self) { ids in
+            if let id = ids.first, let x = project.items.first(where: { $0.id == id }) {
+                Button("상세 열기") {
+                    store.openItem = FollowRef(project: project, item: x, span: project.span(x, store.spanConfig(project)))
+                }
+                if let url = x.work.url ?? project.url {
+                    Button("GitHub에서 열기") { store.open(url) }
+                    Button("링크 복사") { store.copy(url.absoluteString) }
+                }
+                Button("속성 편집") {
+                    store.openItem = FollowRef(project: project, item: x, span: project.span(x, store.spanConfig(project)))
+                }
+                .help("상태·우선순위·날짜는 상세 시트에서 바꿉니다.")
+            }
+        } primaryAction: { ids in
             guard let id = ids.first, let x = project.items.first(where: { $0.id == id }) else { return }
             store.openItem = FollowRef(project: project, item: x, span: project.span(x, store.spanConfig(project)))
         }
