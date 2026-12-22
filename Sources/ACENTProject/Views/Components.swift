@@ -229,18 +229,29 @@ struct WorkRow: View {
         .buttonStyle(ACENTRowButtonStyle())
         .help(work.url?.absoluteString ?? "")
         .contextMenu {
-            Button("열기") {
-                if work.kind == .pr {
-                    store.openPull(work, repository: repository)
-                } else if work.kind == .issue, let repo = work.repo ?? repository {
-                    store.openIssues(repo: repo, issueID: work.id)
-                } else {
-                    store.open(work.url)
+            ForEach(ContextMenus.workRow(work: work, repository: repository)) { entry in
+                switch entry.action {
+                case .open:
+                    Button(entry.title) {
+                        if work.kind == .pr {
+                            store.openPull(work, repository: repository)
+                        } else if work.kind == .issue, let repo = work.repo ?? repository {
+                            store.openIssues(repo: repo, issueID: work.id)
+                        } else {
+                            store.open(work.url)
+                        }
+                    }
+                case .openGitHub:
+                    if let url = work.url { Button(entry.title) { store.open(url) } }
+                case .copyLink:
+                    if let url = work.url { Button(entry.title) { store.copy(url.absoluteString) } }
+                case .copyReference:
+                    if let reference = ContextMenus.workReference(work, repository: repository) {
+                        Button(entry.title) { store.copy(reference) }
+                    }
+                default:
+                    EmptyView()
                 }
-            }
-            if let url = work.url {
-                Button("GitHub에서 열기") { store.open(url) }
-                Button("링크 복사") { store.copy(url.absoluteString) }
             }
         }
     }
@@ -281,10 +292,25 @@ struct FollowRow: View {
         }
         .buttonStyle(ACENTRowButtonStyle())
         .contextMenu {
-            Button("열기") { store.openProjectItem(ref) }
-            if let url = ref.item.work.url ?? ref.project.url {
-                Button("GitHub에서 열기") { store.open(url) }
-                Button("링크 복사") { store.copy(url.absoluteString) }
+            ForEach(ContextMenus.followRow(ref: ref)) { entry in
+                switch entry.action {
+                case .open:
+                    Button(entry.title) { store.openProjectItem(ref) }
+                case .openGitHub:
+                    if let url = ref.item.work.url ?? ref.project.url {
+                        Button(entry.title) { store.open(url) }
+                    }
+                case .copyLink:
+                    if let url = ref.item.work.url ?? ref.project.url {
+                        Button(entry.title) { store.copy(url.absoluteString) }
+                    }
+                case .copyReference:
+                    if let reference = ContextMenus.workReference(ref.item.work, repository: nil) {
+                        Button(entry.title) { store.copy(reference) }
+                    }
+                default:
+                    EmptyView()
+                }
             }
         }
     }

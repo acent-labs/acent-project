@@ -358,6 +358,28 @@ final class IssueTests: XCTestCase {
         XCTAssertGreaterThan(writes, 0)
     }
 
+    func testClearAllAssigneesUsesExistingMembershipWrites() async throws {
+        let server = IssueServer()
+        let desk = workspace(server)
+        await desk.show("A")
+        let original = try XCTUnwrap(desk.selected)
+        XCTAssertEqual(Set(original.assignees.list.map(\.name)), ["alice", "bob"])
+        await desk.clearAll(.assignees, on: original)
+        XCTAssertEqual(desk.selected?.assignees.list.map(\.name), [])
+        let writes = await server.writes
+        XCTAssertEqual(writes, 2)
+    }
+
+    func testClearAllWithoutPermissionDoesNotWrite() async throws {
+        let server = IssueServer(.restricted)
+        let desk = workspace(server)
+        await desk.show("A")
+        let row = try XCTUnwrap(desk.selected)
+        await desk.clearAll(.assignees, on: row)
+        let writes = await server.writes
+        XCTAssertEqual(writes, 0)
+    }
+
     func testDropWithoutAssignPermissionShowsReasonAndDoesNotWrite() async throws {
         let server = IssueServer(.restricted)
         let desk = workspace(server)

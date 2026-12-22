@@ -227,6 +227,9 @@ struct GanttView: View {
         }
         .buttonStyle(.plain)
         .help(block?.help ?? "타임라인으로 끌어 날짜를 지정합니다.")
+        .contextMenu {
+            ProjectItemContextMenu(project: project, item: item, span: nil, surface: .ganttUndated)
+        }
 
         return Group {
             if block == nil {
@@ -294,13 +297,7 @@ struct GanttView: View {
         }
         .help(helpText(bar, cfg: cfg, block: block))
         .contextMenu {
-            Button("상세 열기") { store.openProjectItem(FollowRef(project: project, item: bar.item, span: original)) }
-            if let url = bar.item.work.url ?? project.url {
-                Button("GitHub에서 열기") { store.open(url) }
-                Button("링크 복사") { store.copy(url.absoluteString) }
-            }
-            Button("속성 편집") { store.openProjectItem(FollowRef(project: project, item: bar.item, span: original)) }
-                .help("상태·우선순위·날짜는 상세에서 바꿉니다.")
+            ProjectItemContextMenu(project: project, item: bar.item, span: original, surface: .ganttBar)
         }
     }
 
