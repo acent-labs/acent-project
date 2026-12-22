@@ -175,6 +175,8 @@ final class AppStore {
     var projectErrors: [String: String] = [:]
     @ObservationIgnored private var projectLoads: [String: UUID] = [:]
     private var pendingField: [String: (card: StatusCard, value: String, date: Bool)] = [:]
+    /// 간트에서 시작·종료를 한꺼번에 바꿀 때 쓰는 낙관적 날짜. 재조회는 한 번만 한다.
+    private var pendingDates: [String: (session: UUID, itemID: String, values: [String: String])] = [:]
     private(set) var statusErrors: [String: String] = [:]
     var warnings: [String] = []
     var isRefreshing = false
@@ -302,6 +304,7 @@ final class AppStore {
         issues?.invalidate()
         issues = nil
         pendingField = [:]
+        pendingDates = [:]
         statusErrors = [:]
         projectLoads = [:]
         client = nil
@@ -900,7 +903,7 @@ final class AppStore {
 
     @discardableResult
     func loadProject(_ id: String, force: Bool = false) async -> Project? {
-        if pendingField[id] != nil || projectLoads[id] != nil { return projectCache[id] }
+        if pendingField[id] != nil || pendingDates[id] != nil || projectLoads[id] != nil { return projectCache[id] }
         if !force, let p = projectCache[id] { return p }
         return await reloadProject(id)
     }
@@ -946,7 +949,7 @@ final class AppStore {
                             repos: f.repositories.list.map(\.nameWithOwner), fields: fields,
                             items: items.filter { !$0.isArchived }.map(PItem.init), viewerCanUpdate: f.viewerCanUpdate == true,
                             loadedAt: Date(), cardAccess: access)
-            if pendingField[id] != nil, let problem = warning ?? access.notice(for: p.items) {
+            if (pendingField[id] != nil || pendingDates[id] != nil), let problem = warning ?? access.notice(for: p.items) {
                 throw GitHubError.graphQL(problem)
             }
             projectCache[id] = p
@@ -966,7 +969,7 @@ final class AppStore {
         let ids = projectCache.values.filter { p in p.items.contains { $0.work.id == issueID } }.map(\.id)
         for id in ids {
             guard connection == connectionID else { return }
-            if pendingField[id] == nil { _ = await reloadProject(id) }
+            if pendingField[id] == nil && pendingDates[id] == nil { _ = await reloadProject(id) }
         }
     }
 
@@ -979,7 +982,7 @@ final class AppStore {
         canEditFields(project) && project.explicitStatus != nil
     }
 
-    func isSavingStatus(_ id: String) -> Bool { pendingField[id] != nil }
+    func isSavingStatus(_ id: String) -> Bool { pendingField[id] != nil || pendingDates[id] != nil }
 
     func displayedProject(_ id: String) -> Project? {
         guard var project = projectCache[id] else { return nil }
@@ -987,6 +990,12 @@ final class AppStore {
            let index = project.items.firstIndex(where: { $0.id == pending.card.itemID }) {
             if pending.date { project.items[index].dates[pending.card.fieldID] = pending.value }
             else { project.items[index].single[pending.card.fieldID] = pending.value }
+        }
+        if let pending = pendingDates[id],
+           let index = project.items.firstIndex(where: { $0.id == pending.itemID }) {
+            for (fieldID, value) in pending.values {
+                project.items[index].dates[fieldID] = value
+            }
         }
         return project
     }
@@ -1045,6 +1054,67 @@ final class AppStore {
             let currentValue = date ? actual : refreshed.option(field, current)?.name
             let message = failure ?? "요청한 변경이 반영되지 않았습니다."
             statusErrors[id] = "\(message) 현재 \(field.name) 값은 ‘\(currentValue ?? "미지정")’입니다."
+        }
+    }
+
+    /// 간트 드래그: 시작·종료 날짜를 차례로 저장하고 GitHub는 한 번만 다시 읽는다.
+    func changeDates(_ project: Project, item: PItem, writes: [GanttDateWrite]) async {
+        let id = project.id
+        guard let client, !writes.isEmpty, canEditFields(project), !isSavingStatus(id),
+              projectErrors[id] == nil, item.work.kind != .hidden,
+              let cached = projectCache[id], cached.items.contains(where: { $0.id == item.id })
+        else { return }
+
+        var planned: [(field: PField, value: String, original: String?)] = []
+        var seen = Set<String>()
+        for write in writes {
+            guard seen.insert(write.fieldID).inserted,
+                  let field = cached.field(write.fieldID), field.dataType == "DATE",
+                  let parsed = Fmt.day(write.value), Fmt.dayString(parsed) == write.value
+            else { return }
+            let original = cached.items.first { $0.id == item.id }?.dates[field.id]
+            if original != write.value { planned.append((field, write.value, original)) }
+        }
+        guard !planned.isEmpty else { return }
+
+        projectLoads[id] = nil
+        pendingDates[id] = (connectionID, item.id, Dictionary(uniqueKeysWithValues: planned.map { ($0.field.id, $0.value) }))
+        statusErrors[id] = nil
+        let session = connectionID
+        defer { if connectionID == session { pendingDates[id] = nil } }
+
+        var failure: String?
+        for step in planned {
+            let card = StatusCard(session: session, projectID: id, itemID: item.id,
+                                  fieldID: step.field.id, original: step.original)
+            do {
+                try await client.updateField(card, value: step.value, date: true)
+            } catch {
+                failure = error.localizedDescription
+                break
+            }
+            guard connectionID == session else { return }
+        }
+
+        guard connectionID == session else { return }
+        let refreshed = await reloadProject(id)
+        guard connectionID == session else { return }
+        guard let refreshed, let current = refreshed.items.first(where: { $0.id == item.id }) else {
+            let reason = failure ?? projectErrors[id] ?? "항목을 찾지 못했습니다."
+            statusErrors[id] = "\(reason) GitHub 상태를 확인할 수 없습니다. 새로고침해 주세요."
+            return
+        }
+
+        var mismatches: [String] = []
+        for step in planned {
+            let actual = current.dates[step.field.id]
+            if actual != step.value {
+                mismatches.append("\(step.field.name) ‘\(actual ?? "미지정")’")
+            }
+        }
+        if !mismatches.isEmpty {
+            let message = failure ?? "요청한 변경이 반영되지 않았습니다."
+            statusErrors[id] = "\(message) 현재 값은 \(mismatches.joined(separator: ", "))입니다."
         }
     }
 
