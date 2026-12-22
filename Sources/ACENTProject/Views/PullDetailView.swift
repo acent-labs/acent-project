@@ -6,6 +6,10 @@ struct PullDetailView: View {
     @Environment(AppStore.self) private var store
     @Bindable var desk: PullWorkspace
     @State private var filesTab = false
+    @State private var pullSize: CGSize = {
+        let saved = UserDefaults.standard.array(forKey: "pullDetailSize") as? [CGFloat]
+        return saved?.count == 2 ? CGSize(width: saved![0], height: saved![1]) : CGSize(width: 780, height: 610)
+    }()
     @State private var method: MergeMethod?
     @State private var prompt: Prompt?
 
@@ -74,7 +78,10 @@ struct PullDetailView: View {
             }
         }
         .background(Theme.bgElevated)
-        .frame(width: 780, height: 610)
+        .frame(width: pullSize.width, height: pullSize.height)
+        .overlay(alignment: .bottomTrailing) {
+            ResizeCornerHandle(size: $pullSize, range: (width: 640...1100, height: 480...900), key: "pullDetailSize")
+        }
         .interactiveDismissDisabled(desk.working || !desk.draft.isEmpty)
         .task { await desk.refresh() }
         .onChange(of: filesTab) { _, show in

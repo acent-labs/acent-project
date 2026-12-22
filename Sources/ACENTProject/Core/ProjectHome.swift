@@ -216,7 +216,11 @@ extension AppStore {
     }
 
     var homeWarnings: [String] {
-        var result = [projectsError].compactMap { $0 }
+        var result: [String] = []
+        var seen = Set<String>()
+        for message in projectMessages where !LoadWarning.isAccessRestriction(message) && seen.insert(message).inserted {
+            result.append(message)
+        }
         for summary in projects ?? [] where !summary.closed {
             if let error = projectErrors[summary.id] {
                 result.append("\(summary.title) · 집계에서 제외했습니다. \(error)")

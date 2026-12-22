@@ -58,28 +58,51 @@ struct WhoAmI {
 }
 
 struct GitHubClient: Sendable {
-    private let active = OSAllocatedUnfairLock(initialState: true)
+    private let active: OSAllocatedUnfairLock<Bool>
     private let bearer: @Sendable () async throws -> String
-    private let refresh: @Sendable () async throws -> Void
+    /// 401을 받은 토큰을 넘긴다. 다른 요청이 이미 갱신했으면 다시 갱신하지 않고 새 토큰으로 재시도한다.
+    private let refresh: @Sendable (String) async throws -> Void
     private let webSession: Bool
     private let transport: @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    /// 토큰 거부가 확정될 때 앱에 알린다 (#91). 기본값은 아무것도 하지 않는다.
+    private let report: @Sendable (AuthEvent) -> Void
 
     init(token: String, transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
         try await URLSession.shared.data(for: $0)
     }) {
+        self.active = OSAllocatedUnfairLock(initialState: true)
         self.bearer = { token }
-        self.refresh = { throw GitHubLoginError.signInAgain }
+        self.refresh = { _ in throw GitHubLoginError.signInAgain }
         self.webSession = false
         self.transport = transport
+        self.report = { _ in }
     }
 
     init(webToken: @escaping @Sendable () async throws -> String,
-         refresh: @escaping @Sendable () async throws -> Void = { throw GitHubLoginError.signInAgain },
+         refresh: @escaping @Sendable (String) async throws -> Void = { _ in throw GitHubLoginError.signInAgain },
          transport: @escaping GitHubDeviceFlow.Transport) {
+        self.active = OSAllocatedUnfairLock(initialState: true)
         self.bearer = webToken
         self.refresh = refresh
         self.webSession = true
         self.transport = transport
+        self.report = { _ in }
+    }
+
+    private init(_ other: GitHubClient, report: @escaping @Sendable (AuthEvent) -> Void) {
+        // 잠금은 복사본끼리 공유하므로 어느 복사본에서 invalidate 해도 함께 멈춘다.
+        self.active = other.active
+        self.bearer = other.bearer
+        self.refresh = other.refresh
+        self.webSession = other.webSession
+        self.transport = other.transport
+        let previous = other.report
+        self.report = { previous($0); report($0) }
+    }
+
+    /// 인증 사건을 받는 복사본을 만든다. 원본과 연결 상태를 공유한다.
+    func reporting(to handler: @escaping @Sendable (AuthEvent) -> Void) -> GitHubClient {
+        GitHubClient(self, report: handler)
     }
 
     static let api = URL(string: "https://api.github.com/")!
@@ -128,9 +151,15 @@ struct GitHubClient: Sendable {
         guard let url = req.url, url.scheme == "https", url.host == Self.api.host,
               url.user == nil, url.password == nil, url.port == nil else { throw URLError(.badURL) }
         var retried = false
+        let described = AuthLog.describe(req)
         while true {
             try checkConnection()
-            let token = try await bearer()
+            let token: String
+            do { token = try await bearer() } catch GitHubLoginError.signInAgain {
+                // 선제 갱신에서 refresh_token이 거부됐거나 로그인이 바뀌었다. 이유는 GitHubLogin이 기록한다.
+                report(.sessionRejected)
+                throw GitHubLoginError.signInAgain
+            }
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             try checkConnection()
             let (data, resp) = try await transport(req)
@@ -140,19 +169,41 @@ struct GitHubClient: Sendable {
             // 먼저 refresh_token으로 갱신하고, 갱신이 안 되면 GET /user로 한 번 더 확인한다.
             // 두 번째 확인에서도 401일 때만 만료로 처리한다(#80).
             if webSession, http.statusCode == 401 {
-                if retried { throw GitHubLoginError.signInAgain }
+                if retried {
+                    AuthLog.error("session rejected: \(described) returned 401 again after refresh")
+                    report(.sessionRejected)
+                    throw GitHubLoginError.signInAgain
+                }
                 retried = true
-                do { try await refresh(); continue } catch { /* 갱신 불가: 아래에서 다시 확인한다 */ }
-                if try await recheck() { continue }
+                AuthLog.notice("401 on \(described); trying refresh_token")
+                do {
+                    try await refresh(token)
+                    AuthLog.info("refresh ok after 401 on \(described); retrying")
+                    continue
+                } catch {
+                    // 갱신 불가: 아래에서 다시 확인한다
+                    AuthLog.notice("refresh failed after 401 on \(described): \(AuthLog.describe(error)); rechecking GET /user")
+                }
+                if try await recheck() {
+                    AuthLog.info("recheck ok after 401 on \(described); retrying")
+                    continue
+                }
+                AuthLog.error("session rejected: recheck GET /user returned 401 after \(described)")
+                report(.sessionRejected)
                 throw GitHubLoginError.signInAgain
             }
             if http.statusCode == 403 || http.statusCode == 429,
-           http.value(forHTTPHeaderField: "x-ratelimit-remaining") == "0" {
-            let reset = http.value(forHTTPHeaderField: "x-ratelimit-reset").flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }
-            throw GitHubError.rateLimited(reset)
-        }
+               http.value(forHTTPHeaderField: "x-ratelimit-remaining") == "0" {
+                let reset = http.value(forHTTPHeaderField: "x-ratelimit-reset").flatMap(Double.init).map { Date(timeIntervalSince1970: $0) }
+                throw GitHubError.rateLimited(reset)
+            }
             guard (200..<300).contains(http.statusCode) else {
                 let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
+                if http.statusCode == 401 {
+                    // gh CLI·PAT 토큰: 갱신 수단이 없으므로 바로 거부로 본다.
+                    AuthLog.error("token rejected: \(described) returned 401 (static token): \(msg ?? "")")
+                    report(.sessionRejected)
+                }
                 throw GitHubError.http(http.statusCode, msg ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
             }
             return (data, http)

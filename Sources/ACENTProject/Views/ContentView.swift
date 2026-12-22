@@ -14,7 +14,20 @@ struct ContentView: View {
                 Theme.canvas.ignoresSafeArea()
                 switch store.auth {
                 case .ready:
-                    detail
+                    VStack(spacing: 0) {
+                        ConnectionBanner()
+                        detail
+                    }
+                case .disconnected:
+                    VStack(spacing: 0) {
+                        ConnectionBanner()
+                        ContentUnavailableView {
+                            Label("GitHub에 연결할 수 없습니다", systemImage: "wifi.exclamationmark")
+                        } description: {
+                            Text("로그인은 유지됩니다. 연결되면 자동으로 다시 불러옵니다.")
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 case .checking:
                     ProgressView("GitHub에 연결하는 중").frame(maxWidth: .infinity, maxHeight: .infinity)
                 case let .missing(msg):
@@ -27,6 +40,9 @@ struct ContentView: View {
                 SettingsLink { Label("설정", systemImage: "gearshape") }
                     .buttonStyle(.automatic)
                     .help("설정 (⌘,)")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                ReferenceWarningIndicator()
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -161,6 +177,8 @@ struct Sidebar: View {
             SidebarSection(title: "프로젝트")
             if store.projects == nil, store.auth == .ready {
                 Text("불러오는 중").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
+            } else if case .disconnected = store.auth {
+                Text("연결 안 됨").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
             } else if let err = store.projectsError, open.isEmpty {
                 Text(err).font(fonts.caption).foregroundStyle(Theme.danger).padding(.horizontal, 10)
             } else if open.isEmpty {
@@ -169,6 +187,16 @@ struct Sidebar: View {
             ForEach(open) { p in
                 row(p.title, icon: .project, tag: .page(.project(p.id)))
                     .help("\(p.owner) · 항목 \(p.itemCount)")
+                    .contextMenu {
+                        Button("보드로 열기") { store.openProject(p.id, mode: .board) }
+                        Button("표로 열기") { store.openProject(p.id, mode: .table) }
+                        Button("간트로 열기") { store.openProject(p.id, mode: .gantt) }
+                        Divider()
+                        if let url = p.url {
+                            Button("GitHub에서 열기") { store.open(url) }
+                            Button("링크 복사") { store.copy(url.absoluteString) }
+                        }
+                    }
             }
         }
         .padding(.horizontal, Space.md)
@@ -261,6 +289,84 @@ private struct SidebarRow: View {
     }
 }
 
+/// 연결 띠 (#91). 로그인 화면으로 가지 않는 문제를 한 곳에서 알린다.
+/// - 연결 안 됨: 로그인은 유지하고 자동으로 다시 시도한다.
+/// - 토큰 거부: 웹 로그인은 [GitHub로 다시 로그인], gh CLI·PAT는 [설정 열기].
+/// - 키체인 저장 실패: 다음 실행에서 다시 로그인해야 할 수 있음을 알린다.
+struct ConnectionBanner: View {
+    @Environment(\.deskFonts) private var fonts
+    @Environment(\.openSettings) private var openSettings
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        if case let .disconnected(reason) = store.auth {
+            strip(reason.isEmpty ? "GitHub에 연결할 수 없습니다." : "GitHub에 연결할 수 없습니다. \(reason)",
+                  icon: "wifi.exclamationmark", tone: Theme.warning, fill: Theme.warningFill) {
+                if store.reconnecting {
+                    ProgressView().controlSize(.small)
+                    Text("다시 연결하는 중").foregroundStyle(Theme.fgMuted)
+                } else if let at = store.reconnectAt {
+                    (Text(at, style: .relative) + Text(" 뒤 다시 시도")).foregroundStyle(Theme.fgMuted).monospacedDigit()
+                }
+                Button("지금 다시 시도") { Task { await store.connect() } }
+                    .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+                    .disabled(store.reconnecting || store.signIn.busy)
+            }
+        }
+        if store.authNotices.contains(.sessionRejected) {
+            if store.authSource == .github && store.canSignInWithGitHub {
+                strip("GitHub 로그인이 만료되었거나 취소됐습니다. 다시 로그인하면 보던 화면을 유지합니다.",
+                      icon: "person.crop.circle.badge.exclamationmark", tone: Theme.danger, fill: Theme.dangerFill) {
+                    Button {
+                        store.startGitHubLogin()
+                        openSettings()
+                    } label: {
+                        Label("GitHub로 다시 로그인", systemImage: "person.crop.circle")
+                    }
+                    .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
+                    .disabled(store.signIn.busy)
+                }
+            } else {
+                strip("GitHub가 토큰을 거부했습니다. 터미널에서 gh auth login 을 다시 하거나 설정에서 새 토큰을 넣어 주세요.",
+                      icon: "person.crop.circle.badge.exclamationmark", tone: Theme.danger, fill: Theme.dangerFill) {
+                    Button {
+                        openSettings()
+                    } label: {
+                        Label("설정 열기", systemImage: "gearshape")
+                    }
+                    .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
+                }
+            }
+        }
+        if store.authNotices.contains(.keychainWriteFailed) {
+            strip("갱신한 GitHub 로그인을 이 Mac의 키체인에 저장하지 못했습니다. 지금은 계속 쓸 수 있지만 다음 실행 때 다시 로그인해야 할 수 있습니다.",
+                  icon: "key.slash", tone: Theme.warning, fill: Theme.warningFill) {
+                Button("닫기") { store.dismissAuthNotice(.keychainWriteFailed) }
+                    .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+            }
+        }
+    }
+
+    private func strip<Actions: View>(_ message: String, icon: String, tone: Color, fill: Color,
+                                      @ViewBuilder actions: () -> Actions) -> some View {
+        HStack(spacing: Space.md) {
+            Label(message, systemImage: icon)
+                .foregroundStyle(tone)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Space.sm)
+            actions()
+        }
+        .font(fonts.callout)
+        .padding(.horizontal, 18)
+        .padding(.vertical, Space.sm)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(fill)
+        .overlay(alignment: .bottom) { BorderLine() }
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// 연결 전 화면 (토큰 없음 · 거부됨)
 struct ConnectView: View {
     @Environment(\.deskFonts) private var fonts
@@ -306,6 +412,20 @@ struct AuthSettings: View {
                     }
                     Button("다시 연결") { Task { await store.connect() } }
                         .disabled(store.signIn.busy)
+                }
+            }
+
+            if !store.ignoredWarningOrganizations.isEmpty {
+                Section("무시한 조직 경고") {
+                    ForEach(Array(store.ignoredWarningOrganizations).sorted(), id: \.self) { organization in
+                        HStack {
+                            Text(organization)
+                            Spacer()
+                            Button("되돌리기") { store.restoreIgnoredOrganization(organization) }
+                                .buttonStyle(ACENTLinkButtonStyle())
+                        }
+                    }
+                    Button("모두 되돌리기") { store.restoreIgnoredOrganizations() }
                 }
             }
 
