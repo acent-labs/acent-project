@@ -42,6 +42,9 @@ struct ContentView: View {
                     .help("설정 (⌘,)")
             }
             ToolbarItem(placement: .primaryAction) {
+                ReferenceWarningIndicator()
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     Task { await store.refreshAll() }
                 } label: {
@@ -391,6 +394,20 @@ struct AuthSettings: View {
                     }
                     Button("다시 연결") { Task { await store.connect() } }
                         .disabled(store.signIn.busy)
+                }
+            }
+
+            if !store.ignoredWarningOrganizations.isEmpty {
+                Section("무시한 조직 경고") {
+                    ForEach(Array(store.ignoredWarningOrganizations).sorted(), id: \.self) { organization in
+                        HStack {
+                            Text(organization)
+                            Spacer()
+                            Button("되돌리기") { store.restoreIgnoredOrganization(organization) }
+                                .buttonStyle(ACENTLinkButtonStyle())
+                        }
+                    }
+                    Button("모두 되돌리기") { store.restoreIgnoredOrganizations() }
                 }
             }
 
