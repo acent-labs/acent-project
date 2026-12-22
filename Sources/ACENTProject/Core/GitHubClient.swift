@@ -53,6 +53,8 @@ enum GitHubError: LocalizedError {
 
 struct WhoAmI {
     let login: String
+    let name: String?
+    let avatarURL: URL?
     /// classic 토큰과 gh 토큰은 X-OAuth-Scopes 헤더로 스코프를 알려 준다. fine-grained 토큰은 nil.
     let scopes: [String]?
 }
@@ -212,12 +214,17 @@ struct GitHubClient: Sendable {
 
     func whoami() async throws -> WhoAmI {
         let (data, http) = try await send(request("user"))
-        struct U: Decodable { let login: String }
+        struct U: Decodable {
+            let login: String
+            let name: String?
+            let avatarURL: URL?
+            enum CodingKeys: String, CodingKey { case login, name, avatarURL = "avatar_url" }
+        }
         let u = try JSONDecoder().decode(U.self, from: data)
         let scopes = http.value(forHTTPHeaderField: "X-OAuth-Scopes").map {
             $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
-        return WhoAmI(login: u.login, scopes: scopes)
+        return WhoAmI(login: u.login, name: u.name, avatarURL: u.avatarURL, scopes: scopes)
     }
 
     func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {
