@@ -6,6 +6,8 @@ struct GanttView: View {
     @Environment(AppStore.self) private var store
     let project: Project
     let items: [PItem]
+    var searching = false
+    @State private var undatedExpanded = false
     @State private var labelWidthOverride: CGFloat = UserDefaults.standard.object(forKey: "ganttLabelWidth") as? CGFloat ?? 0
 
     private var labelWidth: CGFloat { labelWidthOverride > 0 ? labelWidthOverride : max(250, fonts.points * 17) }
@@ -101,7 +103,9 @@ struct GanttView: View {
             guard let sp = project.span(x, cfg) else { return nil }
             return Bar(item: x, span: sp, late: project.isLate(x, cfg), color: project.option(gf, x).map { optionColor($0.color) } ?? Theme.fgMuted)
         }
-        let undated = items.filter { project.span($0, cfg) == nil }
+        let undated = GanttUndatedDisplay.split(items, project: project, config: cfg).undated
+        let visibleUndated = GanttUndatedDisplay.visible(undated, searching: searching, expanded: undatedExpanded)
+        let remainingUndated = GanttUndatedDisplay.remaining(undated, searching: searching, expanded: undatedExpanded)
         let today = Day.today
         let lo = min(Day.add(today, -7), bars.map { Day.add($0.span.start, -2) }.min() ?? today)
         let hi = max(Day.add(today, 21), bars.map { Day.add($0.span.end, 3) }.max() ?? today)
@@ -118,7 +122,9 @@ struct GanttView: View {
             VStack(spacing: 0) {
                 // 축
                 HStack(spacing: 0) {
-                    Text("항목 \(bars.count)").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                    Text(GanttUndatedDisplay.headerCount(bars: bars.count, undated: undated.count))
+                        .font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                        .lineLimit(1)
                         .frame(width: labelWidth, alignment: .leading).padding(.leading, 12)
                     GeometryReader { geo in
                         let ticks = Self.tickOffsets(days: Int(total), width: geo.size.width, labelWidth: fonts.points * 3.5)
@@ -160,10 +166,10 @@ struct GanttView: View {
 
             if !undated.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("날짜가 없는 항목 \(undated.count)개")
+                    Text(undatedHeader(total: undated.count, remaining: remainingUndated))
                         .font(fonts.caption).foregroundStyle(Theme.fgMuted)
                         .padding(.vertical, 8)
-                    ForEach(undated.prefix(30)) { x in
+                    ForEach(visibleUndated) { x in
                         Button { store.openItem = FollowRef(project: project, item: x, span: nil) } label: {
                             HStack(spacing: 8) {
                                 KindIcon(kind: x.work.kind).font(fonts.caption)
@@ -176,11 +182,28 @@ struct GanttView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    if remainingUndated > 0 {
+                        Button("\(remainingUndated)개 더 보기") { undatedExpanded = true }
+                            .buttonStyle(ACENTLinkButtonStyle())
+                            .padding(.vertical, 8)
+                    } else if undatedExpanded, !searching, undated.count > GanttUndatedDisplay.previewLimit {
+                        Button("접기") { undatedExpanded = false }
+                            .buttonStyle(ACENTLinkButtonStyle())
+                            .padding(.vertical, 8)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 8)
             }
         }
+        .onChange(of: searching) { _, _ in undatedExpanded = false }
+    }
+
+    private func undatedHeader(total: Int, remaining: Int) -> String {
+        if remaining > 0 {
+            return "날짜가 없는 항목 \(total)개 · \(GanttUndatedDisplay.previewLimit)개 표시 · \(remaining)개 남음"
+        }
+        return "날짜가 없는 항목 \(total)개"
     }
 
     private func row(_ bar: Bar, lo: Date, total: Double, today: Date) -> some View {
