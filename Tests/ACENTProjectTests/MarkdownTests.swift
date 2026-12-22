@@ -257,6 +257,16 @@ final class MarkdownTests: XCTestCase {
         XCTAssertEqual(height("<details>\n\n요약 없는 내용\n\n</details>"), height("<details><summary>Details</summary></details>"), accuracy: 0.5)
     }
 
+    func testImagePolicyLoadsOnlyGitHubHTTPS() throws {
+        XCTAssertTrue(MarkdownImagePolicy.loadable(URL(string: "https://github.com/user-attachments/assets/abc")!))
+        XCTAssertTrue(MarkdownImagePolicy.loadable(URL(string: "https://user-images.githubusercontent.com/1/2.png")!))
+        XCTAssertTrue(MarkdownImagePolicy.loadable(URL(string: "https://raw.githubusercontent.com/owner/repo/main/a.png")!))
+        XCTAssertFalse(MarkdownImagePolicy.loadable(URL(string: "https://example.com/s.png")!))
+        XCTAssertFalse(MarkdownImagePolicy.loadable(URL(string: "http://github.com/user-attachments/assets/abc")!))
+        XCTAssertFalse(MarkdownImagePolicy.loadable(URL(string: "https://notgithub.com/x.png")!))
+        XCTAssertFalse(MarkdownImagePolicy.loadable(URL(string: "https://githubusercontent.com.evil.example/x.png")!))
+    }
+
     private func text(_ block: MarkdownBlock) -> String {
         switch block {
         case .paragraph(let text), .heading(_, let text): return String(text.characters)

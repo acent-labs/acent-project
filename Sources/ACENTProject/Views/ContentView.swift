@@ -42,6 +42,9 @@ struct ContentView: View {
                     .help("설정 (⌘,)")
             }
             ToolbarItem(placement: .primaryAction) {
+                ReferenceWarningIndicator()
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     Task { await store.refreshAll() }
                 } label: {
@@ -184,6 +187,16 @@ struct Sidebar: View {
             ForEach(open) { p in
                 row(p.title, icon: .project, tag: .page(.project(p.id)))
                     .help("\(p.owner) · 항목 \(p.itemCount)")
+                    .contextMenu {
+                        Button("보드로 열기") { store.openProject(p.id, mode: .board) }
+                        Button("표로 열기") { store.openProject(p.id, mode: .table) }
+                        Button("간트로 열기") { store.openProject(p.id, mode: .gantt) }
+                        Divider()
+                        if let url = p.url {
+                            Button("GitHub에서 열기") { store.open(url) }
+                            Button("링크 복사") { store.copy(url.absoluteString) }
+                        }
+                    }
             }
         }
         .padding(.horizontal, Space.md)
@@ -391,6 +404,20 @@ struct AuthSettings: View {
                     }
                     Button("다시 연결") { Task { await store.connect() } }
                         .disabled(store.signIn.busy)
+                }
+            }
+
+            if !store.ignoredWarningOrganizations.isEmpty {
+                Section("무시한 조직 경고") {
+                    ForEach(Array(store.ignoredWarningOrganizations).sorted(), id: \.self) { organization in
+                        HStack {
+                            Text(organization)
+                            Spacer()
+                            Button("되돌리기") { store.restoreIgnoredOrganization(organization) }
+                                .buttonStyle(ACENTLinkButtonStyle())
+                        }
+                    }
+                    Button("모두 되돌리기") { store.restoreIgnoredOrganizations() }
                 }
             }
 

@@ -228,6 +228,21 @@ struct WorkRow: View {
         }
         .buttonStyle(ACENTRowButtonStyle())
         .help(work.url?.absoluteString ?? "")
+        .contextMenu {
+            Button("열기") {
+                if work.kind == .pr {
+                    store.openPull(work, repository: repository)
+                } else if work.kind == .issue, let repo = work.repo ?? repository {
+                    store.openIssues(repo: repo, issueID: work.id)
+                } else {
+                    store.open(work.url)
+                }
+            }
+            if let url = work.url {
+                Button("GitHub에서 열기") { store.open(url) }
+                Button("링크 복사") { store.copy(url.absoluteString) }
+            }
+        }
     }
 }
 
@@ -265,6 +280,13 @@ struct FollowRow: View {
             .padding(.vertical, 14)
         }
         .buttonStyle(ACENTRowButtonStyle())
+        .contextMenu {
+            Button("열기") { store.openItem = ref }
+            if let url = ref.item.work.url ?? ref.project.url {
+                Button("GitHub에서 열기") { store.open(url) }
+                Button("링크 복사") { store.copy(url.absoluteString) }
+            }
+        }
     }
 }
 
@@ -351,7 +373,7 @@ struct WarningBanner: View {
         if !messages.isEmpty {
             VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(Array(messages.prefix(4).enumerated()), id: \.offset) { _, m in
-                    Label(m, systemImage: "exclamationmark.triangle").font(fonts.caption)
+                    Label(m, systemImage: "exclamationmark.triangle").font(fonts.caption).textSelection(.enabled)
                 }
             }
             .foregroundStyle(Theme.warning)
@@ -372,7 +394,7 @@ struct RepoLoadNotice: View {
                 Label("일부 저장소를 불러오지 못했습니다.", systemImage: "exclamationmark.triangle")
                     .fontWeight(.semibold)
                 ForEach(Array(store.repoNotices.prefix(2).enumerated()), id: \.offset) { _, message in
-                    Text(message).lineLimit(2)
+                    Text(message).lineLimit(2).textSelection(.enabled)
                 }
                 Button(store.isRefreshing ? "다시 불러오는 중…" : "다시 시도") {
                     Task { await store.refreshAll() }
@@ -386,6 +408,56 @@ struct RepoLoadNotice: View {
             .padding(Space.sm)
             .background(Theme.warningFill, in: RoundedRectangle(cornerRadius: Radius.md))
             .help(store.repoNotices.joined(separator: "\n"))
+        }
+    }
+}
+
+struct ReferenceWarningIndicator: View {
+    @Environment(\.deskFonts) private var fonts
+    @Environment(\.openURL) private var openURL
+    @Environment(AppStore.self) private var store
+    @State private var shown = false
+
+    var body: some View {
+        if !store.referenceWarnings.isEmpty {
+            Button {
+                shown.toggle()
+            } label: {
+                Label("\(store.referenceWarnings.count)", systemImage: "exclamationmark.triangle")
+            }
+            .buttonStyle(.automatic)
+            .help("참고용 경고 \(store.referenceWarnings.count)건")
+            .popover(isPresented: $shown, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: Space.md) {
+                    Text("참고용 경고").font(fonts.headline)
+                    ForEach(store.referenceWarnings) { warning in
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            Text(warning.title).font(fonts.callout).textSelection(.enabled)
+                            HStack(spacing: Space.sm) {
+                                if let organization = warning.organization {
+                                    Button("이 조직 무시") { store.ignoreOrganization(organization) }
+                                        .buttonStyle(ACENTLinkButtonStyle())
+                                }
+                                if let url = warning.approvalURL(clientID: store.githubClientID) {
+                                    Button("승인 페이지 열기") { openURL(url) }
+                                        .buttonStyle(ACENTLinkButtonStyle())
+                                }
+                                Button("복사") { store.copy(warning.copyText) }
+                                    .buttonStyle(ACENTLinkButtonStyle())
+                            }
+                            DisclosureGroup("원본 메시지") {
+                                Text(warning.detail).font(fonts.caption).textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(.vertical, Space.xs)
+                        Divider()
+                    }
+                }
+                .padding(Space.lg)
+                .frame(width: 380, alignment: .leading)
+                .presentationCompactAdaptation(.popover)
+            }
         }
     }
 }

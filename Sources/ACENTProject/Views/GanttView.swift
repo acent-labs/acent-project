@@ -8,8 +8,9 @@ struct GanttView: View {
     let items: [PItem]
     var searching = false
     @State private var undatedExpanded = false
+    @State private var labelWidthOverride: CGFloat = UserDefaults.standard.object(forKey: "ganttLabelWidth") as? CGFloat ?? 0
 
-    private var labelWidth: CGFloat { max(250, fonts.points * 17) }
+    private var labelWidth: CGFloat { labelWidthOverride > 0 ? labelWidthOverride : max(250, fonts.points * 17) }
     private var rowHeight: CGFloat { fonts.points * 2.5 + 14 }
     private var axisHeight: CGFloat { fonts.points + 14 }
 
@@ -155,6 +156,12 @@ struct GanttView: View {
             }
             .background(Theme.surface)
             .overlay(RoundedRectangle(cornerRadius: Radius.md).strokeBorder(Theme.hairline))
+            .overlay(alignment: .leading) {
+                ResizeHandle(value: Binding(
+                    get: { labelWidth },
+                    set: { labelWidthOverride = $0 }), range: 200...420, key: "ganttLabelWidth")
+                    .offset(x: labelWidth)
+            }
             .clipShape(RoundedRectangle(cornerRadius: Radius.md))
 
             if !undated.isEmpty {
@@ -234,6 +241,15 @@ struct GanttView: View {
         }
         .buttonStyle(.plain)
         .help("\(bar.item.work.title)\n\(barLabel(bar))")
+        .contextMenu {
+            Button("상세 열기") { store.openItem = FollowRef(project: project, item: bar.item, span: bar.span) }
+            if let url = bar.item.work.url ?? project.url {
+                Button("GitHub에서 열기") { store.open(url) }
+                Button("링크 복사") { store.copy(url.absoluteString) }
+            }
+            Button("속성 편집") { store.openItem = FollowRef(project: project, item: bar.item, span: bar.span) }
+                .help("상태·우선순위·날짜는 상세 시트에서 바꿉니다.")
+        }
     }
 
     private func barLabel(_ bar: Bar) -> String {

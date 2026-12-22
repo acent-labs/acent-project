@@ -183,5 +183,13 @@ struct RepoMiniRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if let url = repo.url {
+                Button("GitHub에서 열기") { store.open(url) }
+                Button("링크 복사") { store.copy(url.absoluteString) }
+            }
+            Button("이 저장소 이슈 보기") { store.openIssues(repo: repo.nwo) }
+            Button("Actions 열기") { store.open(URL(string: "https://github.com/\(repo.nwo)/actions")) }
+        }
     }
 }
