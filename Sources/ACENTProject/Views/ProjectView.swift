@@ -135,6 +135,10 @@ struct BoardView: View {
     @GestureState private var drag: (item: String, point: CGPoint)?
     @State private var bounds: [String: CGRect] = [:]
     @State private var viewport: CGSize = .zero
+    @State private var dragCancelled = false
+    @FocusState private var boardFocused: Bool
+    @State private var autoScrollDirection = 0
+    @State private var autoScrollTask: Task<Void, Never>?
 
     private struct ColumnFrames: PreferenceKey {
         static var defaultValue: [String: CGRect] { [:] }
@@ -146,14 +150,33 @@ struct BoardView: View {
     private func move(_ source: StatusCard) -> some Gesture {
         DragGesture(minimumDistance: 5, coordinateSpace: .named("statusBoard"))
             .updating($drag) { value, state, _ in
+                guard !dragCancelled else { return }
                 state = (source.itemID, value.location)
             }
+            .onChanged { value in
+                guard !dragCancelled else { return }
+                beginDragSession()
+                updateAutoScroll(value.location)
+            }
             .onEnded { value in
-                guard CGRect(origin: .zero, size: viewport).contains(value.location),
-                      source.fieldID == store.groupField(project)?.id,
-                      let option = bounds.first(where: { $0.value.contains(value.location) })?.key,
-                      !option.isEmpty, option != source.original else { return }
-                Task { await store.changeStatus(source, to: option) }
+                let cancelled = dragCancelled
+                endDragSession()
+                dragCancelled = false
+                guard !cancelled,
+                      CGRect(origin: .zero, size: viewport).contains(value.location),
+                      let field = store.groupField(project),
+                      source.fieldID == field.id else { return }
+                let column = hoveredColumn(at: value.location)
+                let drop = BoardDrag.drop(columnID: column, original: source.original, groupField: field,
+                                          project: project, canEdit: store.canEditFields(project))
+                switch drop {
+                case .none:
+                    return
+                case .move(let option):
+                    Task { await store.changeField(source, to: option) }
+                case .clear:
+                    Task { await store.clearField(source) }
+                }
             }
     }
 
@@ -172,78 +195,207 @@ struct BoardView: View {
         if let gf = store.groupField(project) {
             let cols: [Column] = gf.options.map { o in
                 Column(id: o.id, name: o.name, color: optionColor(o.color), items: items.filter { $0.single[gf.id] == o.id })
-            } + [Column(id: "", name: "미지정", color: .clear, items: items.filter { $0.single[gf.id] == nil })]
+            } + [Column(id: BoardDrag.unassignedID, name: BoardDrag.unassignedName, color: .clear,
+                        items: items.filter { $0.single[gf.id] == nil })]
+            let dragging = drag != nil && !dragCancelled
+            let visible = cols.filter { column in
+                !column.id.isEmpty || BoardDrag.showsUnassignedColumn(
+                    itemCount: column.items.count, groupField: gf, project: project, dragging: dragging)
+            }
             let cfg = store.spanConfig(project)
-            ScrollView(.horizontal) {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(cols.filter { !$0.id.isEmpty || !$0.items.isEmpty }) { c in
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 6) {
-                                Dot(color: c.color, size: 9)
-                                Text(c.name).font(fonts.headline)
-                                Spacer()
-                                Text("\(c.items.count)").font(fonts.caption).foregroundStyle(Theme.fgMuted)
-                            }
-                            ScrollView {
-                                LazyVStack(spacing: 8) {
-                                    ForEach(c.items) { x in
-                                        let card = BoardCard(project: project, item: x, span: project.span(x, cfg), late: project.isLate(x, cfg))
-                                        if gf.id == project.explicitStatus?.id, let source = store.statusCard(project, x) {
-                                            card.highPriorityGesture(move(source))
-                                                .opacity(drag?.item == x.id ? 0.45 : 1)
-                                        } else {
-                                            card
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .padding(10)
-                        .frame(width: columnWidth)
-                        .overlay(alignment: .trailing) {
-                            ResizeHandle(value: Binding(
-                                get: { columnWidth },
-                                set: { columnWidthOverride = $0 }), range: 220...420, key: "boardColumnWidth")
-                        }
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .background(Theme.fgMuted.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.md))
-                        .background {
-                            GeometryReader { proxy in
-                                Color.clear.preference(key: ColumnFrames.self,
-                                    value: [c.id: proxy.frame(in: .named("statusBoard"))])
-                            }
-                        }
-                        .overlay {
-                            if let drag, !c.id.isEmpty, bounds[c.id]?.contains(drag.point) == true {
-                                RoundedRectangle(cornerRadius: Radius.md)
-                                    .strokeBorder(Theme.interactive, lineWidth: 2)
-                                    .allowsHitTesting(false)
-                            }
+            let sourceItem = drag.flatMap { current in items.first { $0.id == current.item } }
+            let original = sourceItem?.single[gf.id]
+            let hover = drag.flatMap { hoveredColumn(at: $0.point) }
+            let drop = BoardDrag.drop(columnID: hover, original: original, groupField: gf,
+                                      project: project, canEdit: store.canEditFields(project) && !store.isSavingStatus(project.id))
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(visible) { c in
+                            columnView(c, field: gf, config: cfg, original: original, dragging: dragging)
+                                .id(scrollID(c.id))
                         }
                     }
+                    .padding(16)
                 }
-                .padding(16)
-            }
-            .coordinateSpace(name: "statusBoard")
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
-            .onPreferenceChange(ColumnFrames.self) { bounds = $0 }
-            .overlay(alignment: .topLeading) {
-                if let drag, let item = items.first(where: { $0.id == drag.item }) {
-                    Text(item.work.title)
-                        .lineLimit(1)
-                        .padding(10)
-                        .frame(width: columnWidth - 30, alignment: .leading)
-                        .background(Theme.bgElevated, in: RoundedRectangle(cornerRadius: Radius.lg))
-                        .acentShadow(.md)
-                        .position(drag.point)
-                        .allowsHitTesting(false)
+                .coordinateSpace(name: "statusBoard")
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
+                .onPreferenceChange(ColumnFrames.self) { bounds = $0 }
+                .overlay(alignment: .topLeading) {
+                    if dragging, let drag, let item = items.first(where: { $0.id == drag.item }) {
+                        dragPreview(item, drop: drop, field: gf)
+                            .position(drag.point)
+                            .allowsHitTesting(false)
+                    }
                 }
+                .clipped()
+                .focusable()
+                .focused($boardFocused)
+                .focusEffectDisabled()
+                .onExitCommand { cancelDrag() }
+                .onKeyPress(.escape) {
+                    guard drag != nil else { return .ignored }
+                    cancelDrag()
+                    return .handled
+                }
+                .onChange(of: drag?.item) { _, item in
+                    if item != nil { boardFocused = true }
+                }
+                .onChange(of: drag?.point) { _, point in
+                    if let point, !dragCancelled { updateAutoScroll(point, columns: visible, proxy: proxy) }
+                    else { stopAutoScroll() }
+                }
+                .onDisappear { endDragSession() }
             }
-            .clipped()
         } else {
             ContentUnavailableView("보드를 그릴 수 없습니다", systemImage: "rectangle.split.3x1",
                                    description: Text("이 프로젝트에는 단일 선택 필드(예: Status)가 없습니다. 표나 간트 보기를 쓰세요."))
         }
+    }
+
+    @ViewBuilder
+    private func columnView(_ c: Column, field: PField, config: SpanConfig?, original: String?, dragging: Bool) -> some View {
+        let highlight = BoardDrag.highlight(columnID: c.id, original: original, groupField: field,
+                                            project: project, canEdit: store.canEditFields(project), dragging: dragging)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Dot(color: c.color, size: 9)
+                Text(c.name).font(fonts.headline)
+                Spacer()
+                Text("\(c.items.count)").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+            }
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(c.items) { x in
+                        let card = BoardCard(project: project, item: x, span: project.span(x, config), late: project.isLate(x, config))
+                        if BoardDrag.isWritableGroup(field, project: project),
+                           let source = store.fieldTarget(project, x, field) {
+                            card.highPriorityGesture(move(source))
+                                .opacity(drag?.item == x.id && !dragCancelled ? 0.45 : 1)
+                        } else {
+                            card
+                        }
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(width: columnWidth)
+        .overlay(alignment: .trailing) {
+            ResizeHandle(value: Binding(
+                get: { columnWidth },
+                set: { columnWidthOverride = $0 }), range: 220...420, key: "boardColumnWidth")
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.fgMuted.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.md))
+        .background {
+            GeometryReader { proxy in
+                Color.clear.preference(key: ColumnFrames.self,
+                    value: [c.id: proxy.frame(in: .named("statusBoard"))])
+            }
+        }
+        .overlay {
+            columnStroke(highlight, hovered: drag.map { bounds[c.id]?.contains($0.point) == true } ?? false)
+        }
+    }
+
+    @ViewBuilder
+    private func columnStroke(_ highlight: BoardColumnHighlight, hovered: Bool) -> some View {
+        let color: Color? = {
+            switch highlight {
+            case .idle: return nil
+            case .allowed: return hovered ? Theme.interactive : Theme.interactive.opacity(0.35)
+            case .current: return hovered ? Theme.fgMuted : nil
+            case .blocked: return hovered ? Theme.warning : nil
+            }
+        }()
+        if let color {
+            RoundedRectangle(cornerRadius: Radius.md)
+                .strokeBorder(color, lineWidth: hovered ? 2 : 1)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func dragPreview(_ item: PItem, drop: BoardColumnDrop, field: PField) -> some View {
+        HStack(spacing: 8) {
+            Text(item.work.title).lineLimit(1)
+            if let name = BoardDrag.targetName(drop, field: field) {
+                Text("→ \(name)")
+                    .foregroundStyle(Theme.interactive)
+                    .lineLimit(1)
+            }
+        }
+        .padding(10)
+        .frame(width: columnWidth - 30, alignment: .leading)
+        .background(Theme.bgElevated, in: RoundedRectangle(cornerRadius: Radius.lg))
+        .acentShadow(.md)
+    }
+
+    private func hoveredColumn(at point: CGPoint) -> String? {
+        bounds.first(where: { $0.value.contains(point) })?.key
+    }
+
+    private func scrollID(_ columnID: String) -> String {
+        columnID.isEmpty ? "_unassigned" : columnID
+    }
+
+    private func beginDragSession() {
+        guard !dragCancelled else { return }
+        boardFocused = true
+    }
+
+    private func cancelDrag() {
+        guard drag != nil else { return }
+        dragCancelled = true
+        stopAutoScroll()
+    }
+
+    private func endDragSession() {
+        stopAutoScroll()
+        boardFocused = false
+    }
+
+    private func updateAutoScroll(_ point: CGPoint) {
+        let edge: CGFloat = 44
+        if point.x <= edge { autoScrollDirection = -1 }
+        else if point.x >= viewport.width - edge { autoScrollDirection = 1 }
+        else { autoScrollDirection = 0; stopAutoScroll() }
+    }
+
+    private func updateAutoScroll(_ point: CGPoint, columns: [Column], proxy: ScrollViewProxy) {
+        updateAutoScroll(point)
+        guard autoScrollDirection != 0, autoScrollTask == nil, !dragCancelled else { return }
+        autoScrollTask = Task { @MainActor in
+            while !Task.isCancelled, autoScrollDirection != 0, !dragCancelled {
+                scrollBoard(columns: columns, proxy: proxy)
+                try? await Task.sleep(for: .milliseconds(180))
+            }
+        }
+    }
+
+    private func scrollBoard(columns: [Column], proxy: ScrollViewProxy) {
+        guard autoScrollDirection != 0, !columns.isEmpty else { return }
+        let visibleIDs = columns.compactMap { column -> (String, CGRect)? in
+            guard let frame = bounds[column.id] else { return nil }
+            return (column.id, frame)
+        }
+        if autoScrollDirection < 0 {
+            if let target = visibleIDs.first(where: { $0.1.minX < 8 }) ?? visibleIDs.first {
+                let index = columns.firstIndex(where: { $0.id == target.0 }) ?? 0
+                let previous = columns[max(index - 1, 0)]
+                withAnimation(.easeInOut(duration: 0.15)) { proxy.scrollTo(scrollID(previous.id), anchor: .leading) }
+            }
+        } else if let target = visibleIDs.last(where: { $0.1.maxX > viewport.width - 8 }) ?? visibleIDs.last {
+            let index = columns.firstIndex(where: { $0.id == target.0 }) ?? (columns.count - 1)
+            let next = columns[min(index + 1, columns.count - 1)]
+            withAnimation(.easeInOut(duration: 0.15)) { proxy.scrollTo(scrollID(next.id), anchor: .trailing) }
+        }
+    }
+
+    private func stopAutoScroll() {
+        autoScrollDirection = 0
+        autoScrollTask?.cancel()
+        autoScrollTask = nil
     }
 }
 

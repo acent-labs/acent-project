@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(AppStore.self) private var store
@@ -144,7 +145,7 @@ struct Sidebar: View {
     var body: some View {
         let fu = store.followups
         let hot = (store.dash?.review.count ?? 0) + store.failingRepos.count + fu.late.count
-        let open = store.visibleProjects.filter { !$0.closed }
+        let open = store.orderedSidebarProjects
 
         VStack(spacing: 0) {
             ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
@@ -175,6 +176,13 @@ struct Sidebar: View {
                         .contextMenu {
                             Button("보기 삭제") { store.home.remove(view.id) }
                         }
+                        .modifier(SidebarReorderDrop(
+                            kind: .savedView, id: view.id.uuidString,
+                            onDrop: { dragged in
+                                guard let uuid = UUID(uuidString: dragged) else { return false }
+                                store.home.moveView(id: uuid, onto: view.id)
+                                return true
+                            }))
                 }
             }
             SidebarSection(title: "프로젝트")
@@ -200,6 +208,12 @@ struct Sidebar: View {
                             Button("링크 복사") { store.copy(url.absoluteString) }
                         }
                     }
+                    .modifier(SidebarReorderDrop(
+                        kind: .project, id: p.id,
+                        onDrop: { dragged in
+                            store.moveSidebarProject(id: dragged, onto: p.id)
+                            return true
+                        }))
             }
         }
         .padding(.horizontal, Space.md)
@@ -232,6 +246,37 @@ struct Sidebar: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Space.xl).padding(.vertical, Space.md)
         .overlay(alignment: .top) { BorderLine() }
+    }
+}
+
+private struct SidebarDragItem: Codable, Hashable, Transferable {
+    enum Kind: String, Codable { case savedView, project }
+    var kind: Kind
+    var id: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .json)
+    }
+}
+
+private struct SidebarReorderDrop: ViewModifier {
+    let kind: SidebarDragItem.Kind
+    let id: String
+    let onDrop: (String) -> Bool
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        content
+            .draggable(SidebarDragItem(kind: kind, id: id))
+            .dropDestination(for: SidebarDragItem.self) { items, _ in
+                guard let item = items.first, item.kind == kind, item.id != id else { return false }
+                return onDrop(item.id)
+            } isTargeted: { targeted = $0 }
+            .overlay {
+                if targeted {
+                    RoundedRectangle(cornerRadius: Radius.md).stroke(Theme.accent, lineWidth: 1)
+                }
+            }
     }
 }
 

@@ -158,6 +158,8 @@ final class AppStore {
     var avatarURL: URL?
     var organizationFilter: OrganizationFilter = .all
     var orgs: [OrgNode] = []
+    /// 사이드바 프로젝트 순서. 계정별 UserDefaults에 저장한다.
+    private(set) var sidebarProjectOrder: [String] = []
 
     // 데이터
     var repos: [Repo]?
@@ -174,7 +176,7 @@ final class AppStore {
     var projectCache: [String: Project] = [:]
     var projectErrors: [String: String] = [:]
     @ObservationIgnored private var projectLoads: [String: UUID] = [:]
-    private var pendingField: [String: (card: StatusCard, value: String, date: Bool)] = [:]
+    private var pendingField: [String: (card: StatusCard, value: String?, date: Bool)] = [:]
     /// 간트에서 시작·종료를 한꺼번에 바꿀 때 쓰는 낙관적 날짜. 재조회는 한 번만 한다.
     private var pendingDates: [String: (session: UUID, itemID: String, values: [String: String])] = [:]
     private(set) var statusErrors: [String: String] = [:]
@@ -349,6 +351,7 @@ final class AppStore {
         avatarURL = who.avatarURL
         loadOrganizationFilter()
         loadIgnoredWarningOrganizations()
+        loadSidebarProjectOrder()
         home = HomePreferences(account: login, defaults: authDefaults)
         workflows = WorkflowActions(client: client)
         let issues = IssueWorkspace(client: client, login: who.login) { [weak self] issueID in
@@ -583,6 +586,42 @@ final class AppStore {
         (projects ?? []).filter { OrganizationFilter.matches(organizationFilter, owner: $0.owner) }
     }
 
+    /// 조직 필터를 적용한 뒤 저장한 사이드바 순서로 열린 프로젝트를 정렬한다.
+    var orderedSidebarProjects: [ProjectSummary] {
+        let visible = visibleProjects.filter { !$0.closed }
+        let allOpen = (projects ?? []).filter { !$0.closed }.map(\.id)
+        let order = SidebarOrder.restore(saved: sidebarProjectOrder, current: allOpen)
+        let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
+        return visible.sorted { (rank[$0.id] ?? .max) < (rank[$1.id] ?? .max) }
+    }
+
+    func moveSidebarProject(id: String, onto destinationID: String) {
+        let visible = orderedSidebarProjects.map(\.id)
+        guard let from = visible.firstIndex(of: id), let to = visible.firstIndex(of: destinationID) else { return }
+        let reordered = SidebarOrder.move(visible, from: from, to: to)
+        let allOpen = (projects ?? []).filter { !$0.closed }.map(\.id)
+        let global = SidebarOrder.restore(saved: sidebarProjectOrder, current: allOpen)
+        sidebarProjectOrder = SidebarOrder.applyVisibleOrder(global: global, visible: reordered)
+        saveSidebarProjectOrder()
+    }
+
+    func reconcileSidebarProjectOrder() {
+        guard let projects else { return }
+        let closed = Set(projects.filter(\.closed).map(\.id))
+        let openIDs = projects.filter { !$0.closed }.map(\.id)
+        let kept = SidebarOrder.removingClosed(saved: sidebarProjectOrder, closedIDs: closed)
+        sidebarProjectOrder = SidebarOrder.restore(saved: kept, current: openIDs)
+        saveSidebarProjectOrder()
+    }
+
+    private func loadSidebarProjectOrder() {
+        sidebarProjectOrder = SidebarOrderStore.loadProjects(account: login, defaults: authDefaults)
+    }
+
+    private func saveSidebarProjectOrder() {
+        SidebarOrderStore.saveProjects(sidebarProjectOrder, account: login, defaults: authDefaults)
+    }
+
     var visibleRepos: [Repo] {
         (repos ?? []).filter { OrganizationFilter.matches(organizationFilter, owner: $0.owner) }
     }
@@ -616,6 +655,7 @@ final class AppStore {
 
     private func resetAccountData() {
         organizationFilter = .all
+        sidebarProjectOrder = []
         referenceWarnings = []
         restrictionMessages = []
         projectMessages = []
@@ -870,6 +910,7 @@ final class AppStore {
             projectsError = messages.first(where: { !LoadWarning.isAccessRestriction($0) })
                 .map { "일부 프로젝트를 불러오지 못했습니다. \($0)" }
             projects = list
+            reconcileSidebarProjectOrder()
             let accessible = Set(list.map(\.id))
             projectCache = projectCache.filter { accessible.contains($0.key) }
             projectErrors = projectErrors.filter { accessible.contains($0.key) }
@@ -1021,14 +1062,30 @@ final class AppStore {
     }
 
     func changeField(_ card: StatusCard, to value: String) async {
+        await writeField(card, value: value)
+    }
+
+    /// Status·우선순위 값을 비운다. 보드 "미지정" 열에 놓을 때 쓴다.
+    func clearField(_ card: StatusCard) async {
+        await writeField(card, value: nil)
+    }
+
+    private func writeField(_ card: StatusCard, value: String?) async {
         let id = card.projectID
         guard let client, let project = projectCache[id], let field = project.field(card.fieldID),
               let item = project.items.first(where: { $0.id == card.itemID }),
-              fieldTarget(project, item, field) == card, card.original != value else { return }
+              fieldTarget(project, item, field) == card else { return }
         let date = field.dataType == "DATE"
-        if date {
-            guard let parsed = Fmt.day(value), Fmt.dayString(parsed) == value else { return }
-        } else if !field.options.contains(where: { $0.id == value }) { return }
+        if let value {
+            guard card.original != value else { return }
+            if date {
+                guard let parsed = Fmt.day(value), Fmt.dayString(parsed) == value else { return }
+            } else if !field.options.contains(where: { $0.id == value }) { return }
+        } else {
+            guard !date, card.original != nil,
+                  field.id == project.explicitStatus?.id || field.id == project.priorityField?.id
+            else { return }
+        }
 
         projectLoads[id] = nil
         pendingField[id] = (card, value, date)
@@ -1037,7 +1094,11 @@ final class AppStore {
 
         var failure: String?
         do {
-            try await client.updateField(card, value: value, date: date)
+            if let value {
+                try await client.updateField(card, value: value, date: date)
+            } else {
+                try await client.clearField(card)
+            }
         } catch {
             failure = error.localizedDescription
         }

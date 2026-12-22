@@ -197,6 +197,20 @@ final class HomePreferences {
         settings.views.removeAll { $0.id == id }
     }
 
+    /// 저장한 보기 순서를 바꾸고 계정별 UserDefaults에 남긴다.
+    func moveView(id: UUID, onto destinationID: UUID) {
+        let ids = settings.views.map(\.id.uuidString)
+        guard let from = ids.firstIndex(of: id.uuidString),
+              let to = ids.firstIndex(of: destinationID.uuidString) else { return }
+        reorderViews(SidebarOrder.move(ids, from: from, to: to))
+    }
+
+    func reorderViews(_ ids: [String]) {
+        let restored = SidebarOrder.restore(saved: ids, current: settings.views.map(\.id.uuidString))
+        let map = Dictionary(uniqueKeysWithValues: settings.views.map { ($0.id.uuidString, $0) })
+        settings.views = restored.compactMap { map[$0] }
+    }
+
     func open(_ value: HomeFilter) {
         filter = value
         if let repositoryRename { filter.repo = repositoryRename.resolve(value.repo) }
