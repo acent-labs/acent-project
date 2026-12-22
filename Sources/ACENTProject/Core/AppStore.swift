@@ -505,7 +505,8 @@ final class AppStore {
         do {
             let (d, w): (ViewerData, [String]) = try await c.graphQL(Q.viewer)
             guard id == connectionID else { return }
-            login = d.viewer.login
+            // login은 연결할 때 확인한 계정(who.login)으로 고정한다. 새로고침 응답으로 덮어쓰면
+            // 다시 로그인할 때 계정이 바뀌었는지를 activate가 잘못 판단할 수 있다 (#91).
             memberships = d.viewer.organizations?.list ?? []
             warnings += w
         } catch {
