@@ -363,6 +363,8 @@ final class AppStore {
         reconnectTask = Task { [weak self] in
             do { try await sleep(delay) } catch { return }
             guard let self, self.connectionID == id, !self.signIn.busy, case .disconnected = self.auth else { return }
+            // 지금 실행 중인 이 작업을 beginConnection이 취소하지 않도록 먼저 손에서 놓는다.
+            self.reconnectTask = nil
             await self.connect()
         }
     }
