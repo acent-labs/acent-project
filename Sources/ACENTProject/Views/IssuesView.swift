@@ -42,18 +42,6 @@ struct IssuesView: View {
                     .buttonStyle(.automatic)
                     .help("이전 화면")
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    desk.newRepository = desk.filter.repo
-                    desk.saveError = nil
-                    create = true
-                } label: {
-                    Label("새 이슈", systemImage: "plus")
-                }
-                .labelStyle(.titleAndIcon)
-                .buttonStyle(.automatic)
-                .disabled(desk.saving || desk.relations.saving || store.repos?.contains(where: { $0.canCreateIssue && !$0.isArchived }) != true)
-            }
         }
         .sheet(isPresented: $create) { IssueEditor(desk: desk, issue: nil) }
         .task(id: scope) { await desk.loadIfNeeded() }
@@ -63,6 +51,20 @@ struct IssuesView: View {
         .onChange(of: desk.filter.state) { _, state in
             if state == .closed { desk.filter.blockedOnly = false }
         }
+    }
+
+    private var newIssueButton: some View {
+        Button {
+            desk.newRepository = desk.filter.repo
+            desk.saveError = nil
+            create = true
+        } label: {
+            Label("새 이슈", systemImage: "plus")
+        }
+        .labelStyle(.titleAndIcon)
+        .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
+        .disabled(desk.saving || desk.relations.saving || store.repos?.contains(where: { $0.canCreateIssue && !$0.isArchived }) != true)
+        .help("선택한 저장소에 새 이슈를 만듭니다.")
     }
 
     private var bar: some View {
@@ -119,6 +121,7 @@ struct IssuesView: View {
                 if desk.filter != IssueFilter() {
                     Button("초기화") { desk.filter = IssueFilter() }.buttonStyle(ACENTLinkButtonStyle())
                 }
+                newIssueButton
             }
             .font(fonts.callout).padding(.horizontal, 16).frame(minHeight: fonts.points + 24)
             RuleLine()
