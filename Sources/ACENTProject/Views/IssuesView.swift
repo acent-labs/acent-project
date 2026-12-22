@@ -6,6 +6,7 @@ struct IssuesView: View {
     @Bindable var desk: IssueWorkspace
     @State private var create = false
     @State private var filters = false
+    @State private var detailWidth: CGFloat = UserDefaults.standard.object(forKey: "issuesDetailWidth") as? CGFloat ?? 0
 
     private var scope: String { desk.filter.repo + ":" + desk.filter.state.parameter }
 
@@ -26,10 +27,12 @@ struct IssuesView: View {
                 HStack(spacing: 0) {
                     list
                     if let id = desk.selectedID {
-                        BorderLineVertical()
+                        ResizeHandle(value: Binding(
+                            get: { detailWidth > 0 ? detailWidth : min(660, max(388, geometry.size.width * 0.48)) },
+                            set: { detailWidth = $0 }), range: 388...660, key: "issuesDetailWidth")
                         IssueDetail(desk: desk, id: id)
                             .id(id)
-                            .frame(width: min(660, max(388, geometry.size.width * 0.48)))
+                            .frame(width: detailWidth > 0 ? detailWidth : min(660, max(388, geometry.size.width * 0.48)))
                     }
                 }
             }
@@ -42,20 +45,16 @@ struct IssuesView: View {
                     .buttonStyle(.automatic)
                     .help("이전 화면")
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    desk.newRepository = desk.filter.repo
-                    desk.saveError = nil
-                    create = true
-                } label: {
-                    Label("새 이슈", systemImage: "plus")
-                }
-                .labelStyle(.titleAndIcon)
-                .buttonStyle(.automatic)
-                .disabled(desk.saving || desk.relations.saving || store.repos?.contains(where: { $0.canCreateIssue && !$0.isArchived }) != true)
-            }
         }
         .sheet(isPresented: $create) { IssueEditor(desk: desk, issue: nil) }
+        .onChange(of: store.pendingNewIssueRepo) { _, repo in
+            if let repo {
+                desk.newRepository = repo
+                desk.saveError = nil
+                create = true
+                store.pendingNewIssueRepo = nil
+            }
+        }
         .task(id: scope) { await desk.loadIfNeeded() }
         .task(id: desk.relations.summaryRevision) {
             await desk.relations.loadSummaries(desk.rows.map(\.id))
@@ -63,6 +62,20 @@ struct IssuesView: View {
         .onChange(of: desk.filter.state) { _, state in
             if state == .closed { desk.filter.blockedOnly = false }
         }
+    }
+
+    private var newIssueButton: some View {
+        Button {
+            desk.newRepository = desk.filter.repo
+            desk.saveError = nil
+            create = true
+        } label: {
+            Label("새 이슈", systemImage: "plus")
+        }
+        .labelStyle(.titleAndIcon)
+        .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
+        .disabled(desk.saving || desk.relations.saving || store.repos?.contains(where: { $0.canCreateIssue && !$0.isArchived }) != true)
+        .help("선택한 저장소에 새 이슈를 만듭니다.")
     }
 
     private var bar: some View {
@@ -119,6 +132,7 @@ struct IssuesView: View {
                 if desk.filter != IssueFilter() {
                     Button("초기화") { desk.filter = IssueFilter() }.buttonStyle(ACENTLinkButtonStyle())
                 }
+                newIssueButton
             }
             .font(fonts.callout).padding(.horizontal, 16).frame(minHeight: fonts.points + 24)
             RuleLine()
@@ -133,7 +147,7 @@ struct IssuesView: View {
             }
             if let message = desk.error ?? desk.warnings.first {
                 HStack {
-                    Label(message, systemImage: "exclamationmark.triangle").lineLimit(3).help(message)
+                    Label(message, systemImage: "exclamationmark.triangle").lineLimit(3).textSelection(.enabled).help(message)
                     Spacer()
                     Button("다시 시도") { Task { await desk.load(reset: !desk.retryPage) } }.disabled(desk.loading)
                 }
@@ -299,6 +313,7 @@ struct IssueStatusIcon: View {
 
 private struct IssueLine: View {
     @Environment(\.deskFonts) private var fonts
+    @Environment(AppStore.self) private var store
     let desk: IssueWorkspace
     let issue: DeskIssue
     @State private var popover = false
@@ -353,6 +368,18 @@ private struct IssueLine: View {
         .overlay(alignment: .leading) { if selected { Rectangle().fill(Theme.accent).frame(width: 3) } }
         .overlay(alignment: .bottom) { RuleLine() }
         .onHover { hovering = $0 }
+        .contextMenu {
+            Button("열기") { Task { await desk.show(issue.id) } }
+            Button("GitHub에서 열기") { store.open(issue.url) }
+            Button("링크 복사") { store.copy(issue.url.absoluteString) }
+            Button("\(issue.reference) 복사") { store.copy(issue.reference) }
+            Divider()
+            Button("속성…") { popover = true }
+            Button("하위 이슈 추가") { Task { await desk.show(issue.id, viaRelation: true) } }
+            Divider()
+            Button(issue.open ? "닫기" : "다시 열기") { Task { await desk.toggleState(issue) } }
+                .disabled(!issue.canSetState || desk.saving)
+        }
     }
 }
 
