@@ -141,7 +141,7 @@ struct Sidebar: View {
     var body: some View {
         let fu = store.followups
         let hot = (store.dash?.review.count ?? 0) + store.failingRepos.count + fu.late.count
-        let open = (store.projects ?? []).filter { !$0.closed }
+        let open = store.visibleProjects.filter { !$0.closed }
 
         VStack(spacing: 0) {
             ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
@@ -164,7 +164,7 @@ struct Sidebar: View {
             row("프로젝트 홈", icon: .home, tag: .page(.home))
             row("현황·팔로업", icon: .dashboard, count: hot, tag: .page(.dashboard))
             row("이슈", icon: .issues, tag: .page(.issues))
-            row("저장소", icon: .repos, count: store.repos?.count ?? 0, tag: .page(.repos))
+            row("저장소", icon: .repos, count: store.visibleRepos.count, tag: .page(.repos))
             if !store.home.views.isEmpty {
                 SidebarSection(title: "저장한 보기")
                 ForEach(store.home.views) { view in
@@ -208,6 +208,14 @@ struct Sidebar: View {
             Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
             if store.auth == .ready {
                 Text("\(store.login) · \(store.authLabel)")
+                Picker("조직", selection: Binding(get: { store.organizationFilter }, set: { store.selectOrganization($0) })) {
+                    Text("모든 조직").tag(OrganizationFilter.all)
+                    Text(store.login).tag(OrganizationFilter.organization(store.login))
+                    ForEach(store.orgs) { org in
+                        Text(org.login).tag(OrganizationFilter.organization(org.login))
+                    }
+                }
+                .pickerStyle(.menu)
                 let unknown = store.orgs.isEmpty && (store.projects == nil || store.projectsError != nil)
                 let organizationCount = unknown ? "조직 미확인" : "조직 \(store.orgs.count)곳"
                 Text(organizationCount + " · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))

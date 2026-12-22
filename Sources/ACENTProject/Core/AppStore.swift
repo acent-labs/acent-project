@@ -115,6 +115,7 @@ final class AppStore {
     var authLabel = ""
     var scopes: [String]?
     var login = ""
+    var organizationFilter: OrganizationFilter = .all
     var orgs: [OrgNode] = []
 
     // 데이터
@@ -297,12 +298,14 @@ final class AppStore {
         resetAccountData()
         self.client = client
         login = who.login
+        loadOrganizationFilter()
         loadIgnoredWarningOrganizations()
         home = HomePreferences(account: login, defaults: authDefaults)
         workflows = WorkflowActions(client: client)
         let issues = IssueWorkspace(client: client, login: who.login) { [weak self] issueID in
             Task { await self?.refreshContainingProjects(issueID, connection: id) }
         }
+        issues.organization = organizationFilter.selectedOrganization
         self.issues = issues
         scopes = who.scopes
         authLabel = label
@@ -490,7 +493,43 @@ final class AppStore {
     }
 
     /// 계정이 바뀌면 앞 계정의 데이터와 화면 선택을 모두 비운다.
+    var visibleProjects: [ProjectSummary] {
+        (projects ?? []).filter { OrganizationFilter.matches(organizationFilter, owner: $0.owner) }
+    }
+
+    var visibleRepos: [Repo] {
+        (repos ?? []).filter { OrganizationFilter.matches(organizationFilter, owner: $0.owner) }
+    }
+
+    private func organizationFilterKey() -> String {
+        "selectedOrganization.\(login.lowercased())"
+    }
+
+    private func loadOrganizationFilter() {
+        organizationFilter = authDefaults.string(forKey: organizationFilterKey()).map(OrganizationFilter.organization) ?? .all
+    }
+
+    private func saveOrganizationFilter() {
+        if let name = organizationFilter.selectedOrganization {
+            authDefaults.set(name, forKey: organizationFilterKey())
+        } else {
+            authDefaults.removeObject(forKey: organizationFilterKey())
+        }
+    }
+
+    func selectOrganization(_ filter: OrganizationFilter) {
+        guard filter != organizationFilter else { return }
+        organizationFilter = filter
+        saveOrganizationFilter()
+        if let issues {
+            issues.organization = filter.selectedOrganization
+            Task { await issues.load() }
+        }
+        if client != nil { Task { await loadDashboard(connectionID) } }
+    }
+
     private func resetAccountData() {
+        organizationFilter = .all
         referenceWarnings = []
         restrictionMessages = []
         projectMessages = []
@@ -604,6 +643,11 @@ final class AppStore {
         async let repoRefresh: Void = loadRepos(id, mine: mine, memberships: memberships)
         _ = await (dashboard, projectRefresh, repoRefresh, issueRefresh)
         guard id == connectionID else { return }
+        if case let .organization(name) = organizationFilter, name != login, !orgs.contains(where: { $0.login == name }) {
+            organizationFilter = .all
+            saveOrganizationFilter()
+            issues?.organization = nil
+        }
         applyLoadWarningClassification()
         lastRefresh = Date()
     }
@@ -619,9 +663,14 @@ final class AppStore {
         dashError = nil
         let me = login
         do {
-            let review = "is:open is:pr review-requested:\(me) archived:false sort:updated-desc"
-            let mine = "is:open is:pr author:\(me) archived:false sort:updated-desc"
-            let assigned = "is:open is:issue assignee:\(me) archived:false sort:updated-desc"
+            let scope: String
+            switch organizationFilter {
+            case .all: scope = ""
+            case let .organization(name): scope = name == me ? "user:\(name) " : "org:\(name) "
+            }
+            let review = scope + "is:open is:pr review-requested:\(me) archived:false sort:updated-desc"
+            let mine = scope + "is:open is:pr author:\(me) archived:false sort:updated-desc"
+            let assigned = scope + "is:open is:issue assignee:\(me) archived:false sort:updated-desc"
             let (d, errors): (DashData, [String]) = try await c.graphQL(Q.dashboard, [
                 "a": review, "b": mine, "c": assigned
             ])
