@@ -172,6 +172,10 @@ private struct MarkdownFolder {
     private var summary: AttributedString?
     private var styles = MarkdownStyles()
 
+    init(repository: String? = nil) {
+        self.repository = repository
+    }
+
     mutating func emit(_ blocks: [MarkdownBlock]) {
         guard !blocks.isEmpty else { return }
         flush()
