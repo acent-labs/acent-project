@@ -108,6 +108,8 @@ struct Sidebar: View {
 
     @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
+    @State private var renamingView: SavedHomeView?
+    @State private var renameText = ""
 
     private func row(_ title: String, icon: SidebarIcon, count: Int? = nil, tag: Selection) -> some View {
         SidebarRow(title: title, icon: icon, count: count, selected: selection.wrappedValue == tag) {
@@ -161,6 +163,17 @@ struct Sidebar: View {
         }
         .background(Theme.bgGrayTint.ignoresSafeArea())
         .overlay(alignment: .trailing) { BorderLineVertical() }
+        .alert("보기 이름 바꾸기", isPresented: Binding(
+            get: { renamingView != nil },
+            set: { if !$0 { renamingView = nil } }
+        )) {
+            TextField("이름", text: $renameText)
+            Button("저장") {
+                if let renamingView { store.home.rename(renamingView.id, to: renameText) }
+                renamingView = nil
+            }
+            Button("취소", role: .cancel) { renamingView = nil }
+        }
     }
 
     private func navigation(hot: Int, open: [ProjectSummary]) -> some View {
@@ -171,10 +184,31 @@ struct Sidebar: View {
             row("저장소", icon: .repos, count: store.visibleRepos.count, tag: .page(.repos))
             if !store.home.views.isEmpty {
                 SidebarSection(title: "저장한 보기")
-                ForEach(store.home.views) { view in
+                ForEach(Array(store.home.views.enumerated()), id: \.element.id) { index, view in
                     row(view.name, icon: .savedView, tag: .saved(view.id))
                         .contextMenu {
-                            Button("보기 삭제") { store.home.remove(view.id) }
+                            ForEach(ContextMenus.savedView(index: index, count: store.home.views.count)) { entry in
+                                if entry.dividerBefore { Divider() }
+                                switch entry.action {
+                                case .renameSavedView:
+                                    Button(entry.title) {
+                                        renameText = view.name
+                                        renamingView = view
+                                    }
+                                case .moveSavedViewUp:
+                                    Button(entry.title) { store.home.moveView(view.id, by: -1) }
+                                        .disabled(!entry.enabled)
+                                        .help(entry.help ?? "")
+                                case .moveSavedViewDown:
+                                    Button(entry.title) { store.home.moveView(view.id, by: 1) }
+                                        .disabled(!entry.enabled)
+                                        .help(entry.help ?? "")
+                                case .deleteSavedView:
+                                    Button(entry.title) { store.home.remove(view.id) }
+                                default:
+                                    EmptyView()
+                                }
+                            }
                         }
                         .modifier(SidebarReorderDrop(
                             kind: .savedView, id: view.id.uuidString,

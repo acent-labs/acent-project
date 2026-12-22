@@ -222,6 +222,28 @@ final class IssueWorkspace {
         return IssueChoices(field: field, repositoryID: issue.repository.id, values: values)
     }
 
+    /// 담당자·라벨을 모두 빼거나 마일스톤을 비운다. 쓰기는 기존 `changeMembership`·`set`을 쓴다.
+    func clearAll(_ field: IssueField, on issue: DeskIssue) async {
+        guard issue.canEdit(field) else { return }
+        if field == .milestone {
+            await set(nil, from: IssueChoices(field: .milestone, repositoryID: issue.repository.id,
+                                              values: issue.milestone.map { [$0] } ?? []), on: issue)
+            return
+        }
+        let current = issue.values(field)
+        guard !current.isEmpty else { return }
+        _ = await save(issue.id) {
+            var latest = try await client.issue(issue.id)
+            guard active else { throw CancellationError() }
+            guard latest.canEdit(field) else { throw GitHubError.graphQL("수정 권한이 없습니다.") }
+            for option in latest.values(field) {
+                latest = try await client.changeMembership(latest.id, field: field, option: option.id, remove: true)
+                guard active else { throw CancellationError() }
+            }
+            return latest
+        }
+    }
+
     private func save(_ id: String?, operation: () async throws -> DeskIssue) async -> Bool {
         guard active, !saving, !relations.saving else { return false }
         saving = true

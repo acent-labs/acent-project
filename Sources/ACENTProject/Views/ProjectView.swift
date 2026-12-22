@@ -430,26 +430,7 @@ struct BoardCard: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("상세 열기") { store.openProjectItem(FollowRef(project: project, item: item, span: span)) }
-            if let url = item.work.url ?? project.url {
-                Button("GitHub에서 열기") { store.open(url) }
-                Button("링크 복사") { store.copy(url.absoluteString) }
-            }
-            if let field = store.groupField(project), field.id == project.explicitStatus?.id,
-               let card = store.statusCard(project, item) {
-                Divider()
-                Menu("상태 이동") {
-                    ForEach(field.options) { option in
-                        Button(option.name) { Task { await store.changeStatus(card, to: option.id) } }
-                            .disabled(option.id == item.single[field.id])
-                    }
-                }
-            }
-            if item.work.kind != .hidden {
-                Divider()
-                Button("속성 편집") { store.openProjectItem(FollowRef(project: project, item: item, span: span)) }
-                    .help("상태·우선순위·날짜는 상세에서 바꿉니다.")
-            }
+            ProjectItemContextMenu(project: project, item: item, span: span, surface: .boardCard)
         }
     }
 }
@@ -594,17 +575,8 @@ struct ProjectTableView: View {
         }
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, let x = project.items.first(where: { $0.id == id }) {
-                Button("상세 열기") {
-                    store.openProjectItem(FollowRef(project: project, item: x, span: project.span(x, store.spanConfig(project))))
-                }
-                if let url = x.work.url ?? project.url {
-                    Button("GitHub에서 열기") { store.open(url) }
-                    Button("링크 복사") { store.copy(url.absoluteString) }
-                }
-                Button("속성 편집") {
-                    store.openProjectItem(FollowRef(project: project, item: x, span: project.span(x, store.spanConfig(project))))
-                }
-                .help("상태·우선순위·날짜는 상세에서 바꿉니다.")
+                ProjectItemContextMenu(project: project, item: x,
+                                       span: project.span(x, store.spanConfig(project)), surface: .tableRow)
             }
         } primaryAction: { ids in
             guard let id = ids.first, let x = project.items.first(where: { $0.id == id }) else { return }

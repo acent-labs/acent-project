@@ -423,16 +423,35 @@ private struct IssueLine: View {
         .help(IssueAssigneeDrop.dragHelp(for: issue, grouping: desk.filter.grouping))
         .modifier(IssueAssigneeDrag(desk: desk, issue: issue))
         .contextMenu {
-            Button("열기") { Task { await desk.show(issue.id) } }
-            Button("GitHub에서 열기") { store.open(issue.url) }
-            Button("링크 복사") { store.copy(issue.url.absoluteString) }
-            Button("\(issue.reference) 복사") { store.copy(issue.reference) }
-            Divider()
-            Button("속성…") { popover = true }
-            Button("하위 이슈 추가") { Task { await desk.show(issue.id, viaRelation: true) } }
-            Divider()
-            Button(issue.open ? "닫기" : "다시 열기") { Task { await desk.toggleState(issue) } }
-                .disabled(!issue.canSetState || desk.saving)
+            ForEach(ContextMenus.issueRow(issue: issue, saving: desk.saving)) { entry in
+                if entry.dividerBefore { Divider() }
+                switch entry.action {
+                case .open:
+                    Button(entry.title) { Task { await desk.show(issue.id) } }
+                case .openGitHub:
+                    Button(entry.title) { store.open(issue.url) }
+                case .copyLink:
+                    Button(entry.title) { store.copy(issue.url.absoluteString) }
+                case .copyReference:
+                    Button(entry.title) { store.copy(issue.reference) }
+                case .assignee:
+                    IssueMembershipMenu(desk: desk, issue: issue, field: .assignees, entry: entry)
+                case .label:
+                    IssueMembershipMenu(desk: desk, issue: issue, field: .labels, entry: entry)
+                case .milestone:
+                    IssueMembershipMenu(desk: desk, issue: issue, field: .milestone, entry: entry)
+                case .issueProperties:
+                    Button(entry.title) { popover = true }
+                case .addSubIssue:
+                    Button(entry.title) { Task { await desk.show(issue.id, viaRelation: true) } }
+                case .toggleIssueState:
+                    Button(entry.title) { Task { await desk.toggleState(issue) } }
+                        .disabled(!entry.enabled)
+                        .help(entry.help ?? "")
+                default:
+                    EmptyView()
+                }
+            }
         }
     }
 }

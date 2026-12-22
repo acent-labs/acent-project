@@ -373,6 +373,23 @@ struct RunRow: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
+        .contextMenu {
+            ForEach(ContextMenus.ciRun(run: run, canRetry: actions.canRetry(run, repo: repo), busy: busy)) { entry in
+                if entry.dividerBefore { Divider() }
+                switch entry.action {
+                case .openGitHub:
+                    Button(entry.title) { store.open(URL(string: run.html_url)) }
+                case .copyLink:
+                    Button(entry.title) { store.copy(run.html_url) }
+                case .retryFailedJobs:
+                    Button(entry.title) { confirmation = run }
+                        .disabled(!entry.enabled)
+                        .help(entry.help ?? "")
+                default:
+                    EmptyView()
+                }
+            }
+        }
         .alert(item: $confirmation) { snapshot in
             let title = "\(snapshot.name ?? "워크플로") #\(snapshot.run_number)"
             let text = "\(repo) · \(snapshot.head_branch ?? "–")\n\(title) · \(snapshot.run_attempt)차\n\(snapshot.head_sha)\n\n실패한 작업과 그에 의존하는 작업을 다시 실행합니다. 실행 시간과 비용이 발생할 수 있습니다."

@@ -197,6 +197,25 @@ final class HomePreferences {
         settings.views.removeAll { $0.id == id }
     }
 
+    /// 저장한 보기 이름을 바꾼다. 빈 이름과 다른 보기와 같은 이름은 받지 않는다.
+    func rename(_ id: UUID, to name: String) {
+        let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty,
+              !settings.views.contains(where: { $0.id != id && $0.name == value }),
+              let index = settings.views.firstIndex(where: { $0.id == id }) else { return }
+        let current = settings.views[index]
+        settings.views[index] = SavedHomeView(id: current.id, name: value, filter: current.filter)
+    }
+
+    /// 저장한 보기를 한 칸 위(-1) 또는 아래(+1)로 옮긴다.
+    func moveView(_ id: UUID, by offset: Int) {
+        let ids = settings.views.map(\.id)
+        guard let from = ids.firstIndex(of: id) else { return }
+        let to = from + offset
+        guard ids.indices.contains(to) else { return }
+        reorderViews(SidebarOrder.move(ids.map(\.uuidString), from: from, to: to))
+    }
+
     /// 저장한 보기 순서를 바꾸고 계정별 UserDefaults에 남긴다.
     func moveView(id: UUID, onto destinationID: UUID) {
         let ids = settings.views.map(\.id.uuidString)
