@@ -14,8 +14,7 @@ struct ProjectView: View {
     @State private var mode: ProjectMode = .board
     @State private var repoFilter = ""
     @State private var whoFilter = ""
-
-    private static let draftKey = "_draft", noneKey = "_none"
+    @State private var search = ""
 
     var body: some View {
         Group {
@@ -31,10 +30,7 @@ struct ProjectView: View {
     }
 
     private func filtered(_ p: Project) -> [PItem] {
-        p.items.filter { x in
-            (repoFilter.isEmpty || x.work.repo == repoFilter || (repoFilter == Self.draftKey && x.work.kind == .draft))
-                && (whoFilter.isEmpty || (whoFilter == Self.noneKey ? x.work.kind != .hidden && x.work.assignees.isEmpty : x.work.assignees.contains(whoFilter)))
-        }
+        ProjectViewFilter.items(p.items, repo: repoFilter, assignee: whoFilter, search: search)
     }
 
     @ViewBuilder
@@ -54,7 +50,7 @@ struct ProjectView: View {
             switch mode {
             case .board: BoardView(project: p, items: items)
             case .table: ProjectTableView(project: p, items: items)
-            case .gantt: GanttView(project: p, items: items)
+            case .gantt: GanttView(project: p, items: items, searching: ProjectViewFilter.isSearching(search))
             case .insight: InsightView(project: p, items: items)
             }
         }
@@ -67,11 +63,13 @@ struct ProjectView: View {
         return WrapLayout(spacing: 10) {
             DeskSegments(title: "보기", selection: $mode, options: ProjectMode.allCases.map { ($0, $0.rawValue) })
             DeskMenu(title: "저장소", selection: $repoFilter,
-                     options: [("", "모든 저장소 (\(repos.count))")] + repos.map { ($0, $0) } + [(Self.draftKey, "메모(초안)만")])
+                     options: [("", "모든 저장소 (\(repos.count))")] + repos.map { ($0, $0) } + [(ProjectViewFilter.draftKey, "메모(초안)만")])
                 .frame(maxWidth: 240)
             DeskMenu(title: "담당자", selection: $whoFilter,
-                     options: [("", "모든 담당자")] + who.map { ($0, "@" + $0) } + [(Self.noneKey, "담당자 없음")])
+                     options: [("", "모든 담당자")] + who.map { ($0, "@" + $0) } + [(ProjectViewFilter.noneKey, "담당자 없음")])
                 .frame(maxWidth: 180)
+            SearchField("제목, 저장소, #번호 검색", text: $search)
+                .frame(maxWidth: 240)
             if mode == .board, p.singleFields.count > 1 {
                 DeskMenu(title: "그룹", selection: Binding(
                     get: { store.groupField(p)?.id ?? "" },
