@@ -85,7 +85,7 @@ struct IssueDetail: View {
                     }
                     IssueProperties(desk: desk, issue: row)
                     RuleLine()
-                    IssueBody(text: row.body ?? "")
+                    IssueBody(text: row.body ?? "", repository: row.repo)
                     RuleLine()
                     Label("댓글 \(row.comments.totalCount)", systemImage: "bubble.left")
                         .font(fonts.headline)
@@ -151,7 +151,7 @@ struct IssueDetail: View {
             if editingComment == comment.id {
                 CommentEditor(desk: desk, issue: row, comment: comment) { editingComment = nil }
             } else {
-                IssueBody(text: comment.body)
+                IssueBody(text: comment.body, repository: row.repo)
             }
         }
         .acentCard(.border, padding: EdgeInsets(top: Space.md, leading: Space.lg, bottom: Space.md, trailing: Space.lg))
@@ -160,8 +160,9 @@ struct IssueDetail: View {
 
 struct IssueBody: View {
     let text: String
+    var repository: String? = nil
     var body: some View {
-        let blocks = MarkdownBlock.parse(text)
+        let blocks = MarkdownBlock.parse(text, repository: repository)
         Group {
             if blocks.isEmpty {
                 Text("본문이 없습니다.").foregroundStyle(Theme.fgSubtle)

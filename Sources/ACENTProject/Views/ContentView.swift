@@ -42,6 +42,9 @@ struct ContentView: View {
                     .help("설정 (⌘,)")
             }
             ToolbarItem(placement: .primaryAction) {
+                ReferenceWarningIndicator()
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     Task { await store.refreshAll() }
                 } label: {
@@ -141,7 +144,7 @@ struct Sidebar: View {
     var body: some View {
         let fu = store.followups
         let hot = (store.dash?.review.count ?? 0) + store.failingRepos.count + fu.late.count
-        let open = (store.projects ?? []).filter { !$0.closed }
+        let open = store.visibleProjects.filter { !$0.closed }
 
         VStack(spacing: 0) {
             ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
@@ -164,7 +167,7 @@ struct Sidebar: View {
             row("프로젝트 홈", icon: .home, tag: .page(.home))
             row("현황·팔로업", icon: .dashboard, count: hot, tag: .page(.dashboard))
             row("이슈", icon: .issues, tag: .page(.issues))
-            row("저장소", icon: .repos, count: store.repos?.count ?? 0, tag: .page(.repos))
+            row("저장소", icon: .repos, count: store.visibleRepos.count, tag: .page(.repos))
             if !store.home.views.isEmpty {
                 SidebarSection(title: "저장한 보기")
                 ForEach(store.home.views) { view in
@@ -187,6 +190,16 @@ struct Sidebar: View {
             ForEach(open) { p in
                 row(p.title, icon: .project, tag: .page(.project(p.id)))
                     .help("\(p.owner) · 항목 \(p.itemCount)")
+                    .contextMenu {
+                        Button("보드로 열기") { store.openProject(p.id, mode: .board) }
+                        Button("표로 열기") { store.openProject(p.id, mode: .table) }
+                        Button("간트로 열기") { store.openProject(p.id, mode: .gantt) }
+                        Divider()
+                        if let url = p.url {
+                            Button("GitHub에서 열기") { store.open(url) }
+                            Button("링크 복사") { store.copy(url.absoluteString) }
+                        }
+                    }
             }
         }
         .padding(.horizontal, Space.md)
@@ -198,6 +211,14 @@ struct Sidebar: View {
             Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
             if store.auth == .ready {
                 Text("\(store.login) · \(store.authLabel)")
+                Picker("조직", selection: Binding(get: { store.organizationFilter }, set: { store.selectOrganization($0) })) {
+                    Text("모든 조직").tag(OrganizationFilter.all)
+                    Text(store.login).tag(OrganizationFilter.organization(store.login))
+                    ForEach(store.orgs) { org in
+                        Text(org.login).tag(OrganizationFilter.organization(org.login))
+                    }
+                }
+                .pickerStyle(.menu)
                 let unknown = store.orgs.isEmpty && (store.projects == nil || store.projectsError != nil)
                 let organizationCount = unknown ? "조직 미확인" : "조직 \(store.orgs.count)곳"
                 Text(organizationCount + " · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))
@@ -376,12 +397,54 @@ struct AuthSettings: View {
     @Environment(AppStore.self) private var store
     @State private var pat = ""
     @State private var showOptions = false
+    @State private var confirmingLogout = false
+
+    private var accountDisplayName: String {
+        guard let name = store.displayName, !name.isEmpty else { return store.login }
+        return name
+    }
 
     var body: some View {
         Form {
             if store.auth == .ready {
                 Section {
-                    LabeledContent("연결됨") { Text("\(store.login) · \(store.authLabel)") }
+                    HStack(alignment: .center, spacing: 12) {
+                        if let avatarURL = store.avatarURL {
+                            AsyncImage(url: avatarURL) { image in
+                                image.resizable().aspectRatio(contentMode: .fill)
+                            } placeholder: {
+                                ProgressView().controlSize(.small)
+                            }
+                            .frame(width: 44, height: 44)
+                            .clipShape(Circle())
+                            .background(Theme.bgGrayTint, in: Circle())
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(accountDisplayName).font(fonts.headline)
+                            Text("@\(store.login) · \(store.authLabel)").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                        }
+                        Spacer()
+                        Button("로그아웃", role: .destructive) {
+                            if store.authSource == .pat { confirmingLogout = true }
+                            else { Task { await store.logout() } }
+                        }
+                        .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+                        .confirmationDialog("PAT 토큰을 지울까요?", isPresented: $confirmingLogout) {
+                            Button("토큰도 지우기", role: .destructive) { Task { await store.logout(deletePATToken: true) } }
+                            Button("연결만 끊기") { Task { await store.logout() } }
+                            Button("취소", role: .cancel) {}
+                        } message: {
+                            Text("키체인에 저장한 PAT도 함께 지울 수 있습니다. 지우지 않으면 다른 로그인 방법에서 다시 사용할 수 있습니다.")
+                        }
+                    }
+                    if store.authSource == .github {
+                        HStack {
+                            Text("GitHub 설정에서 이 앱의 권한을 취소할 수 있습니다.").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                            Spacer()
+                            Button("권한 취소 페이지 열기") { openURL(URL(string: "https://github.com/settings/applications")!) }
+                                .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+                        }
+                    }
                     if let scopes = store.scopes {
                         LabeledContent("토큰 스코프") { Text(scopes.isEmpty ? "없음" : scopes.joined(separator: ", ")) }
                     }
@@ -394,6 +457,20 @@ struct AuthSettings: View {
                     }
                     Button("다시 연결") { Task { await store.connect() } }
                         .disabled(store.signIn.busy)
+                }
+            }
+
+            if !store.ignoredWarningOrganizations.isEmpty {
+                Section("무시한 조직 경고") {
+                    ForEach(Array(store.ignoredWarningOrganizations).sorted(), id: \.self) { organization in
+                        HStack {
+                            Text(organization)
+                            Spacer()
+                            Button("되돌리기") { store.restoreIgnoredOrganization(organization) }
+                                .buttonStyle(ACENTLinkButtonStyle())
+                        }
+                    }
+                    Button("모두 되돌리기") { store.restoreIgnoredOrganizations() }
                 }
             }
 
@@ -414,6 +491,9 @@ struct AuthSettings: View {
                                 .tracking(2).textSelection(.enabled)
                             Spacer()
                             Text("만료 \(prompt.expires, style: .time)").foregroundStyle(Theme.fgMuted)
+                            Button("복사") { store.copyDeviceCode(prompt) }
+                                .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+                                .help("인증 코드를 클립보드에 복사합니다.")
                         }
                         .padding(12)
                         .background(Theme.bgGrayTint, in: RoundedRectangle(cornerRadius: Radius.md))
@@ -443,17 +523,22 @@ struct AuthSettings: View {
                     if store.canRetryConnection {
                         Button("다시 연결") { Task { await store.connect() } }
                     }
-                    Button { store.startGitHubLogin() } label: {
-                        Label("GitHub로 로그인", systemImage: "person.crop.circle")
-                            .font(fonts.headline)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
-                    .controlSize(.large)
-                    .disabled(!store.canSignInWithGitHub || store.auth == .checking)
-                    if !store.canSignInWithGitHub {
-                        Text(GitHubLoginError.notConfigured.localizedDescription)
-                            .font(fonts.callout).foregroundStyle(Theme.fgMuted)
+                    if store.auth == .ready {
+                        Button("다른 계정으로 로그인") { Task { await store.switchGitHubAccount() } }
+                            .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+                    } else {
+                        Button { store.startGitHubLogin() } label: {
+                            Label("GitHub로 로그인", systemImage: "person.crop.circle")
+                                .font(fonts.headline)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
+                        .controlSize(.large)
+                        .disabled(!store.canSignInWithGitHub || store.auth == .checking)
+                        if !store.canSignInWithGitHub {
+                            Text(GitHubLoginError.notConfigured.localizedDescription)
+                                .font(fonts.callout).foregroundStyle(Theme.fgMuted)
+                        }
                     }
                     if case .failed(let reason) = store.signIn {
                         Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)

@@ -25,6 +25,8 @@ final class IssueWorkspace {
     private(set) var relationRevision = 0
     private var active = true
     var filter = IssueFilter()
+    /// 사이드바에서 고른 조직. nil이면 모든 조직.
+    var organization: String?
     private(set) var rows: [DeskIssue] = []
     private(set) var more = false
     private(set) var loading = false
@@ -47,6 +49,7 @@ final class IssueWorkspace {
     private var nextPage = 1
     private var loadedRepo: String?
     private var loadedState: IssueStateFilter?
+    private var loadedOrganization: String?
     private(set) var retryPage = false
 
     init(client: GitHubClient, login: String, onIssueSaved: ((String) -> Void)? = nil) {
@@ -54,6 +57,12 @@ final class IssueWorkspace {
         self.relations = RelationWorkspace(client: client, onIssueSaved: onIssueSaved)
         self.login = login
         self.onIssueSaved = onIssueSaved
+    }
+
+    private func visible(_ issue: DeskIssue) -> Bool {
+        guard filter.includes(issue) else { return false }
+        guard let organization else { return true }
+        return OrganizationFilter.owner(of: issue.repo) == organization
     }
 
     var selected: DeskIssue? { selectedID.flatMap { details[$0] } }
@@ -86,8 +95,8 @@ final class IssueWorkspace {
 
     func load(reset: Bool = true) async {
         guard active else { return }
-        let repo = filter.repo, state = filter.state
-        let changed = repo != loadedRepo || state != loadedState
+        let repo = filter.repo, state = filter.state, org = organization
+        let changed = repo != loadedRepo || state != loadedState || org != loadedOrganization
         if !reset && (loading || !more || changed) { return }
         if changed {
             rows = []
@@ -97,6 +106,7 @@ final class IssueWorkspace {
             scrollID = nil
             loadedRepo = repo
             loadedState = state
+            loadedOrganization = org
             relations.refreshSummaries()
         }
         let request = UUID()
@@ -112,15 +122,15 @@ final class IssueWorkspace {
         do {
             for _ in 0..<4 {
                 let batch = try await client.issuePage(repo: repo, state: state, page: page)
-                guard request == listRequest, filter.repo == repo, filter.state == state else { return }
+                guard request == listRequest, filter.repo == repo, filter.state == state, organization == org else { return }
                 alerts += batch.warnings
-                let incoming = batch.rows.filter { filter.includes($0) && seen.insert($0.id).inserted }
+                let incoming = batch.rows.filter { visible($0) && seen.insert($0.id).inserted }
                 result += incoming.map { row in
                     if let newer = details[row.id], newer.updatedAt > row.updatedAt { return newer }
                     return row
                 }
                 page += 1
-                rows = result.filter(filter.includes)
+                rows = result.filter(visible)
                 relations.refreshSummaries()
                 warnings = Array(Set(alerts)).sorted()
                 nextPage = page

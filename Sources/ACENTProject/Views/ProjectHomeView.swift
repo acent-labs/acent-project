@@ -38,7 +38,7 @@ struct ProjectHomeView: View {
 
     var body: some View {
         let all = store.homeProjects
-        let count = (store.projects ?? []).filter { !$0.closed }.count
+        let count = store.visibleProjects.filter { !$0.closed }.count
         let hidden = all.reduce(0) { $0 + $1.hidden }
         let complete = all.count == count && store.projectsError == nil && !store.isRefreshing && all.allSatisfy(\.canReview)
         VStack(spacing: 0) {
@@ -253,6 +253,17 @@ struct ProjectHomeView: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 12).padding(.vertical, 12)
+        .contextMenu {
+            Button("보드로 열기") { store.openProject(row.id, mode: .board) }
+            Button("표로 열기") { store.openProject(row.id, mode: .table) }
+            Divider()
+            if let url = row.project.url {
+                Button("GitHub에서 열기") { store.open(url) }
+                Button("링크 복사") { store.copy(url.absoluteString) }
+            }
+            Divider()
+            Button(pinned ? "고정 해제" : "맨 위에 고정") { home.togglePin(row.id) }
+        }
     }
 
     private func work(_ all: [HomeProject]) -> some View {

@@ -128,6 +128,24 @@ final class AppStore {
         if let issueID { Task { await issues.show(issueID, viaRelation: showRelations) } }
     }
 
+    /// 프로젝트별로 마지막으로 본 보기(보드·표·간트·인사이트)를 기억한다.
+    var projectModes: [String: ProjectMode] = [:]
+
+    func openProject(_ id: String, mode: ProjectMode) {
+        projectModes[id] = mode
+        section = .project(id)
+    }
+
+    /// 저장소 메뉴에서 [새 이슈 만들기]를 눌렀을 때 이슈 화면이 새 이슈 창을 연다.
+    var pendingNewIssueRepo: String?
+
+    func requestNewIssue(repo: String) {
+        guard let issues else { return }
+        issues.newRepository = repo
+        section = .issues
+        pendingNewIssueRepo = repo
+    }
+
     var selectedRepo: String?
     var openItem: FollowRef?
 
@@ -136,6 +154,9 @@ final class AppStore {
     var authLabel = ""
     var scopes: [String]?
     var login = ""
+    var displayName: String?
+    var avatarURL: URL?
+    var organizationFilter: OrganizationFilter = .all
     var orgs: [OrgNode] = []
 
     // 데이터
@@ -146,6 +167,10 @@ final class AppStore {
     var dashError: String?
     var projects: [ProjectSummary]?
     var projectsError: String?
+    var projectMessages: [String] = []
+    var referenceWarnings: [LoadWarning] = []
+    private(set) var ignoredWarningOrganizations: Set<String> = []
+    private var restrictionMessages: [String] = []
     var projectCache: [String: Project] = [:]
     var projectErrors: [String: String] = [:]
     @ObservationIgnored private var projectLoads: [String: UUID] = [:]
@@ -317,11 +342,16 @@ final class AppStore {
         resetAccountData()
         self.client = client
         login = who.login
+        displayName = who.name
+        avatarURL = who.avatarURL
+        loadOrganizationFilter()
+        loadIgnoredWarningOrganizations()
         home = HomePreferences(account: login, defaults: authDefaults)
         workflows = WorkflowActions(client: client)
         let issues = IssueWorkspace(client: client, login: who.login) { [weak self] issueID in
             Task { await self?.refreshContainingProjects(issueID, connection: id) }
         }
+        issues.organization = organizationFilter.selectedOrganization
         self.issues = issues
         scopes = who.scopes
         authLabel = label
@@ -354,6 +384,13 @@ final class AppStore {
     func connect(resolve: ((AuthSource) async -> (GitHubClient, String)?)? = nil) async {
         guard !signIn.busy else { return }
         signIn = .idle
+        if authDefaults.bool(forKey: "authSignedOut") {
+            _ = beginConnection()
+            resetAccountData()
+            reconnectAttempts = 0
+            auth = .missing("")
+            return
+        }
         if case .disconnected = auth { reconnecting = true }
         let id = beginConnection()
         defer { if id == connectionID { reconnecting = false } }
@@ -446,10 +483,18 @@ final class AppStore {
             signIn = .failed(GitHubLoginError.expired.localizedDescription)
             return
         }
+        _ = copyDeviceCode(active)
+        open(GitHubDeviceFlow.verificationURL)
+    }
+
+    /// 기기 코드를 클립보드에 복사한다. 일시·민감 표시와 이 Mac 전용으로 복사하고,
+    /// 앱을 끝낼 때 지운다. 코드가 표시될 때 자동으로 복사하지는 않는다.
+    @discardableResult
+    func copyDeviceCode(_ prompt: GitHubDeviceFlow.Prompt) -> Bool {
         let clipboard = deviceClipboard ?? DeviceCodeClipboard(board: .general)
         deviceClipboard = clipboard
         copyNoticeTask?.cancel()
-        let copied = clipboard.copy(active)
+        let copied = clipboard.copy(prompt)
         deviceCodeCopied = copied
         if copied {
             copyNoticeTask = Task { [weak self] in
@@ -457,7 +502,28 @@ final class AppStore {
                 self?.deviceCodeCopied = nil
             }
         }
-        open(GitHubDeviceFlow.verificationURL)
+        return copied
+    }
+
+    /// 이 Mac의 연결을 끊는다. GitHub 로그인은 키체인 토큰을 지우고, PAT는 `deletePATToken`일 때만 지운다.
+    /// gh CLI 로그인은 터미널의 로그인을 건드리지 않는다. 계정별 로컬 설정은 그대로 둔다.
+    func logout(deletePATToken: Bool = false) async {
+        signInTask?.cancel()
+        signInTask = nil
+        attempt = UUID()
+        signIn = .idle
+        _ = beginConnection()
+        if authSource == .github { await githubLogin?.clear() }
+        if deletePATToken { Auth.deletePAT() }
+        resetAccountData()
+        authDefaults.set(true, forKey: "authSignedOut")
+        auth = .missing("")
+    }
+
+    /// 현재 로그인을 지우고 GitHub 웹 로그인으로 다른 계정에 로그인한다.
+    func switchGitHubAccount() async {
+        await logout(deletePATToken: true)
+        startGitHubLogin()
     }
 
     func cancelGitHubLogin() {
@@ -472,6 +538,7 @@ final class AppStore {
         let screen = captureScreen()
         authSource = source
         authDefaults.set(source.rawValue, forKey: "authSource")
+        authDefaults.set(false, forKey: "authSignedOut")
         signInTask = nil
         signIn = .idle
         _ = beginConnection()
@@ -509,9 +576,51 @@ final class AppStore {
     }
 
     /// 계정이 바뀌면 앞 계정의 데이터와 화면 선택을 모두 비운다.
+    var visibleProjects: [ProjectSummary] {
+        (projects ?? []).filter { OrganizationFilter.matches(organizationFilter, owner: $0.owner) }
+    }
+
+    var visibleRepos: [Repo] {
+        (repos ?? []).filter { OrganizationFilter.matches(organizationFilter, owner: $0.owner) }
+    }
+
+    private func organizationFilterKey() -> String {
+        "selectedOrganization.\(login.lowercased())"
+    }
+
+    private func loadOrganizationFilter() {
+        organizationFilter = authDefaults.string(forKey: organizationFilterKey()).map(OrganizationFilter.organization) ?? .all
+    }
+
+    private func saveOrganizationFilter() {
+        if let name = organizationFilter.selectedOrganization {
+            authDefaults.set(name, forKey: organizationFilterKey())
+        } else {
+            authDefaults.removeObject(forKey: organizationFilterKey())
+        }
+    }
+
+    func selectOrganization(_ filter: OrganizationFilter) {
+        guard filter != organizationFilter else { return }
+        organizationFilter = filter
+        saveOrganizationFilter()
+        if let issues {
+            issues.organization = filter.selectedOrganization
+            Task { await issues.load() }
+        }
+        if client != nil { Task { await loadDashboard(connectionID) } }
+    }
+
     private func resetAccountData() {
+        organizationFilter = .all
+        referenceWarnings = []
+        restrictionMessages = []
+        projectMessages = []
+        ignoredWarningOrganizations = []
         home = HomePreferences()
         login = ""
+        displayName = nil
+        avatarURL = nil
         authLabel = ""
         scopes = nil
         repos = nil
@@ -531,6 +640,62 @@ final class AppStore {
         closeProjectIssue()
         section = .home
         lastRefresh = nil
+    }
+
+    // MARK: 참고용 경고
+
+    var githubClientID: String? {
+        Bundle.main.object(forInfoDictionaryKey: "GitDeskGitHubClientID") as? String
+    }
+
+    private func ignoredWarningOrganizationsKey() -> String {
+        "ignoredWarningOrganizations.\(login.lowercased())"
+    }
+
+    private func loadIgnoredWarningOrganizations() {
+        ignoredWarningOrganizations = Set(authDefaults.stringArray(forKey: ignoredWarningOrganizationsKey()) ?? [])
+        refreshReferenceWarnings()
+    }
+
+    private func saveIgnoredWarningOrganizations() {
+        authDefaults.set(Array(ignoredWarningOrganizations).sorted(), forKey: ignoredWarningOrganizationsKey())
+    }
+
+    /// 새로고침이 끝나면 접근 제한 경고를 배너용 목록에서 빼고 모서리 표시용으로 모은다.
+    /// 같은 조직의 오류는 LoadWarning.make가 한 줄로 묶는다.
+    private func applyLoadWarningClassification() {
+        let sources = projectMessages + warnings + repoNotices
+        restrictionMessages = sources.filter(LoadWarning.isAccessRestriction)
+        warnings = uniqueNonRestriction(warnings)
+        repoNotices = uniqueNonRestriction(repoNotices)
+        refreshReferenceWarnings()
+    }
+
+    private func uniqueNonRestriction(_ messages: [String]) -> [String] {
+        var seen = Set<String>()
+        return messages.filter { !LoadWarning.isAccessRestriction($0) && seen.insert($0).inserted }
+    }
+
+    private func refreshReferenceWarnings() {
+        referenceWarnings = LoadWarning.make(from: restrictionMessages, ignoredOrganizations: ignoredWarningOrganizations)
+    }
+
+    func ignoreOrganization(_ name: String) {
+        ignoredWarningOrganizations.insert(name)
+        saveIgnoredWarningOrganizations()
+        refreshReferenceWarnings()
+    }
+
+    func restoreIgnoredOrganization(_ name: String) {
+        ignoredWarningOrganizations.remove(name)
+        saveIgnoredWarningOrganizations()
+        refreshReferenceWarnings()
+    }
+
+    func restoreIgnoredOrganizations() {
+        ignoredWarningOrganizations = []
+        saveIgnoredWarningOrganizations()
+        refreshReferenceWarnings()
     }
 
     // MARK: 불러오기
@@ -564,7 +729,14 @@ final class AppStore {
         async let projectRefresh: Void = loadProjects(id, memberships: memberships, owners: owners, incomplete: mine?.incomplete ?? true)
         async let repoRefresh: Void = loadRepos(id, mine: mine, memberships: memberships)
         _ = await (dashboard, projectRefresh, repoRefresh, issueRefresh)
-        if id == connectionID { lastRefresh = Date() }
+        guard id == connectionID else { return }
+        if case let .organization(name) = organizationFilter, name != login, !orgs.contains(where: { $0.login == name }) {
+            organizationFilter = .all
+            saveOrganizationFilter()
+            issues?.organization = nil
+        }
+        applyLoadWarningClassification()
+        lastRefresh = Date()
     }
 
     private func refreshIssues(_ id: UUID) async {
@@ -578,9 +750,14 @@ final class AppStore {
         dashError = nil
         let me = login
         do {
-            let review = "is:open is:pr review-requested:\(me) archived:false sort:updated-desc"
-            let mine = "is:open is:pr author:\(me) archived:false sort:updated-desc"
-            let assigned = "is:open is:issue assignee:\(me) archived:false sort:updated-desc"
+            let scope: String
+            switch organizationFilter {
+            case .all: scope = ""
+            case let .organization(name): scope = name == me ? "user:\(name) " : "org:\(name) "
+            }
+            let review = scope + "is:open is:pr review-requested:\(me) archived:false sort:updated-desc"
+            let mine = scope + "is:open is:pr author:\(me) archived:false sort:updated-desc"
+            let assigned = scope + "is:open is:issue assignee:\(me) archived:false sort:updated-desc"
             let (d, errors): (DashData, [String]) = try await c.graphQL(Q.dashboard, [
                 "a": review, "b": mine, "c": assigned
             ])
@@ -686,9 +863,9 @@ final class AppStore {
             )
             guard id == connectionID else { return }
             orgs = discovered
-            if let message = messages.first {
-                projectsError = "일부 프로젝트를 불러오지 못했습니다. \(message)"
-            }
+            projectMessages = messages
+            projectsError = messages.first(where: { !LoadWarning.isAccessRestriction($0) })
+                .map { "일부 프로젝트를 불러오지 못했습니다. \($0)" }
             projects = list
             let accessible = Set(list.map(\.id))
             projectCache = projectCache.filter { accessible.contains($0.key) }

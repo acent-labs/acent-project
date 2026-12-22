@@ -7,6 +7,10 @@ struct PullDetailView: View {
     @Bindable var desk: PullWorkspace
     var project: FollowRef? = nil
     @State private var filesTab = false
+    @State private var pullSize: CGSize = {
+        let saved = UserDefaults.standard.array(forKey: "pullDetailSize") as? [CGFloat]
+        return saved?.count == 2 ? CGSize(width: saved![0], height: saved![1]) : CGSize(width: 780, height: 610)
+    }()
     @State private var method: MergeMethod?
     @State private var prompt: Prompt?
 
@@ -30,7 +34,10 @@ struct PullDetailView: View {
             }
         }
         .background(Theme.bgElevated)
-        .frame(width: project == nil ? 780 : 1080, height: 640)
+        .frame(width: pullSize.width + (project == nil ? 0 : 300), height: pullSize.height)
+        .overlay(alignment: .bottomTrailing) {
+            ResizeCornerHandle(size: $pullSize, range: (width: 640...1100, height: 480...900), key: "pullDetailSize")
+        }
         .interactiveDismissDisabled(desk.working || !desk.draft.isEmpty)
         .task { await desk.refresh() }
         .onChange(of: filesTab) { _, show in
@@ -133,7 +140,7 @@ struct PullDetailView: View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    IssueBody(text: pull.body)
+                    IssueBody(text: pull.body, repository: pull.repository.nameWithOwner)
                     RuleLine()
                     if desk.comments.isEmpty {
                         Text(pull.comments.totalCount > 0 ? "댓글을 모두 불러오지 못했습니다." : "등록된 일반 댓글이 없습니다.")
@@ -145,7 +152,7 @@ struct PullDetailView: View {
                                 Text("@" + (comment.author?.login ?? "ghost")).font(fonts.font(13, .semibold)).foregroundStyle(Theme.fg)
                                 Text(Fmt.rel(Fmt.date(comment.updatedAt))).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                             }
-                            IssueBody(text: comment.body)
+                            IssueBody(text: comment.body, repository: pull.repository.nameWithOwner)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .acentCard(.border, padding: EdgeInsets(top: Space.md, leading: Space.lg, bottom: Space.md, trailing: Space.lg))

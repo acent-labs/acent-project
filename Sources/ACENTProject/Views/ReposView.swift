@@ -9,7 +9,7 @@ struct ReposView: View {
             RepoListView()
                 .frame(minWidth: 320, idealWidth: 380, maxWidth: 520)
             Group {
-                if let nwo = store.selectedRepo, let r = store.repos?.first(where: { $0.nwo == nwo }) {
+                if let nwo = store.selectedRepo, let r = store.visibleRepos.first(where: { $0.nwo == nwo }) {
                     RepoDetailView(repo: r).id(r.nwo)
                 } else {
                     ContentUnavailableView("저장소를 고르세요", systemImage: "books.vertical",
@@ -19,7 +19,7 @@ struct ReposView: View {
             .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("저장소")
-        .navigationSubtitle(store.repos.map { "개인·조직 \($0.count)개" } ?? "")
+        .navigationSubtitle(store.repos == nil ? "" : "개인·조직 \(store.visibleRepos.count)개")
     }
 }
 
@@ -45,7 +45,7 @@ struct RepoListView: View {
 
     private var filtered: [Repo] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        var list = (store.repos ?? []).filter { r in
+        var list = store.visibleRepos.filter { r in
             (showArchived || !r.isArchived)
                 && (owner.isEmpty || r.owner == owner)
                 && (visibility == .all || (visibility == .priv) == r.isPrivate)
@@ -63,7 +63,7 @@ struct RepoListView: View {
 
     var body: some View {
         @Bindable var store = store
-        let owners = Array(Set((store.repos ?? []).map(\.owner))).sorted()
+        let owners = Array(Set(store.visibleRepos.map(\.owner))).sorted()
 
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
@@ -141,6 +141,19 @@ struct RepoListRow: View {
             }
         }
         .padding(.vertical, 3)
+        .contextMenu {
+            if let url = repo.url {
+                Button("GitHub에서 열기") { store.open(url) }
+                Button("링크 복사") { store.copy(url.absoluteString) }
+                Button("클론 URL 복사") { store.copy(url.absoluteString + ".git") }
+            }
+            Button("이 저장소 이슈 보기") { store.openIssues(repo: repo.nwo) }
+            Button("Actions 열기") { store.open(URL(string: "https://github.com/\(repo.nwo)/actions")) }
+            Divider()
+            Button("새 이슈 만들기") { store.requestNewIssue(repo: repo.nwo) }
+                .disabled(repo.isArchived || !repo.canCreateIssue)
+            Button(store.favorites.contains(repo.nwo) ? "즐겨찾기 해제" : "즐겨찾기") { store.toggleFavorite(repo.nwo) }
+        }
     }
 }
 
