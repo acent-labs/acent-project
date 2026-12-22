@@ -13,6 +13,9 @@ enum AppSection: Hashable {
 enum AuthState: Equatable {
     case checking
     case missing(String)
+    /// 저장된 로그인은 있지만 GitHub에 닿지 못했다(네트워크·5xx·타임아웃).
+    /// 로그인 화면으로 가지 않고 띠를 보여 주며 자동으로 다시 시도한다 (#91).
+    case disconnected(String)
     case ready
 }
 
@@ -151,6 +154,42 @@ final class AppStore {
     @ObservationIgnored private var signInTask: Task<Void, Never>?
     @ObservationIgnored private var attempt = UUID()
 
+    // 연결 띠 (#91): 쓰는 중 토큰 거부·키체인 저장 실패 알림과 연결 안 됨 자동 재시도
+    private(set) var authNotices: Set<AuthEvent> = []
+    private(set) var reconnectAt: Date?
+    private(set) var reconnecting = false
+    @ObservationIgnored private var reconnectTask: Task<Void, Never>?
+    @ObservationIgnored private var reconnectAttempts = 0
+    @ObservationIgnored var reconnectSleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+
+    /// 5초부터 두 배씩 늘려 최대 1분마다 다시 연결한다.
+    nonisolated static func reconnectDelay(after attempts: Int) -> Duration {
+        .seconds(min(60, 5 << min(max(attempts, 0), 4)))
+    }
+
+    /// 로그인 화면으로 가야 하는 실패인지. 토큰 거부(401, 갱신·재확인 뒤에도 401)와
+    /// 로그인 자체가 불가능한 경우(키체인·빌드 설정)만 해당하고, 나머지는 기다리면 풀리는 연결 문제로 본다.
+    nonisolated static func rejectsToken(_ error: Error) -> Bool {
+        if let login = error as? GitHubLoginError {
+            switch login {
+            case .signInAgain, .keychain, .notConfigured, .disabled, .denied, .expired: return true
+            case .unavailable, .invalidResponse: return false
+            }
+        }
+        if let github = error as? GitHubError, case .http(401, _) = github { return true }
+        return false
+    }
+
+    /// 같은 계정으로 다시 로그인할 때 되돌릴 화면 (#91).
+    private struct Screen {
+        let section: AppSection?
+        let origin: AppSection
+        let repo: String?
+        let issueFilter: IssueFilter?
+        let issueID: String?
+        let pull: PullTarget?
+    }
+
     private var savedFavorites: Set<String>
     var favorites: Set<String> {
         guard let rename = home.repositoryRename else { return savedFavorites }
@@ -184,6 +223,10 @@ final class AppStore {
         client?.invalidate()
         let id = UUID()
         connectionID = id
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        reconnectAt = nil
+        authNotices = []
         queuedPull = nil
         pull?.invalidate()
         pull = nil
@@ -196,23 +239,62 @@ final class AppStore {
         projectLoads = [:]
         client = nil
         isRefreshing = false
-        auth = .checking
+        // 연결 안 됨 상태에서 다시 시도할 때는 띠를 유지하고 '연결 중' 화면으로 바꾸지 않는다.
+        if case .disconnected = auth {} else { auth = .checking }
         return id
     }
 
-    private func activate(_ client: GitHubClient, label: String, who: WhoAmI) async {
+    private func reporter(for connection: UUID) -> @Sendable (AuthEvent) -> Void {
+        { [weak self] event in
+            Task { @MainActor in self?.record(event, connection: connection) }
+        }
+    }
+
+    private func record(_ event: AuthEvent, connection: UUID) {
+        guard connection == connectionID else { return }
+        if authNotices.insert(event).inserted {
+            AuthLog.notice("notice shown: \(String(describing: event)) source=\(authSource.rawValue)")
+        }
+    }
+
+    func dismissAuthNotice(_ event: AuthEvent) {
+        authNotices.remove(event)
+    }
+
+    private func captureScreen() -> Screen {
+        Screen(section: section, origin: issueOrigin, repo: selectedRepo,
+               issueFilter: issues?.filter, issueID: issues?.selectedID, pull: pull?.target ?? queuedPull)
+    }
+
+    private func activate(_ base: GitHubClient, label: String, who: WhoAmI, restoring screen: Screen? = nil) async {
+        let id = connectionID
+        let client = base.reporting(to: reporter(for: id))
+        githubLogin?.observe(authSource == .github ? reporter(for: id) : nil)
+        // 같은 계정으로 다시 로그인하면 보던 화면을 유지한다 (#91). 데이터는 그래도 새로 받는다.
+        let keep = who.login == login ? screen : nil
         resetAccountData()
         self.client = client
         login = who.login
         home = HomePreferences(account: login, defaults: authDefaults)
         workflows = WorkflowActions(client: client)
-        let id = connectionID
-        issues = IssueWorkspace(client: client, login: who.login) { [weak self] issueID in
+        let issues = IssueWorkspace(client: client, login: who.login) { [weak self] issueID in
             Task { await self?.refreshContainingProjects(issueID, connection: id) }
         }
+        self.issues = issues
         scopes = who.scopes
         authLabel = label
+        if let keep {
+            section = keep.section
+            issueOrigin = keep.origin
+            selectedRepo = keep.repo
+            if let filter = keep.issueFilter { issues.filter = filter }
+        }
+        reconnectAttempts = 0
         auth = .ready
+        if let keep {
+            if let target = keep.pull { presentPull(target) }
+            if let issueID = keep.issueID { Task { await issues.show(issueID) } }
+        }
         await refreshAll()
     }
 
@@ -220,6 +302,8 @@ final class AppStore {
         if source == .github {
             guard authDefaults.string(forKey: "authSource") == source.rawValue else { return nil }
             guard let githubLogin else { throw GitHubLoginError.notConfigured }
+            // 시작 직후의 선제 갱신에서 키체인 저장이 실패해도 알림을 받도록 먼저 등록한다.
+            githubLogin.observe(reporter(for: connectionID))
             return try await githubLogin.restore().map { ($0, source.label) }
         }
         return await Task.detached { Auth.resolve(source) }.value.map { (GitHubClient(token: $0.token), $0.label) }
@@ -228,7 +312,9 @@ final class AppStore {
     func connect(resolve: ((AuthSource) async -> (GitHubClient, String)?)? = nil) async {
         guard !signIn.busy else { return }
         signIn = .idle
+        if case .disconnected = auth { reconnecting = true }
         let id = beginConnection()
+        defer { if id == connectionID { reconnecting = false } }
         let src = authSource
         do {
             let resolved: (GitHubClient, String)?
@@ -237,6 +323,8 @@ final class AppStore {
             guard id == connectionID else { return }
             guard let (client, label) = resolved else {
                 resetAccountData()
+                reconnectAttempts = 0
+                AuthLog.info("connect: no stored credential (source=\(src.rawValue))")
                 switch src {
                 case .github, .auto: auth = .missing("")
                 case .pat: auth = .missing("저장한 토큰을 불러올 수 없습니다.")
@@ -246,11 +334,36 @@ final class AppStore {
             }
             let who = try await client.whoami()
             guard id == connectionID else { return }
+            AuthLog.info("connect ok: source=\(src.rawValue) login=\(who.login) scopes=\(who.scopes.map { "\($0.count)" } ?? "n/a")")
             await activate(client, label: label, who: who)
         } catch {
             guard id == connectionID else { return }
             resetAccountData()
-            auth = .missing(error.localizedDescription)
+            if Self.rejectsToken(error) {
+                // 토큰 거부(갱신·재확인 뒤에도 401)나 로그인 불가: 로그인 화면으로 간다.
+                reconnectAttempts = 0
+                AuthLog.error("connect failed, sign-in needed: source=\(src.rawValue) reason=\(AuthLog.describe(error))")
+                auth = .missing(error.localizedDescription)
+            } else {
+                // 네트워크·GitHub 일시 오류: 로그인 상태를 유지하고 자동으로 다시 시도한다 (#91).
+                let delay = Self.reconnectDelay(after: reconnectAttempts)
+                reconnectAttempts += 1
+                AuthLog.error("connect failed, keeping session: source=\(src.rawValue) attempt=\(reconnectAttempts) "
+                              + "retryIn=\(delay.components.seconds)s reason=\(AuthLog.describe(error))")
+                auth = .disconnected(error.localizedDescription)
+                scheduleReconnect(id, after: delay)
+            }
+        }
+    }
+
+    private func scheduleReconnect(_ id: UUID, after delay: Duration) {
+        reconnectTask?.cancel()
+        reconnectAt = Date().addingTimeInterval(TimeInterval(delay.components.seconds))
+        let sleep = reconnectSleep
+        reconnectTask = Task { [weak self] in
+            do { try await sleep(delay) } catch { return }
+            guard let self, self.connectionID == id, !self.signIn.busy, case .disconnected = self.auth else { return }
+            await self.connect()
         }
     }
 
@@ -312,12 +425,13 @@ final class AppStore {
     }
 
     private func useConnection(_ source: AuthSource, client: GitHubClient, who: WhoAmI, label: String) async {
+        let screen = captureScreen()
         authSource = source
         authDefaults.set(source.rawValue, forKey: "authSource")
         signInTask = nil
         signIn = .idle
         _ = beginConnection()
-        await activate(client, label: label, who: who)
+        await activate(client, label: label, who: who, restoring: screen)
     }
 
     func useAlternative(_ source: AuthSource, newPAT: String? = nil,
