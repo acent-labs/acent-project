@@ -58,8 +58,11 @@ struct ContentView: View {
         .sheet(item: $store.openItem, onDismiss: store.itemDismissed) { ref in
             ItemDetailSheet(ref: ref)
         }
-        .sheet(item: $store.pull) { desk in
-            PullDetailView(desk: desk)
+        .sheet(item: $store.projectIssue, onDismiss: store.closeProjectIssue) { session in
+            ProjectIssueSheet(session: session)
+        }
+        .sheet(item: $store.pull, onDismiss: store.pullDismissed) { desk in
+            PullDetailView(desk: desk, project: store.pullProject)
         }
         .task {
             await store.connectOnLaunch()

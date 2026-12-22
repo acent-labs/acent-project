@@ -254,7 +254,7 @@ struct FollowRow: View {
     var trailingHot = false
 
     var body: some View {
-        Button { store.openItem = ref } label: {
+        Button { store.openProjectItem(ref) } label: {
             HStack(alignment: .top, spacing: Space.md) {
                 KindIcon(kind: ref.item.work.kind).font(.system(size: fonts.px(14))).frame(width: fonts.px(16)).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 6) {
@@ -281,7 +281,7 @@ struct FollowRow: View {
         }
         .buttonStyle(ACENTRowButtonStyle())
         .contextMenu {
-            Button("열기") { store.openItem = ref }
+            Button("열기") { store.openProjectItem(ref) }
             if let url = ref.item.work.url ?? ref.project.url {
                 Button("GitHub에서 열기") { store.open(url) }
                 Button("링크 복사") { store.copy(url.absoluteString) }

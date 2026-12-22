@@ -170,7 +170,7 @@ struct GanttView: View {
                         .font(fonts.caption).foregroundStyle(Theme.fgMuted)
                         .padding(.vertical, 8)
                     ForEach(visibleUndated) { x in
-                        Button { store.openItem = FollowRef(project: project, item: x, span: nil) } label: {
+                        Button { store.openProjectItem(FollowRef(project: project, item: x, span: nil)) } label: {
                             HStack(spacing: 8) {
                                 KindIcon(kind: x.work.kind).font(fonts.caption)
                                 Text(x.work.title).lineLimit(1)
@@ -207,7 +207,7 @@ struct GanttView: View {
     }
 
     private func row(_ bar: Bar, lo: Date, total: Double, today: Date) -> some View {
-        Button { store.openItem = FollowRef(project: project, item: bar.item, span: bar.span) } label: {
+        Button { store.openProjectItem(FollowRef(project: project, item: bar.item, span: bar.span)) } label: {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(bar.item.work.title)
@@ -242,13 +242,13 @@ struct GanttView: View {
         .buttonStyle(.plain)
         .help("\(bar.item.work.title)\n\(barLabel(bar))")
         .contextMenu {
-            Button("상세 열기") { store.openItem = FollowRef(project: project, item: bar.item, span: bar.span) }
+            Button("상세 열기") { store.openProjectItem(FollowRef(project: project, item: bar.item, span: bar.span)) }
             if let url = bar.item.work.url ?? project.url {
                 Button("GitHub에서 열기") { store.open(url) }
                 Button("링크 복사") { store.copy(url.absoluteString) }
             }
-            Button("속성 편집") { store.openItem = FollowRef(project: project, item: bar.item, span: bar.span) }
-                .help("상태·우선순위·날짜는 상세 시트에서 바꿉니다.")
+            Button("속성 편집") { store.openProjectItem(FollowRef(project: project, item: bar.item, span: bar.span)) }
+                .help("상태·우선순위·날짜는 상세에서 바꿉니다.")
         }
     }
 

@@ -257,7 +257,7 @@ struct BoardCard: View {
 
     var body: some View {
         let w = item.work
-        Button { store.openItem = FollowRef(project: project, item: item, span: span) } label: {
+        Button { store.openProjectItem(FollowRef(project: project, item: item, span: span)) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 if w.kind == .hidden {
                     Label(w.title, systemImage: "lock").font(fonts.callout).foregroundStyle(Theme.fgMuted)
@@ -278,7 +278,7 @@ struct BoardCard: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button("상세 열기") { store.openItem = FollowRef(project: project, item: item, span: span) }
+            Button("상세 열기") { store.openProjectItem(FollowRef(project: project, item: item, span: span)) }
             if let url = item.work.url ?? project.url {
                 Button("GitHub에서 열기") { store.open(url) }
                 Button("링크 복사") { store.copy(url.absoluteString) }
@@ -295,8 +295,8 @@ struct BoardCard: View {
             }
             if item.work.kind != .hidden {
                 Divider()
-                Button("속성 편집") { store.openItem = FollowRef(project: project, item: item, span: span) }
-                    .help("상태·우선순위·날짜는 상세 시트에서 바꿉니다.")
+                Button("속성 편집") { store.openProjectItem(FollowRef(project: project, item: item, span: span)) }
+                    .help("상태·우선순위·날짜는 상세에서 바꿉니다.")
             }
         }
     }
@@ -443,20 +443,20 @@ struct ProjectTableView: View {
         .contextMenu(forSelectionType: String.self) { ids in
             if let id = ids.first, let x = project.items.first(where: { $0.id == id }) {
                 Button("상세 열기") {
-                    store.openItem = FollowRef(project: project, item: x, span: project.span(x, store.spanConfig(project)))
+                    store.openProjectItem(FollowRef(project: project, item: x, span: project.span(x, store.spanConfig(project))))
                 }
                 if let url = x.work.url ?? project.url {
                     Button("GitHub에서 열기") { store.open(url) }
                     Button("링크 복사") { store.copy(url.absoluteString) }
                 }
                 Button("속성 편집") {
-                    store.openItem = FollowRef(project: project, item: x, span: project.span(x, store.spanConfig(project)))
+                    store.openProjectItem(FollowRef(project: project, item: x, span: project.span(x, store.spanConfig(project))))
                 }
-                .help("상태·우선순위·날짜는 상세 시트에서 바꿉니다.")
+                .help("상태·우선순위·날짜는 상세에서 바꿉니다.")
             }
         } primaryAction: { ids in
             guard let id = ids.first, let x = project.items.first(where: { $0.id == id }) else { return }
-            store.openItem = FollowRef(project: project, item: x, span: project.span(x, store.spanConfig(project)))
+            store.openProjectItem(FollowRef(project: project, item: x, span: project.span(x, store.spanConfig(project))))
         }
     }
 }
@@ -504,7 +504,7 @@ struct ItemDetailSheet: View {
                 }
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Eyebrow("속성").padding(.bottom, Space.xs)
-                    properties(p, x: x, current: current)
+                    ProjectItemProperties(project: p, item: x, current: current, dismissBeforeNavigate: true)
                 }
                 StatusNotice(project: p)
             }
@@ -532,10 +532,71 @@ struct ItemDetailSheet: View {
         .background(Theme.bgElevated)
         .frame(width: max(480, fonts.points * 32))
     }
+}
 
-    @ViewBuilder
-    private func properties(_ p: Project, x: PItem, current: PItem?) -> some View {
-        let w = x.work
+/// 프로젝트에서 연 이슈 상세. 본문·댓글과 프로젝트 필드를 한 창에서 다룬다.
+struct ProjectIssueSheet: View {
+    let session: ProjectIssueSession
+
+    var body: some View {
+        HStack(spacing: 0) {
+            IssueDetail(desk: session.desk, id: session.issueID, closesSheet: true)
+            BorderLineVertical()
+            ProjectFieldsInspector(ref: session.project)
+        }
+        .background(Theme.bgElevated)
+        .frame(width: 1080, height: 680)
+        .interactiveDismissDisabled(session.desk.saving || session.desk.relations.saving || session.desk.hasUnsavedDrafts)
+        .task { await session.desk.show(session.issueID) }
+    }
+}
+
+/// 이슈·PR 상세 오른쪽의 프로젝트 필드 패널.
+struct ProjectFieldsInspector: View {
+    @Environment(\.deskFonts) private var fonts
+    @Environment(AppStore.self) private var store
+    let ref: FollowRef
+
+    var body: some View {
+        let p = store.displayedProject(ref.project.id) ?? ref.project
+        let current = p.items.first { $0.id == ref.item.id }
+        let x = current ?? ref.item
+        let state = store.inspectorState(for: ref)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Eyebrow("프로젝트")
+                Text(p.title).font(fonts.headline).foregroundStyle(Theme.fg).lineLimit(2)
+                Text(state.saving ? "저장하는 중" : "필드 변경은 GitHub에 바로 반영됩니다.")
+                    .font(fonts.caption).foregroundStyle(Theme.fgMuted)
+            }
+            .padding(.horizontal, Space.lg).padding(.vertical, Space.md)
+            BorderLine()
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    ProjectItemProperties(project: p, item: x, current: current, dismissBeforeNavigate: false)
+                    StatusNotice(project: p)
+                }
+                .padding(Space.lg)
+            }
+        }
+        .frame(width: 300)
+        .background(Theme.bgGrayTint)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("프로젝트 속성")
+    }
+}
+
+/// 상태·우선순위·날짜 등 프로젝트 필드. 기존 속성 시트와 상세 옆 패널이 같이 쓴다.
+struct ProjectItemProperties: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let project: Project
+    let item: PItem
+    let current: PItem?
+    var dismissBeforeNavigate = false
+
+    var body: some View {
+        let p = project, x = item, w = x.work
         ForEach(p.singleFields) { f in
             let isStatus = f.id == p.explicitStatus?.id
             if isStatus || f.id == p.priorityField?.id {
@@ -591,7 +652,7 @@ struct ItemDetailSheet: View {
         if w.blockedBy > 0, w.kind == .issue, let repo = w.repo {
             PropertyRow(label: "선행 이슈", icon: "exclamationmark.octagon") {
                 Button("미완료 \(w.blockedBy)건 보기") {
-                    dismiss()
+                    if dismissBeforeNavigate { dismiss() }
                     store.openIssues(repo: repo, issueID: w.id, showRelations: true)
                 }
                 .buttonStyle(ACENTLinkButtonStyle())

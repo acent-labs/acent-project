@@ -5,6 +5,7 @@ struct PullDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppStore.self) private var store
     @Bindable var desk: PullWorkspace
+    var project: FollowRef? = nil
     @State private var filesTab = false
     @State private var pullSize: CGSize = {
         let saved = UserDefaults.standard.array(forKey: "pullDetailSize") as? [CGFloat]
@@ -25,6 +26,34 @@ struct PullDetailView: View {
     }
 
     var body: some View {
+        HStack(spacing: 0) {
+            detail
+            if let project {
+                BorderLineVertical()
+                ProjectFieldsInspector(ref: project)
+            }
+        }
+        .background(Theme.bgElevated)
+        .frame(width: pullSize.width + (project == nil ? 0 : 300), height: pullSize.height)
+        .overlay(alignment: .bottomTrailing) {
+            ResizeCornerHandle(size: $pullSize, range: (width: 640...1100, height: 480...900), key: "pullDetailSize")
+        }
+        .interactiveDismissDisabled(desk.working || !desk.draft.isEmpty)
+        .task { await desk.refresh() }
+        .onChange(of: filesTab) { _, show in
+            if show && desk.files.isEmpty { Task { await desk.loadFiles() } }
+        }
+        .alert(item: $prompt) { item in
+            let p = item.snapshot
+            let message = "\(p.target.reference)\n\(p.headRefName) → \(p.baseRefName)\n커밋 \(p.headRefOid)\n\nGitHub에 바로 반영됩니다."
+            return Alert(title: Text("\(item.title)을 진행할까요?"), message: Text(message),
+                         primaryButton: .default(Text(item.title)) {
+                             Task { await desk.submit(item.action, confirmed: p) }
+                         }, secondaryButton: .cancel(Text("취소")))
+        }
+    }
+
+    private var detail: some View {
         VStack(spacing: 0) {
             HStack(spacing: Space.sm) {
                 KindIcon(kind: .pr).font(.system(size: fonts.px(13)))
@@ -76,24 +105,6 @@ struct PullDetailView: View {
                 if desk.working { ProgressView("PR을 불러오는 중") }
                 Spacer()
             }
-        }
-        .background(Theme.bgElevated)
-        .frame(width: pullSize.width, height: pullSize.height)
-        .overlay(alignment: .bottomTrailing) {
-            ResizeCornerHandle(size: $pullSize, range: (width: 640...1100, height: 480...900), key: "pullDetailSize")
-        }
-        .interactiveDismissDisabled(desk.working || !desk.draft.isEmpty)
-        .task { await desk.refresh() }
-        .onChange(of: filesTab) { _, show in
-            if show && desk.files.isEmpty { Task { await desk.loadFiles() } }
-        }
-        .alert(item: $prompt) { item in
-            let p = item.snapshot
-            let message = "\(p.target.reference)\n\(p.headRefName) → \(p.baseRefName)\n커밋 \(p.headRefOid)\n\nGitHub에 바로 반영됩니다."
-            return Alert(title: Text("\(item.title)을 진행할까요?"), message: Text(message),
-                         primaryButton: .default(Text(item.title)) {
-                             Task { await desk.submit(item.action, confirmed: p) }
-                         }, secondaryButton: .cancel(Text("취소")))
         }
     }
 

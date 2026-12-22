@@ -66,6 +66,9 @@ final class IssueWorkspace {
     }
 
     var selected: DeskIssue? { selectedID.flatMap { details[$0] } }
+    var hasUnsavedDrafts: Bool {
+        drafts.values.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
     var blockedRows: [DeskIssue] {
         rows.filter { $0.open && (relations.summaries[$0.id]?.issueDependenciesSummary.blockedBy ?? 0) > 0 }
     }
