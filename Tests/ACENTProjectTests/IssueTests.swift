@@ -138,9 +138,20 @@ private actor IssueServer {
             }
             if input["assignableId"] as? String == "A" {
                 let ids = try XCTUnwrap(input["assigneeIds"] as? [String])
-                XCTAssertEqual(ids, ["id-alice"])
-                assignees.removeAll { ids.contains("id-" + $0) }
+                if query.contains("removeAssignees") {
+                    assignees.removeAll { ids.contains("id-" + $0) }
+                } else {
+                    for id in ids {
+                        let login = id.hasPrefix("id-") ? String(id.dropFirst(3)) : id
+                        if !assignees.contains(login) { assignees.append(login) }
+                    }
+                }
                 return try response(["data": ["result": ["issue": row("A")]]])
+            }
+            if query.contains("IssueOptions") {
+                let nodes = ["alice", "bob", "carol"].map { ["id": "id-" + $0, "name": $0] }
+                let choices: [String: Any] = ["nodes": nodes, "pageInfo": ["hasNextPage": false, "endCursor": ""]]
+                return try response(["data": ["node": ["choices": choices]]])
             }
             throw URLError(.unsupportedURL)
         }
@@ -326,5 +337,35 @@ final class IssueTests: XCTestCase {
         XCTAssertEqual(desk.selected?.assignees.list.map(\.name), ["bob"])
         XCTAssertEqual(desk.rows.first?.labels.list.map(\.name), ["bug", "qa"])
         XCTAssertEqual(desk.rows.first?.milestone?.id, "ms-A")
+    }
+
+    func testDropOnAssigneeGroupReplacesAssigneesAndUnassignClearsThem() async throws {
+        let server = IssueServer()
+        let desk = workspace(server)
+        await desk.load()
+        await desk.load(reset: false)
+        let original = try XCTUnwrap(desk.rows.first { $0.id == "A" })
+        XCTAssertEqual(Set(original.assignees.list.map(\.name)), ["alice", "bob"])
+        await desk.moveToAssigneeGroup(original, group: "@carol")
+        XCTAssertEqual(desk.rows.first { $0.id == "A" }?.assignees.list.map(\.name), ["carol"])
+        let moved = try XCTUnwrap(desk.rows.first { $0.id == "A" })
+        await desk.moveToAssigneeGroup(moved, group: "@alice, @bob")
+        XCTAssertEqual(Set(desk.rows.first { $0.id == "A" }?.assignees.list.map(\.name) ?? []), ["alice", "bob"])
+        let multi = try XCTUnwrap(desk.rows.first { $0.id == "A" })
+        await desk.moveToAssigneeGroup(multi, group: "담당자 없음")
+        XCTAssertEqual(desk.rows.first { $0.id == "A" }?.assignees.list.map(\.name), [])
+        let writes = await server.writes
+        XCTAssertGreaterThan(writes, 0)
+    }
+
+    func testDropWithoutAssignPermissionShowsReasonAndDoesNotWrite() async throws {
+        let server = IssueServer(.restricted)
+        let desk = workspace(server)
+        await desk.show("A")
+        let row = try XCTUnwrap(desk.selected)
+        await desk.moveToAssigneeGroup(row, group: "@carol")
+        XCTAssertEqual(desk.saveError, "보관된 저장소의 이슈는 담당자를 바꿀 수 없습니다.")
+        let writes = await server.writes
+        XCTAssertEqual(writes, 0)
     }
 }

@@ -341,6 +341,53 @@ final class IssueWorkspace {
         }
     }
 
+    /// 담당자 그룹에 놓으면 그 그룹의 담당자 집합으로 바꾼다. 쓰기는 기존 `changeMembership`을 쓴다.
+    func moveToAssigneeGroup(_ issue: DeskIssue, group: String) async {
+        guard IssueAssigneeDrop.logins(in: group) != nil else { return }
+        if let reason = IssueAssigneeDrop.dragDeniedReason(issue) {
+            saveError = reason
+            return
+        }
+        guard issue.canEdit(.assignees) else { return }
+        if IssueAssigneeDrop.isUnchanged(current: issue.assignees.list, droppingOn: group) { return }
+        let target = IssueAssigneeDrop.resultingLogins(current: issue.assignees.list, droppingOn: group) ?? []
+        let ok = await save(issue.id) {
+            var current = try await client.issue(issue.id)
+            guard active else { throw CancellationError() }
+            guard current.canEdit(.assignees) else {
+                throw GitHubError.graphQL(IssueAssigneeDrop.dragDeniedReason(current) ?? "담당자를 변경할 권한이 없습니다.")
+            }
+            if IssueAssigneeDrop.isUnchanged(current: current.assignees.list, droppingOn: group) { return current }
+            let options = try await client.options(.assignees, repositoryID: current.repository.id)
+            guard active else { throw CancellationError() }
+            var byLogin: [String: IssueOption] = [:]
+            for person in current.assignees.list + options {
+                byLogin[person.name.lowercased()] = person
+            }
+            var targetPeople: [IssueOption] = []
+            for login in target {
+                guard let person = byLogin[login.lowercased()] else {
+                    throw GitHubError.graphQL("\(login)을(를) 이 저장소에 할당할 수 없습니다.")
+                }
+                targetPeople.append(person)
+            }
+            let targetIDs = Set(targetPeople.map(\.id))
+            for person in current.assignees.list where !targetIDs.contains(person.id) {
+                current = try await client.changeMembership(current.id, field: .assignees, option: person.id, remove: true)
+                guard active else { throw CancellationError() }
+            }
+            let present = Set(current.assignees.list.map(\.id))
+            for person in targetPeople where !present.contains(person.id) {
+                current = try await client.changeMembership(current.id, field: .assignees, option: person.id, remove: false)
+                guard active else { throw CancellationError() }
+            }
+            return current
+        }
+        if !ok, active, selectedID != issue.id {
+            if let fresh = try? await client.issue(issue.id) { apply(fresh) }
+        }
+    }
+
     func canEditComment(_ comment: IssueComment, on issue: DeskIssue) -> Bool {
         !issue.repository.isArchived && comment.viewerCanUpdate && comment.author?.login == login &&
             threads[issue.id]?.contains(where: { $0.id == comment.id }) == true
