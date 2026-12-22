@@ -8,12 +8,15 @@ private final class TestVault: @unchecked Sendable {
     private var reads = 0
     private var writes = 0
     private var deletes = 0
+    private var rejected = 0
     private var waits: [Int] = []
     private let reject: Bool
+    private var rejectWrites: Int
 
-    init(_ value: GitHubCredential? = nil, reject: Bool = false) {
+    init(_ value: GitHubCredential? = nil, reject: Bool = false, rejectWrites: Int = 0) {
         saved = value
         self.reject = reject
+        self.rejectWrites = rejectWrites
     }
 
     var storage: GitHubLoginStorage {
@@ -24,7 +27,11 @@ private final class TestVault: @unchecked Sendable {
             }
         }, write: { value in
             try self.lock.withLock {
-                if self.reject { throw GitHubLoginError.keychain }
+                if self.reject || self.rejectWrites > 0 {
+                    self.rejectWrites -= 1
+                    self.rejected += 1
+                    throw GitHubLoginError.keychain
+                }
                 self.writes += 1
                 self.saved = value
             }
@@ -38,10 +45,20 @@ private final class TestVault: @unchecked Sendable {
 
     var counts: [Int] { lock.withLock { [reads, writes] } }
     var deleteCount: Int { lock.withLock { deletes } }
+    var rejectedWrites: Int { lock.withLock { rejected } }
     var savedCredential: GitHubCredential? { lock.withLock { saved } }
     var delays: [Int] { lock.withLock { waits } }
     var date: Date { Date(timeIntervalSince1970: 1_000_000 + Double(delays.reduce(0, +))) }
     func advance(_ seconds: Int) { lock.withLock { waits.append(seconds) } }
+}
+
+/// 인증 사건·재시도 간격처럼 다른 스레드에서 오는 값을 모은다.
+private final class Collector<Value: Equatable & Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [Value] = []
+    var list: [Value] { lock.withLock { values } }
+    @discardableResult
+    func add(_ value: Value) -> Int { lock.withLock { values.append(value); return values.count } }
 }
 
 private actor LoginServer {
@@ -52,6 +69,8 @@ private actor LoginServer {
     private var replies: [String]
     private var userStatus: Int
     private var firstUserStatus: Int?
+    private var failure: URLError?
+    private var rejectAll = false
     private(set) var requests: [URLRequest] = []
 
     init(_ replies: [String], userStatus: Int = 200, firstUserStatus: Int? = nil) {
@@ -60,11 +79,22 @@ private actor LoginServer {
         self.firstUserStatus = firstUserStatus
     }
 
-    func recover() { userStatus = 200 }
+    func recover() {
+        userStatus = 200
+        failure = nil
+        rejectAll = false
+    }
+
+    /// 네트워크가 끊긴 것처럼 모든 요청을 전송 오류로 끝낸다.
+    func fail(_ code: URLError.Code) { failure = URLError(code) }
+
+    /// 토큰이 폐기된 것처럼 api.github.com 요청에 모두 401을 준다.
+    func reject() { rejectAll = true }
 
     func send(_ request: URLRequest) throws -> (Data, URLResponse) {
         requests.append(request)
         let url = try XCTUnwrap(request.url)
+        if let failure { throw failure }
         var status = 200
         let result: String
         if url.host == "github.com" {
@@ -89,6 +119,7 @@ private actor LoginServer {
             default: throw URLError(.badURL)
             }
         } else { throw URLError(.badURL) }
+        if rejectAll, url.host == "api.github.com" { status = 401 }
         let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
                                                      headerFields: ["X-OAuth-Scopes": "project, read:org, repo"]))
         return (Data(result.utf8), response)
@@ -265,21 +296,214 @@ final class GitHubLoginTests: XCTestCase {
         XCTAssertEqual(next.login, "")
     }
 
-    func testStoredSessionCanRetryAfterTemporaryFailureWithoutDeviceFlow() async throws {
+    /// #91: 앱을 열 때 네트워크 오류·5xx는 로그인 화면으로 가지 않고 띠를 보여 주며 자동으로 다시 연결한다.
+    func testLaunchWithoutNetworkKeepsSessionAndReconnectsWithoutDeviceFlow() async throws {
+        for serverError in [false, true] {
+            let defaults = try preferences()
+            defaults.set("github", forKey: "authSource")
+            let vault = TestVault(GitHubCredential(access: "fixture"))
+            let server = LoginServer([], userStatus: serverError ? 503 : 200)
+            if !serverError { await server.fail(.notConnectedToInternet) }
+            let app = store(GitHubLogin(flow: server.flow(vault), storage: vault.storage), defaults: defaults)
+            let delays = Collector<Duration>()
+            app.reconnectSleep = { delay in
+                // 두 번째 재시도 직전에 네트워크가 돌아온다. 실제로 기다리지는 않는다.
+                if delays.add(delay) == 2 { await server.recover() }
+            }
+            await app.connectOnLaunch()
+            guard case .disconnected(let reason) = app.auth else { return XCTFail("\(app.auth)") }
+            XCTAssertFalse(reason.isEmpty)
+            XCTAssertNotNil(app.reconnectAt)
+            XCTAssertFalse(app.canRetryConnection)
+            XCTAssertTrue(app.login.isEmpty)
+            try await until { app.auth == .ready }
+            XCTAssertEqual(delays.list, [.seconds(5), .seconds(10)])
+            XCTAssertNil(app.reconnectAt)
+            XCTAssertFalse(app.reconnecting)
+            XCTAssertEqual(app.login, "fixture-user")
+            XCTAssertEqual(app.authLabel, "GitHub")
+            XCTAssertEqual(vault.counts, [1, 0])
+            let requests = await server.requests
+            XCTAssertTrue(requests.allSatisfy { $0.url?.host == "api.github.com" })
+        }
+    }
+
+    /// #91: 갱신·재확인 뒤에도 401이면 로그인 화면으로 가고 자동 재시도는 하지 않는다.
+    func testLaunchWithRevokedTokenGoesToSignInWithoutRetry() async throws {
+        let stale = GitHubCredential(access: "stale", refresh: "bad", accessExpiresAt: Date(timeIntervalSince1970: 999_000))
+        for stored in [stale, GitHubCredential(access: "fixture")] {
+            let defaults = try preferences()
+            defaults.set("github", forKey: "authSource")
+            let vault = TestVault(stored)
+            let server = LoginServer(stored.refresh == nil ? [] : [#"{"error":"bad_refresh_token"}"#], userStatus: 401)
+            let app = store(GitHubLogin(flow: server.flow(vault), storage: vault.storage), defaults: defaults)
+            app.reconnectSleep = { _ in XCTFail("토큰 거부에는 자동 재시도를 하지 않는다") }
+            await app.connectOnLaunch()
+            XCTAssertEqual(app.auth, .missing(GitHubLoginError.signInAgain.localizedDescription))
+            XCTAssertNil(app.reconnectAt)
+            XCTAssertTrue(app.canSignInWithGitHub)
+            XCTAssertEqual(vault.counts, [1, 0])
+            let requests = await server.requests
+            XCTAssertEqual(requests.filter { $0.url?.host == "github.com" }.count, stored.refresh == nil ? 0 : 1)
+        }
+    }
+
+    /// #91: gh CLI·PAT 토큰도 401만 로그인 화면으로 가고, 전송 오류는 연결 안 됨으로 남는다.
+    func testStaticTokenFailuresOnLaunchAreClassified() async throws {
+        let defaults = try preferences()
+        defaults.set("pat", forKey: "authSource")
+        let app = store(nil, defaults: defaults)
+        let delays = Collector<Duration>()
+        app.reconnectSleep = { delay in
+            _ = delays.add(delay)
+            try await Task.sleep(for: .seconds(60))
+        }
+        let rejected = GitHubClient(token: "fixture") { request in
+            let url = try XCTUnwrap(request.url)
+            let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil))
+            return (Data(#"{"message":"Bad credentials"}"#.utf8), response)
+        }
+        await app.connect { _ in (rejected, "저장한 토큰") }
+        XCTAssertEqual(app.auth, .missing(GitHubError.http(401, "Bad credentials").localizedDescription))
+        XCTAssertTrue(app.canRetryConnection)
+        XCTAssertTrue(delays.list.isEmpty)
+        let offline = GitHubClient(token: "fixture") { _ in throw URLError(.timedOut) }
+        await app.connect { _ in (offline, "저장한 토큰") }
+        XCTAssertEqual(app.auth, .disconnected(URLError(.timedOut).localizedDescription))
+        XCTAssertNotNil(app.reconnectAt)
+        try await until { delays.list == [.seconds(5)] }
+        XCTAssertFalse(AppStore.rejectsToken(GitHubError.rateLimited(nil)))
+        XCTAssertFalse(AppStore.rejectsToken(GitHubError.http(502, "Bad Gateway")))
+        XCTAssertFalse(AppStore.rejectsToken(GitHubLoginError.unavailable))
+        XCTAssertTrue(AppStore.rejectsToken(GitHubLoginError.keychain))
+    }
+
+    func testReconnectDelayDoublesFromFiveSecondsToOneMinute() {
+        XCTAssertEqual([0, 1, 2, 3, 4, 9].map { AppStore.reconnectDelay(after: $0) },
+                       [5, 10, 20, 40, 60, 60].map { Duration.seconds($0) })
+    }
+
+    /// #91: 쓰는 중 토큰이 거부되면 화면은 유지한 채 띠로 알리고, 같은 계정으로 다시 로그인하면 보던 화면이 남는다.
+    func testSessionRejectedWhileWorkingShowsNoticeAndReloginKeepsScreen() async throws {
         let defaults = try preferences()
         defaults.set("github", forKey: "authSource")
         let vault = TestVault(GitHubCredential(access: "fixture"))
-        let server = LoginServer([], userStatus: 503)
+        let server = LoginServer([LoginServer.device, LoginServer.success])
         let app = store(GitHubLogin(flow: server.flow(vault), storage: vault.storage), defaults: defaults)
         await app.connectOnLaunch()
-        XCTAssertTrue(app.canRetryConnection)
-        await server.recover()
-        await app.connect()
         XCTAssertEqual(app.auth, .ready)
-        XCTAssertFalse(app.canRetryConnection)
+        XCTAssertTrue(app.authNotices.isEmpty)
+        app.section = .repos
+        app.selectedRepo = "fixture/test"
+        await server.reject()
+        await app.refreshAll()
+        try await until { app.authNotices.contains(.sessionRejected) }
+        XCTAssertEqual(app.auth, .ready)
+        XCTAssertEqual(app.section, .repos)
+        XCTAssertEqual(app.login, "fixture-user")
+        await server.recover()
+        app.startGitHubLogin()
+        try await until { !app.signIn.busy && !app.isRefreshing }
+        XCTAssertEqual(app.auth, .ready)
+        XCTAssertEqual(app.signIn, .idle)
+        XCTAssertTrue(app.authNotices.isEmpty)
+        XCTAssertEqual(app.section, .repos)
+        XCTAssertEqual(app.selectedRepo, "fixture/test")
+        XCTAssertEqual(app.login, "fixture-user")
+        XCTAssertEqual(vault.counts, [1, 1])
+        XCTAssertEqual(vault.savedCredential?.access, "sample")
+    }
+
+    /// #91: 다른 계정으로 로그인하면 보던 화면을 되돌리지 않는다.
+    func testReloginAsDifferentAccountResetsScreen() async throws {
+        let defaults = try preferences()
+        defaults.set("pat", forKey: "authSource")
+        let vault = TestVault()
+        let server = LoginServer([LoginServer.device, LoginServer.success])
+        let app = store(GitHubLogin(flow: server.flow(vault), storage: vault.storage), defaults: defaults)
+        let before = LoginServer([])
+        await app.connect { _ in (GitHubClient(token: "fixture") { request in
+            guard request.url?.path == "/user" else { return try await before.send(request) }
+            let response = try XCTUnwrap(HTTPURLResponse(url: XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (Data(#"{"login":"someone-else"}"#.utf8), response)
+        }, "original") }
+        XCTAssertEqual(app.login, "someone-else")
+        app.section = .repos
+        app.startGitHubLogin()
+        try await until { !app.signIn.busy && !app.isRefreshing }
+        XCTAssertEqual(app.login, "fixture-user")
+        XCTAssertEqual(app.section, .home)
+    }
+
+    func testClientReportsSessionRejectionAfterRecheck() async throws {
+        let vault = TestVault(GitHubCredential(access: "fixture"))
+        let server = LoginServer([], userStatus: 401)
+        let login = GitHubLogin(flow: server.flow(vault), storage: vault.storage)
+        let events = Collector<AuthEvent>()
+        let restored = try await login.restore()
+        let client = try XCTUnwrap(restored).reporting { _ = events.add($0) }
+        do { _ = try await client.whoami(); XCTFail() }
+        catch { XCTAssertEqual(error as? GitHubLoginError, .signInAgain) }
+        XCTAssertEqual(events.list, [.sessionRejected])
+        let fixed = GitHubClient(token: "fixture") { try await server.send($0) }.reporting { _ = events.add($0) }
+        do { _ = try await fixed.whoami(); XCTFail() }
+        catch GitHubError.http(401, _) {}
+        XCTAssertEqual(events.list, [.sessionRejected, .sessionRejected])
+    }
+
+    /// #91: 갱신 뒤 키체인 저장이 실패해도 요청은 새 토큰으로 계속되고, 실패가 알림으로 드러나며 1분 뒤 다시 저장한다.
+    func testKeychainWriteFailureAfterRefreshIsReportedAndRetried() async throws {
+        let vault = TestVault(GitHubCredential(access: "stale", refresh: "ghr-1",
+                                               accessExpiresAt: Date(timeIntervalSince1970: 999_000)), rejectWrites: 2)
+        let server = LoginServer([LoginServer.refreshSuccess])
+        let login = GitHubLogin(flow: server.flow(vault), storage: vault.storage)
+        let events = Collector<AuthEvent>()
+        login.observe { _ = events.add($0) }
+        let restored = try await login.restore()
+        let client = try XCTUnwrap(restored)
+        let who = try await client.whoami()
+        XCTAssertEqual(who.login, "fixture-user")
         XCTAssertEqual(vault.counts, [1, 0])
+        XCTAssertEqual(vault.rejectedWrites, 2)
+        XCTAssertEqual(vault.savedCredential?.access, "stale")
+        XCTAssertEqual(events.list, [.keychainWriteFailed])
+        _ = try await client.whoami()
+        XCTAssertEqual(vault.counts, [1, 0])
+        vault.advance(61)
+        _ = try await client.whoami()
+        XCTAssertEqual(vault.counts, [1, 1])
+        XCTAssertEqual(vault.savedCredential?.access, "renewed")
+        XCTAssertEqual(vault.savedCredential?.refresh, "ghr-2")
+        XCTAssertEqual(events.list, [.keychainWriteFailed])
         let requests = await server.requests
-        XCTAssertTrue(requests.allSatisfy { $0.url?.host == "api.github.com" })
+        XCTAssertEqual(requests.filter { $0.url?.host == "github.com" }.count, 1)
+        XCTAssertTrue(requests.filter { $0.url?.host == "api.github.com" }.allSatisfy {
+            $0.value(forHTTPHeaderField: "Authorization") == "Bearer renewed"
+        })
+    }
+
+    /// #91: 시작 직후 선제 갱신에서 키체인 저장이 실패하면 앱 띠에 드러난다.
+    func testKeychainWriteFailureOnLaunchShowsNotice() async throws {
+        let defaults = try preferences()
+        defaults.set("github", forKey: "authSource")
+        let vault = TestVault(GitHubCredential(access: "stale", refresh: "ghr-1",
+                                               accessExpiresAt: Date(timeIntervalSince1970: 999_000)), reject: true)
+        let server = LoginServer([LoginServer.refreshSuccess])
+        let app = store(GitHubLogin(flow: server.flow(vault), storage: vault.storage), defaults: defaults)
+        await app.connectOnLaunch()
+        XCTAssertEqual(app.auth, .ready)
+        try await until { app.authNotices.contains(.keychainWriteFailed) }
+        app.dismissAuthNotice(.keychainWriteFailed)
+        XCTAssertTrue(app.authNotices.isEmpty)
+    }
+
+    func testAuthLogDescribesWithoutTokenValues() throws {
+        XCTAssertEqual(AuthLog.describe(GitHubError.http(401, "Bad credentials")), "http 401: Bad credentials")
+        XCTAssertEqual(AuthLog.describe(GitHubLoginError.signInAgain), "login.signInAgain")
+        XCTAssertTrue(AuthLog.describe(URLError(.notConnectedToInternet)).hasPrefix("URLError -1009"))
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "https://api.github.com/user?secret=1")))
+        request.setValue("Bearer secret-token", forHTTPHeaderField: "Authorization")
+        XCTAssertEqual(AuthLog.describe(request), "GET /user")
     }
 
     func testFailedSwitchPreservesAccountAndSelection() async throws {

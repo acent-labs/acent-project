@@ -133,7 +133,19 @@ GitHub의 이슈, 저장소, 프로젝트를 한 창에서 관리하는 macOS �
 
 0.5.10까지의 웹 로그인은 설치된 곳만 읽는 GitHub App을 썼습니다. 업데이트한 뒤에는 **GitHub로 로그인**을 한 번 다시 하세요. 이전 승인은 GitHub 설정의 [Authorized GitHub Apps](https://github.com/settings/apps/authorizations)에서 철회할 수 있습니다.
 
-앱 번들은 `Resources/Info.plist`의 `GitDeskGitHubClientID`에 지정된 공개 Client ID로 [Device Flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow)를 시작합니다. Client secret을 넣지 마세요. OAuth 앱 토큰은 만료되지 않아 따로 갱신하지 않습니다. `swift run`처럼 번들 설정이 없는 환경에서는 다른 로그인 방법을 사용하세요.
+앱 번들은 `Resources/Info.plist`의 `GitDeskGitHubClientID`에 지정된 공개 Client ID로 [Device Flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow)를 시작합니다. Client secret을 넣지 마세요. 등록이 만료되는 토큰을 주면 refresh_token으로 갱신합니다. `swift run`처럼 번들 설정이 없는 환경에서는 다른 로그인 방법을 사용하세요.
+
+### 연결이 끊겼을 때
+
+앱을 열 때 네트워크가 끊겨 있거나 GitHub가 일시 오류를 주면 로그인 화면으로 가지 않습니다. 위쪽에 **GitHub에 연결할 수 없습니다** 띠가 나오고 5초부터 최대 1분 간격으로 자동으로 다시 연결합니다. **지금 다시 시도**로 바로 시도할 수도 있습니다. 로그인 화면으로 가는 경우는 GitHub가 토큰을 거부했을 때(갱신과 재확인 뒤에도 401)뿐입니다.
+
+쓰는 중에 토큰이 거부되면 보던 화면은 그대로 두고 띠로 알립니다. 웹 로그인은 **GitHub로 다시 로그인**을, gh CLI·PAT 연결은 **설정 열기**를 누르세요. 같은 계정으로 다시 로그인하면 보던 화면을 유지합니다. 갱신한 로그인을 키체인에 저장하지 못하면 띠로 알리고 1분 뒤 다시 저장을 시도합니다.
+
+로그인이 풀린 이유는 토큰 값 없이 통합 로그에 남습니다. 터미널에서 다음 명령으로 확인할 수 있습니다.
+
+```sh
+log show --predicate 'subsystem == "app.git-desk.mac" AND category == "auth"' --last 3d --info
+```
 
 GitHub CLI와 classic 토큰으로 Projects를 조회하려면 `read:project`, 상태를 변경하려면 `project` 스코프와 해당 프로젝트의 편집 권한이 필요합니다. gh 기본 로그인에는 이 스코프가 없어서, 설정에 `gh auth refresh -s read:project` 명령과 **복사** 버튼이 나옵니다. 설정의 **토큰 스코프**에서 지금 권한을 확인하고, 권한을 바꾼 뒤 **다시 연결**하세요. PAT는 설정에서 **키체인에 저장하고 연결**, **저장한 토큰 사용**, **삭제**할 수 있습니다.
 
@@ -146,7 +158,7 @@ ACENT Project는 시작할 때 키체인에서 인증 정보를 한 번 읽습�
 1. **신뢰하는 앱.** 항목을 만든 앱의 서명 요구사항입니다. Developer ID로 서명된 앱이 만든 항목은 같은 팀(`88UAF8RKTZ`)이 서명한 같은 번들 ID의 다른 빌드도 통과합니다.
 2. **파티션.** 서명 팀(`teamid:88UAF8RKTZ`) 또는 임시 서명 앱의 해시(`cdhash:…`)입니다. 앱이 항목을 고쳐 쓰면 그 앱의 값으로 바뀝니다.
 
-정식 배포본은 Developer ID로 서명되므로 처음 로그인한 뒤에는 묻지 않습니다. 업데이트한 버전도 같은 팀 서명이라 두 확인을 통과합니다. 웹 로그인 토큰은 만료되지 않아 앱이 갱신하지 않습니다. 항목을 고쳐 쓰는 것은 로그인하거나 PAT를 저장할 때뿐이고, 쓰기에서는 따로 묻지 않습니다.
+정식 배포본은 Developer ID로 서명되므로 처음 로그인한 뒤에는 묻지 않습니다. 업데이트한 버전도 같은 팀 서명이라 두 확인을 통과합니다. 항목을 고쳐 쓰는 것은 로그인하거나 PAT를 저장할 때, 그리고 웹 로그인 토큰을 갱신했을 때이고, 쓰기에서는 따로 묻지 않습니다.
 
 임시 서명(`codesign -s -`) 앱은 빌드할 때마다 해시가 바뀌어 실행마다 두 번 묻습니다. 암호를 넣고 Enter를 누르면 **허용**(Allow, 이번만)이 선택되어 다음 실행에서 다시 묻습니다. 임시 서명 빌드에서 로그인하거나 PAT를 저장하면 파티션이 그 빌드의 해시로 바뀌어, 그 뒤에는 Developer ID 서명본도 한 번 묻습니다. 이때 암호를 넣고 Enter 대신 **항상 허용**(Always Allow)을 누르면 다시 묻지 않습니다.
 
