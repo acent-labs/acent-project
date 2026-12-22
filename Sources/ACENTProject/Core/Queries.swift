@@ -132,6 +132,12 @@ enum Q {
     }
     """
 
+    static let clearField = """
+    mutation ClearField($input: ClearProjectV2ItemFieldValueInput!) {
+      clearProjectV2ItemFieldValue(input: $input) { projectV2Item { id } }
+    }
+    """
+
     static let projectDetail = """
     query($id: ID!, $after: String) {
       node(id: $id) {

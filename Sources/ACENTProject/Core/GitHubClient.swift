@@ -271,6 +271,24 @@ struct GitHubClient: Sendable {
         }
     }
 
+    func clearField(_ card: StatusCard) async throws {
+        struct Result: Decodable {
+            struct Payload: Decodable {
+                struct Item: Decodable { let id: String }
+                let projectV2Item: Item?
+            }
+            let clearProjectV2ItemFieldValue: Payload?
+        }
+        let input: [String: Any] = [
+            "projectId": card.projectID, "itemId": card.itemID, "fieldId": card.fieldID
+        ]
+        let (result, errors): (Result, [String]) = try await graphQL(Q.clearField, ["input": input])
+        if let error = errors.first { throw GitHubError.graphQL(error) }
+        guard result.clearProjectV2ItemFieldValue?.projectV2Item?.id == card.itemID else {
+            throw GitHubError.graphQL("변경된 항목을 확인할 수 없습니다.")
+        }
+    }
+
     /// GraphQL query. 일부 오류(예: 접근 제한된 조직)는 데이터와 함께 경고로 돌려준다.
     func graphQL<T: Decodable>(_ query: String, _ variables: [String: Any] = [:], as: T.Type = T.self) async throws -> (T, [String]) {
         let (result, errors) = try await graphQLResult(query, variables, as: T.self)
