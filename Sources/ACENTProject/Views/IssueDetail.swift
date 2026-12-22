@@ -2,11 +2,17 @@ import SwiftUI
 
 struct IssueDetail: View {
     @Environment(\.deskFonts) private var fonts
+    @Environment(\.dismiss) private var dismiss
     @Environment(AppStore.self) private var store
     @Bindable var desk: IssueWorkspace
     let id: String
+    var closesSheet = false
     @State private var editing = false
     @State private var editingComment: String?
+
+    private func close() {
+        if closesSheet { dismiss() } else { desk.closeDetail() }
+    }
 
     var body: some View {
         let row = desk.details[id]
@@ -30,8 +36,9 @@ struct IssueDetail: View {
                     Button { store.open(row.url) } label: { Image(systemName: "arrow.up.right.square") }
                         .help("GitHub에서 열기")
                 }
-                Button { desk.closeDetail() } label: { Image(systemName: "xmark") }
+                Button { close() } label: { Image(systemName: "xmark") }
                     .help("상세 닫기")
+                    .modifier(SheetCancelShortcut(enabled: closesSheet))
             }
             .buttonStyle(ACENTIconButtonStyle())
             .padding(.horizontal, 18).frame(minHeight: fonts.points + 24)
@@ -365,6 +372,18 @@ struct IssueEditor: View {
         .onAppear {
             original = issue
             if let issue { edit = IssueText(title: issue.title, body: issue.body ?? "") }
+        }
+    }
+}
+
+private struct SheetCancelShortcut: ViewModifier {
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.keyboardShortcut(.cancelAction)
+        } else {
+            content
         }
     }
 }

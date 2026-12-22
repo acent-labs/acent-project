@@ -157,7 +157,7 @@ struct GanttView: View {
                         .font(fonts.caption).foregroundStyle(Theme.fgMuted)
                         .padding(.vertical, 8)
                     ForEach(undated.prefix(30)) { x in
-                        Button { store.openItem = FollowRef(project: project, item: x, span: nil) } label: {
+                        Button { store.openProjectItem(FollowRef(project: project, item: x, span: nil)) } label: {
                             HStack(spacing: 8) {
                                 KindIcon(kind: x.work.kind).font(fonts.caption)
                                 Text(x.work.title).lineLimit(1)
@@ -177,7 +177,7 @@ struct GanttView: View {
     }
 
     private func row(_ bar: Bar, lo: Date, total: Double, today: Date) -> some View {
-        Button { store.openItem = FollowRef(project: project, item: bar.item, span: bar.span) } label: {
+        Button { store.openProjectItem(FollowRef(project: project, item: bar.item, span: bar.span)) } label: {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(bar.item.work.title)

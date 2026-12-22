@@ -239,7 +239,7 @@ struct FollowRow: View {
     var trailingHot = false
 
     var body: some View {
-        Button { store.openItem = ref } label: {
+        Button { store.openProjectItem(ref) } label: {
             HStack(alignment: .top, spacing: Space.md) {
                 KindIcon(kind: ref.item.work.kind).font(.system(size: fonts.px(14))).frame(width: fonts.px(16)).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 6) {

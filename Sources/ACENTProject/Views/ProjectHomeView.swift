@@ -322,7 +322,7 @@ private struct HomeWorkRow: View {
     let card: HomeCard
 
     var body: some View {
-        Button { store.openItem = card.ref } label: {
+        Button { store.openProjectItem(card.ref) } label: {
             HStack(spacing: 12) {
                 KindIcon(kind: card.work.kind).frame(width: 18)
                 VStack(alignment: .leading, spacing: 5) {

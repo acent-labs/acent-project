@@ -47,30 +47,69 @@ final class AppStore {
     private(set) var issues: IssueWorkspace?
     private(set) var workflows: WorkflowActions?
     var pull: PullWorkspace?
+    /// 프로젝트 카드에서 연 PR이면 상세 옆에서 프로젝트 필드를 편집한다.
+    var pullProject: FollowRef?
+    var projectIssue: ProjectIssueSession?
     private var queuedPull: PullTarget?
+    private var queuedPullProject: FollowRef?
     private(set) var pullRevision = 0
 
-    func openPull(_ work: Work, repository: String? = nil) {
+    /// 보드·표·간트 카드. 이슈·PR은 상세를 바로 열고, 초안은 속성 시트를 연다.
+    func openProjectItem(_ ref: FollowRef) {
+        switch ProjectCardOpen.destination(ref.item.work) {
+        case .issue(let issueID):
+            presentProjectIssue(ref, issueID: issueID)
+        case .pull:
+            openPull(ref.item.work, project: ref)
+        case .sheet:
+            openItem = ref
+        }
+    }
+
+    func openPull(_ work: Work, repository: String? = nil, project: FollowRef? = nil) {
         guard work.kind == .pr, let repo = work.repo ?? repository, let number = work.number else { return }
         let target = PullTarget(id: work.id, repo: repo, number: number)
         if openItem != nil {
             queuedPull = target
+            queuedPullProject = project
             openItem = nil
         } else {
-            presentPull(target)
+            presentPull(target, project: project)
         }
     }
 
     func itemDismissed() {
         if let target = queuedPull {
             queuedPull = nil
-            presentPull(target)
+            let project = queuedPullProject
+            queuedPullProject = nil
+            presentPull(target, project: project)
         }
     }
 
-    private func presentPull(_ target: PullTarget) {
+    func pullDismissed() {
+        pullProject = nil
+    }
+
+    func closeProjectIssue() {
+        projectIssue?.desk.invalidate()
+        projectIssue = nil
+    }
+
+    private func presentProjectIssue(_ ref: FollowRef, issueID: String) {
+        guard let client, auth == .ready else { return }
+        closeProjectIssue()
+        let connection = connectionID
+        let desk = IssueWorkspace(client: client, login: login) { [weak self] issueID in
+            Task { await self?.refreshContainingProjects(issueID, connection: connection) }
+        }
+        projectIssue = ProjectIssueSession(desk: desk, issueID: issueID, project: ref)
+    }
+
+    private func presentPull(_ target: PullTarget, project: FollowRef? = nil) {
         guard let client, auth == .ready, pull == nil else { return }
         let connection = connectionID
+        pullProject = project
         pull = PullWorkspace(target: target, client: client) { [weak self] in
             guard let self, self.connectionID == connection else { return }
             self.pullRevision += 1
@@ -228,8 +267,11 @@ final class AppStore {
         reconnectAt = nil
         authNotices = []
         queuedPull = nil
+        queuedPullProject = nil
         pull?.invalidate()
         pull = nil
+        pullProject = nil
+        closeProjectIssue()
         workflows?.invalidate()
         workflows = nil
         issues?.invalidate()
@@ -485,6 +527,8 @@ final class AppStore {
         warnings = []
         selectedRepo = nil
         openItem = nil
+        pullProject = nil
+        closeProjectIssue()
         section = .home
         lastRefresh = nil
     }
@@ -650,6 +694,8 @@ final class AppStore {
             projectCache = projectCache.filter { accessible.contains($0.key) }
             projectErrors = projectErrors.filter { accessible.contains($0.key) }
             if let ref = openItem, !accessible.contains(ref.project.id) { openItem = nil }
+            if let session = projectIssue, !accessible.contains(session.project.project.id) { closeProjectIssue() }
+            if let ref = pullProject, !accessible.contains(ref.project.id) { pullProject = nil }
             if case let .project(selected) = section, !accessible.contains(selected) { section = .home }
         } catch {
             guard id == connectionID else { return }
