@@ -174,7 +174,7 @@ final class AppStore {
     var projectCache: [String: Project] = [:]
     var projectErrors: [String: String] = [:]
     @ObservationIgnored private var projectLoads: [String: UUID] = [:]
-    private var pendingField: [String: (card: StatusCard, value: String, date: Bool)] = [:]
+    private var pendingField: [String: (card: StatusCard, value: String?, date: Bool)] = [:]
     private(set) var statusErrors: [String: String] = [:]
     var warnings: [String] = []
     var isRefreshing = false
@@ -1012,14 +1012,30 @@ final class AppStore {
     }
 
     func changeField(_ card: StatusCard, to value: String) async {
+        await writeField(card, value: value)
+    }
+
+    /// Status·우선순위 값을 비운다. 보드 "미지정" 열에 놓을 때 쓴다.
+    func clearField(_ card: StatusCard) async {
+        await writeField(card, value: nil)
+    }
+
+    private func writeField(_ card: StatusCard, value: String?) async {
         let id = card.projectID
         guard let client, let project = projectCache[id], let field = project.field(card.fieldID),
               let item = project.items.first(where: { $0.id == card.itemID }),
-              fieldTarget(project, item, field) == card, card.original != value else { return }
+              fieldTarget(project, item, field) == card else { return }
         let date = field.dataType == "DATE"
-        if date {
-            guard let parsed = Fmt.day(value), Fmt.dayString(parsed) == value else { return }
-        } else if !field.options.contains(where: { $0.id == value }) { return }
+        if let value {
+            guard card.original != value else { return }
+            if date {
+                guard let parsed = Fmt.day(value), Fmt.dayString(parsed) == value else { return }
+            } else if !field.options.contains(where: { $0.id == value }) { return }
+        } else {
+            guard !date, card.original != nil,
+                  field.id == project.explicitStatus?.id || field.id == project.priorityField?.id
+            else { return }
+        }
 
         projectLoads[id] = nil
         pendingField[id] = (card, value, date)
@@ -1028,7 +1044,11 @@ final class AppStore {
 
         var failure: String?
         do {
-            try await client.updateField(card, value: value, date: date)
+            if let value {
+                try await client.updateField(card, value: value, date: date)
+            } else {
+                try await client.clearField(card)
+            }
         } catch {
             failure = error.localizedDescription
         }
