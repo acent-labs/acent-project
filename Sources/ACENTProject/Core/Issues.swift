@@ -141,10 +141,13 @@ struct IssueFilter: Equatable {
             return newest ? $0.updatedAt > $1.updatedAt : $0.updatedAt < $1.updatedAt
         }
         guard grouping != .none else { return [("", rows)] }
-        let grouped = Dictionary(grouping: rows) { issue in
+        var grouped = Dictionary(grouping: rows) { issue in
             if grouping == .repo { return issue.repo }
-            let people = issue.assignees.list.map { "@" + $0.name }.sorted()
-            return people.isEmpty ? "담당자 없음" : people.joined(separator: ", ")
+            return IssueAssigneeDrop.groupName(for: issue.assignees.list)
+        }
+        // 담당자를 비우려면 빈 "담당자 없음" 그룹에도 놓을 수 있어야 한다.
+        if grouping == .assignee, grouped[IssueAssigneeDrop.unassignedGroup] == nil {
+            grouped[IssueAssigneeDrop.unassignedGroup] = []
         }
         return grouped.keys.sorted().map { ($0, grouped[$0] ?? []) }
     }

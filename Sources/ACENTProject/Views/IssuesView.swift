@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct IssuesView: View {
     @Environment(\.deskFonts) private var fonts
@@ -7,6 +8,7 @@ struct IssuesView: View {
     @State private var create = false
     @State private var filters = false
     @State private var detailWidth: CGFloat = UserDefaults.standard.object(forKey: "issuesDetailWidth") as? CGFloat ?? 0
+    @State private var dropGroup: String?
 
     private var scope: String { desk.filter.repo + ":" + desk.filter.state.parameter }
 
@@ -173,19 +175,7 @@ struct IssuesView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(groups, id: \.name) { group in
-                            if !group.name.isEmpty {
-                                HStack {
-                                    Text(group.name).lineLimit(1)
-                                    Spacer()
-                                    Text("\(group.rows.count)").monospacedDigit()
-                                }
-                                .font(fonts.caption.weight(.semibold))
-                                .padding(.horizontal, 16).padding(.vertical, 7)
-                                .background(Theme.bgGrayTint)
-                            }
-                            ForEach(group.rows) { issue in
-                                IssueLine(desk: desk, issue: issue).id(issue.id)
-                            }
+                            issueGroup(group)
                         }
                     }
                     .scrollTargetLayout()
@@ -200,6 +190,68 @@ struct IssuesView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.surface)
+    }
+
+    @ViewBuilder
+    private func issueGroup(_ group: (name: String, rows: [DeskIssue])) -> some View {
+        let assigneeDrag = desk.filter.grouping == .assignee
+        let targeted = assigneeDrag && dropGroup == group.name
+        VStack(spacing: 0) {
+            if !group.name.isEmpty {
+                HStack {
+                    Text(group.name).lineLimit(1)
+                    Spacer()
+                    Text("\(group.rows.count)").monospacedDigit()
+                }
+                .font(fonts.caption.weight(.semibold))
+                .padding(.horizontal, 16).padding(.vertical, 7)
+                .background(targeted ? Theme.bgBlueTint : Theme.bgGrayTint)
+            }
+            if group.rows.isEmpty, assigneeDrag {
+                Text("여기로 끌어 담당자를 바꿉니다")
+                    .font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+            }
+            ForEach(group.rows) { issue in
+                IssueLine(desk: desk, issue: issue).id(issue.id)
+            }
+        }
+        .overlay {
+            if targeted { Rectangle().stroke(Theme.accent, lineWidth: 1) }
+        }
+        .modifier(AssigneeGroupDrop(enabled: assigneeDrag, group: group.name, desk: desk, dropGroup: $dropGroup))
+    }
+}
+
+private struct IssueListDrag: Codable, Hashable, Transferable {
+    var id: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: .json)
+    }
+}
+
+private struct AssigneeGroupDrop: ViewModifier {
+    let enabled: Bool
+    let group: String
+    let desk: IssueWorkspace
+    @Binding var dropGroup: String?
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.dropDestination(for: IssueListDrag.self) { items, _ in
+                guard let id = items.first?.id,
+                      let issue = desk.rows.first(where: { $0.id == id }) ?? desk.details[id] else { return false }
+                Task { await desk.moveToAssigneeGroup(issue, group: group) }
+                return true
+            } isTargeted: { targeted in
+                if targeted { dropGroup = group }
+                else if dropGroup == group { dropGroup = nil }
+            }
+        } else {
+            content
+        }
     }
 }
 
@@ -368,6 +420,8 @@ private struct IssueLine: View {
         .overlay(alignment: .leading) { if selected { Rectangle().fill(Theme.accent).frame(width: 3) } }
         .overlay(alignment: .bottom) { RuleLine() }
         .onHover { hovering = $0 }
+        .help(IssueAssigneeDrop.dragHelp(for: issue, grouping: desk.filter.grouping))
+        .modifier(IssueAssigneeDrag(desk: desk, issue: issue))
         .contextMenu {
             Button("열기") { Task { await desk.show(issue.id) } }
             Button("GitHub에서 열기") { store.open(issue.url) }
@@ -379,6 +433,19 @@ private struct IssueLine: View {
             Divider()
             Button(issue.open ? "닫기" : "다시 열기") { Task { await desk.toggleState(issue) } }
                 .disabled(!issue.canSetState || desk.saving)
+        }
+    }
+}
+
+private struct IssueAssigneeDrag: ViewModifier {
+    let desk: IssueWorkspace
+    let issue: DeskIssue
+
+    func body(content: Content) -> some View {
+        if desk.filter.grouping == .assignee, IssueAssigneeDrop.canDrag(issue), !desk.saving {
+            content.draggable(IssueListDrag(id: issue.id))
+        } else {
+            content
         }
     }
 }
