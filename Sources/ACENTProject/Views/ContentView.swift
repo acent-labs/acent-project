@@ -226,19 +226,67 @@ struct Sidebar: View {
             } else if let err = store.projectsError, open.isEmpty {
                 Text(err).font(fonts.caption).foregroundStyle(Theme.danger).padding(.horizontal, 10)
             } else if open.isEmpty {
-                Text("열린 프로젝트가 없습니다").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
+                Text(store.hiddenSidebarProjectCount > 0 && !store.showHiddenSidebarProjects
+                     ? "표시할 프로젝트가 없습니다"
+                     : "열린 프로젝트가 없습니다")
+                    .font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
             }
-            ForEach(open) { p in
+            ForEach(Array(open.enumerated()), id: \.element.id) { index, p in
                 // 메뉴는 안쪽 행에, 드래그는 바깥 컨테이너에 두어 제스처가 서로를 기다리지 않게 한다.
                 row(p.title, icon: .project, help: "\(p.owner) · 항목 \(p.itemCount)", tag: .page(.project(p.id)))
+                    .opacity(store.isSidebarProjectHidden(p.id) ? 0.55 : 1)
                     .contextMenu {
-                        Button("보드로 열기") { openSidebarProject(p.id, mode: .board) }
-                        Button("표로 열기") { openSidebarProject(p.id, mode: .table) }
-                        Button("간트로 열기") { openSidebarProject(p.id, mode: .gantt) }
-                        Divider()
-                        if let url = p.url {
-                            Button("GitHub에서 열기") { runAfterMenu { store.open(url) } }
-                            Button("링크 복사") { runAfterMenu { store.copy(url.absoluteString) } }
+                        ForEach(ContextMenus.sidebarProject(
+                            hasURL: p.url != nil,
+                            index: index,
+                            count: open.count,
+                            hidden: store.isSidebarProjectHidden(p.id),
+                            canRefresh: store.canRefreshProject,
+                            refreshHelp: store.refreshProjectHelp,
+                            canAddItem: store.canAddProjectItem,
+                            addItemHelp: store.addProjectItemHelp
+                        )) { entry in
+                            if entry.dividerBefore { Divider() }
+                            switch entry.action {
+                            case .openBoard:
+                                Button(entry.title) { openSidebarProject(p.id, mode: .board) }
+                            case .openTable:
+                                Button(entry.title) { openSidebarProject(p.id, mode: .table) }
+                            case .openGantt:
+                                Button(entry.title) { openSidebarProject(p.id, mode: .gantt) }
+                            case .openInsights:
+                                Button(entry.title) { openSidebarProject(p.id, mode: .insight) }
+                            case .openGitHub:
+                                if let url = p.url {
+                                    Button(entry.title) { runAfterMenu { store.open(url) } }
+                                }
+                            case .copyLink:
+                                if let url = p.url {
+                                    Button(entry.title) { runAfterMenu { store.copy(url.absoluteString) } }
+                                }
+                            case .refreshProject:
+                                Button(entry.title) { runAfterMenu { Task { await store.refreshProject(p.id) } } }
+                                    .disabled(!entry.enabled)
+                                    .help(entry.help ?? "")
+                            case .addProjectItem:
+                                Button(entry.title) { runAfterMenu { store.requestNewProjectItem(p.id) } }
+                                    .disabled(!entry.enabled)
+                                    .help(entry.help ?? "")
+                            case .moveSidebarProjectUp:
+                                Button(entry.title) { runAfterMenu { store.moveSidebarProject(id: p.id, by: -1) } }
+                                    .disabled(!entry.enabled)
+                                    .help(entry.help ?? "")
+                            case .moveSidebarProjectDown:
+                                Button(entry.title) { runAfterMenu { store.moveSidebarProject(id: p.id, by: 1) } }
+                                    .disabled(!entry.enabled)
+                                    .help(entry.help ?? "")
+                            case .hideSidebarProject:
+                                Button(entry.title) { runAfterMenu { store.hideSidebarProject(p.id) } }
+                            case .unhideSidebarProject:
+                                Button(entry.title) { runAfterMenu { store.unhideSidebarProject(p.id) } }
+                            default:
+                                EmptyView()
+                            }
                         }
                     }
                     .modifier(SidebarReorderDrop(
@@ -247,6 +295,24 @@ struct Sidebar: View {
                             store.moveSidebarProject(id: dragged, onto: p.id)
                             return true
                         }))
+            }
+            if store.hiddenSidebarProjectCount > 0 {
+                Button {
+                    store.showHiddenSidebarProjects.toggle()
+                } label: {
+                    Text(store.showHiddenSidebarProjects
+                         ? "숨긴 프로젝트 접기"
+                         : "숨긴 프로젝트 \(store.hiddenSidebarProjectCount)개 보기")
+                        .font(fonts.caption)
+                        .foregroundStyle(Theme.fgMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.plain)
+                .help(store.showHiddenSidebarProjects
+                      ? "숨긴 프로젝트를 사이드바에서 다시 접습니다."
+                      : "숨긴 프로젝트를 사이드바에 잠시 표시합니다.")
             }
         }
         .padding(.horizontal, Space.md)
@@ -568,6 +634,20 @@ struct AuthSettings: View {
                         }
                     }
                     Button("모두 되돌리기") { store.restoreIgnoredOrganizations() }
+                }
+            }
+
+            if !store.hiddenSidebarProjects.isEmpty {
+                Section("숨긴 프로젝트") {
+                    ForEach(store.hiddenSidebarProjects) { project in
+                        HStack {
+                            Text(project.title)
+                            Spacer()
+                            Button("사이드바에 다시 표시") { store.unhideSidebarProject(project.id) }
+                                .buttonStyle(ACENTLinkButtonStyle())
+                        }
+                    }
+                    Button("모두 다시 표시") { store.unhideAllSidebarProjects() }
                 }
             }
 

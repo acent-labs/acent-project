@@ -147,6 +147,59 @@ final class AppStore {
         pendingNewIssueRepo = repo
     }
 
+    /// 사이드바 [새 항목 추가]가 프로젝트 화면에서 기존 새 이슈 창을 연다.
+    /// 프로젝트 초안 작성 UI는 아직 없고, 만든 이슈는 GitHub 프로젝트에 자동으로 들어가지 않는다.
+    var pendingNewProjectItem: String?
+
+    func requestNewProjectItem(_ id: String) {
+        guard canAddProjectItem else { return }
+        if case .project(let current) = section, current == id {
+            // 이미 그 프로젝트를 보고 있으면 보기와 화면을 다시 쓰지 않는다.
+        } else {
+            openProject(id, mode: ProjectOpen.resolvedMode(stored: projectModes[id]))
+        }
+        if let issues {
+            issues.newRepository = preferredNewIssueRepo(for: id)
+            issues.saveError = nil
+        }
+        pendingNewProjectItem = id
+    }
+
+    var canAddProjectItem: Bool {
+        auth == .ready && issues != nil && (repos ?? []).contains { $0.canCreateIssue && !$0.isArchived }
+    }
+
+    var addProjectItemHelp: String? {
+        if auth != .ready { return "GitHub에 연결된 뒤에 항목을 추가할 수 있습니다." }
+        if issues == nil { return "이슈 화면을 준비한 뒤에 항목을 추가할 수 있습니다." }
+        if !(repos ?? []).contains(where: { $0.canCreateIssue && !$0.isArchived }) {
+            return "이슈를 만들 수 있는 저장소가 없습니다."
+        }
+        return nil
+    }
+
+    func preferredNewIssueRepo(for projectID: String) -> String {
+        let linked = displayedProject(projectID)?.repos
+            ?? projects?.first { $0.id == projectID }?.repos
+            ?? []
+        let writable = (repos ?? []).filter { $0.canCreateIssue && !$0.isArchived }
+        if let match = linked.compactMap({ nwo in writable.first { $0.nwo == nwo } }).first {
+            return match.nwo
+        }
+        return writable.first?.nwo ?? ""
+    }
+
+    func refreshProject(_ id: String) async {
+        guard auth == .ready else { return }
+        _ = await loadProject(id, force: true)
+    }
+
+    var canRefreshProject: Bool { auth == .ready }
+
+    var refreshProjectHelp: String? {
+        auth == .ready ? nil : "GitHub에 연결된 뒤에 새로고침할 수 있습니다."
+    }
+
     var selectedRepo: String?
     var openItem: FollowRef?
 
@@ -161,6 +214,10 @@ final class AppStore {
     var orgs: [OrgNode] = []
     /// 사이드바 프로젝트 순서. 계정별 UserDefaults에 저장한다.
     private(set) var sidebarProjectOrder: [String] = []
+    /// 사이드바에서 숨긴 프로젝트 ID. 계정별 UserDefaults에 저장한다.
+    private(set) var hiddenSidebarProjectIDs: [String] = []
+    /// 숨긴 프로젝트를 사이드바에 잠시 다시 보여 준다. 앱을 다시 열면 꺼진다.
+    var showHiddenSidebarProjects = false
 
     // 데이터
     var repos: [Repo]?
@@ -355,6 +412,7 @@ final class AppStore {
         loadOrganizationFilter()
         loadIgnoredWarningOrganizations()
         loadSidebarProjectOrder()
+        loadHiddenSidebarProjects()
         home = HomePreferences(account: login, defaults: authDefaults)
         workflows = WorkflowActions(client: client)
         let issues = IssueWorkspace(client: client, login: who.login) { [weak self] issueID in
@@ -590,11 +648,27 @@ final class AppStore {
     }
 
     /// 조직 필터를 적용한 뒤 저장한 사이드바 순서로 열린 프로젝트를 정렬한다.
+    /// 숨긴 프로젝트는 기본으로 빼고, [숨긴 프로젝트 보기]를 켜면 같은 순서에 다시 넣는다.
     var orderedSidebarProjects: [ProjectSummary] {
-        let key = SidebarProjectsCacheKey.make(projects: projects, filter: organizationFilter, order: sidebarProjectOrder)
+        let key = SidebarProjectsCacheKey.make(
+            projects: projects, filter: organizationFilter, order: sidebarProjectOrder,
+            hidden: hiddenSidebarProjectIDs, showHidden: showHiddenSidebarProjects)
         return sidebarProjectsMemo.value(for: key) {
-            SidebarProjects.orderedOpen(projects: projects ?? [], filter: organizationFilter, savedOrder: sidebarProjectOrder)
+            SidebarProjects.orderedOpen(
+                projects: projects ?? [], filter: organizationFilter, savedOrder: sidebarProjectOrder,
+                hiddenIDs: hiddenSidebarProjectIDs, showHidden: showHiddenSidebarProjects)
         }
+    }
+
+    var hiddenSidebarProjects: [ProjectSummary] {
+        let hidden = Set(hiddenSidebarProjectIDs)
+        return visibleProjects.filter { !$0.closed && hidden.contains($0.id) }
+    }
+
+    var hiddenSidebarProjectCount: Int { hiddenSidebarProjects.count }
+
+    func isSidebarProjectHidden(_ id: String) -> Bool {
+        hiddenSidebarProjectIDs.contains(id)
     }
 
     func moveSidebarProject(id: String, onto destinationID: String) {
@@ -605,6 +679,32 @@ final class AppStore {
         let global = SidebarOrder.restore(saved: sidebarProjectOrder, current: allOpen)
         sidebarProjectOrder = SidebarOrder.applyVisibleOrder(global: global, visible: reordered)
         saveSidebarProjectOrder()
+    }
+
+    func moveSidebarProject(id: String, by delta: Int) {
+        let visible = orderedSidebarProjects.map(\.id)
+        guard let from = visible.firstIndex(of: id) else { return }
+        let to = from + delta
+        guard visible.indices.contains(to) else { return }
+        moveSidebarProject(id: id, onto: visible[to])
+    }
+
+    func hideSidebarProject(_ id: String) {
+        guard !hiddenSidebarProjectIDs.contains(id) else { return }
+        hiddenSidebarProjectIDs.append(id)
+        saveHiddenSidebarProjects()
+    }
+
+    func unhideSidebarProject(_ id: String) {
+        hiddenSidebarProjectIDs.removeAll { $0 == id }
+        if hiddenSidebarProjectIDs.isEmpty { showHiddenSidebarProjects = false }
+        saveHiddenSidebarProjects()
+    }
+
+    func unhideAllSidebarProjects() {
+        hiddenSidebarProjectIDs = []
+        showHiddenSidebarProjects = false
+        saveHiddenSidebarProjects()
     }
 
     func reconcileSidebarProjectOrder() {
@@ -622,6 +722,15 @@ final class AppStore {
 
     private func saveSidebarProjectOrder() {
         SidebarOrderStore.saveProjects(sidebarProjectOrder, account: login, defaults: authDefaults)
+    }
+
+    private func loadHiddenSidebarProjects() {
+        hiddenSidebarProjectIDs = SidebarHiddenStore.loadProjects(account: login, defaults: authDefaults)
+        showHiddenSidebarProjects = false
+    }
+
+    private func saveHiddenSidebarProjects() {
+        SidebarHiddenStore.saveProjects(hiddenSidebarProjectIDs, account: login, defaults: authDefaults)
     }
 
     var visibleRepos: [Repo] {
@@ -658,6 +767,9 @@ final class AppStore {
     private func resetAccountData() {
         organizationFilter = .all
         sidebarProjectOrder = []
+        hiddenSidebarProjectIDs = []
+        showHiddenSidebarProjects = false
+        pendingNewProjectItem = nil
         referenceWarnings = []
         restrictionMessages = []
         projectMessages = []

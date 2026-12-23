@@ -80,4 +80,17 @@ final class SidebarOrderTests: XCTestCase {
         let other = HomePreferences(account: "bob", defaults: defaults)
         XCTAssertTrue(other.views.isEmpty)
     }
+
+    func testHiddenProjectsPersistInUserDefaultsPerAccount() throws {
+        let suite = "SidebarHidden-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        SidebarHiddenStore.saveProjects(["p2", "p1"], account: "Alice", defaults: defaults)
+        XCTAssertEqual(SidebarHiddenStore.loadProjects(account: "alice", defaults: defaults), ["p2", "p1"])
+        XCTAssertEqual(SidebarHiddenStore.loadProjects(account: "bob", defaults: defaults), [])
+
+        SidebarHiddenStore.saveProjects(["p1"], account: "Alice", defaults: defaults)
+        XCTAssertEqual(SidebarHiddenStore.loadProjects(account: "Alice", defaults: defaults), ["p1"])
+    }
 }

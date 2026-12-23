@@ -14,6 +14,7 @@ struct ProjectView: View {
     @State private var repoFilter = ""
     @State private var whoFilter = ""
     @State private var search = ""
+    @State private var creatingItem = false
 
     /// 보기 상태를 스토어에 두어 첫 프레임부터 요청한 보드·표·간트를 그린다.
     private var mode: Binding<ProjectMode> {
@@ -38,6 +39,23 @@ struct ProjectView: View {
             }
         }
         .task(id: projectId) { await store.loadProject(projectId) }
+        .onAppear { presentPendingNewItem() }
+        .onChange(of: store.pendingNewProjectItem) { _, pending in
+            if pending == projectId { presentPendingNewItem() }
+        }
+        .sheet(isPresented: $creatingItem, onDismiss: {
+            Task { await store.refreshProject(projectId) }
+        }) {
+            if let issues = store.issues {
+                IssueEditor(desk: issues, issue: nil)
+            }
+        }
+    }
+
+    private func presentPendingNewItem() {
+        guard store.pendingNewProjectItem == projectId, store.issues != nil else { return }
+        creatingItem = true
+        store.pendingNewProjectItem = nil
     }
 
     private func filtered(_ p: Project) -> [PItem] {

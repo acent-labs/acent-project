@@ -56,3 +56,20 @@ enum SidebarOrderStore {
         defaults.set(ids, forKey: projectKey(account: account))
     }
 }
+
+/// 사이드바에서 숨긴 프로젝트. 계정별 UserDefaults에만 저장한다.
+enum SidebarHiddenStore {
+    static func projectKey(account: String) -> String {
+        "sidebarHiddenProjects.\(account.lowercased())"
+    }
+
+    static func loadProjects(account: String, defaults: UserDefaults) -> [String] {
+        guard !account.isEmpty else { return [] }
+        return defaults.stringArray(forKey: projectKey(account: account)) ?? []
+    }
+
+    static func saveProjects(_ ids: [String], account: String, defaults: UserDefaults) {
+        guard !account.isEmpty else { return }
+        defaults.set(ids, forKey: projectKey(account: account))
+    }
+}

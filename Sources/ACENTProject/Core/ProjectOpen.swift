@@ -77,20 +77,30 @@ struct SidebarProjectsCacheKey: Equatable {
     var projects: [String]
     var filter: OrganizationFilter
     var order: [String]
+    var hidden: [String]
+    var showHidden: Bool
 
-    static func make(projects: [ProjectSummary]?, filter: OrganizationFilter, order: [String]) -> SidebarProjectsCacheKey {
+    static func make(projects: [ProjectSummary]?, filter: OrganizationFilter, order: [String],
+                     hidden: [String] = [], showHidden: Bool = false) -> SidebarProjectsCacheKey {
         SidebarProjectsCacheKey(
             projects: (projects ?? []).map { "\($0.id):\($0.closed ? 1 : 0):\($0.owner):\($0.title)" },
             filter: filter,
-            order: order
+            order: order,
+            hidden: hidden,
+            showHidden: showHidden
         )
     }
 }
 
 enum SidebarProjects {
     /// 조직 필터를 적용한 뒤 저장한 사이드바 순서로 열린 프로젝트를 정렬한다.
-    static func orderedOpen(projects: [ProjectSummary], filter: OrganizationFilter, savedOrder: [String]) -> [ProjectSummary] {
-        let visible = projects.filter { OrganizationFilter.matches(filter, owner: $0.owner) && !$0.closed }
+    /// 숨긴 프로젝트는 기본으로 빼고, [숨긴 프로젝트 보기]를 켜면 같은 순서에 다시 넣는다.
+    static func orderedOpen(projects: [ProjectSummary], filter: OrganizationFilter, savedOrder: [String],
+                            hiddenIDs: [String] = [], showHidden: Bool = false) -> [ProjectSummary] {
+        let hidden = Set(hiddenIDs)
+        let visible = projects.filter {
+            OrganizationFilter.matches(filter, owner: $0.owner) && !$0.closed && (showHidden || !hidden.contains($0.id))
+        }
         let allOpen = projects.filter { !$0.closed }.map(\.id)
         let order = SidebarOrder.restore(saved: savedOrder, current: allOpen)
         let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
