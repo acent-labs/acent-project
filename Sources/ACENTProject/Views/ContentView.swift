@@ -47,6 +47,14 @@ struct ContentView: View {
             SidebarToggleChrome(visibility: sidebarVisibility, action: toggleSidebar)
         }
         .toolbar {
+            // 접힌 동안 창 제목이 왼쪽 위 토글과 겹치지 않게 같은 너비의 빈 자리만 잡는다.
+            if !sidebarVisibility.isExpanded {
+                ToolbarItem(placement: .navigation) {
+                    Color.clear
+                        .frame(width: SidebarToggleChromeLayout.buttonSize, height: SidebarToggleChromeLayout.buttonSize)
+                        .accessibilityHidden(true)
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 SettingsLink { Label("설정", systemImage: "gearshape") }
                     .buttonStyle(.automatic)
