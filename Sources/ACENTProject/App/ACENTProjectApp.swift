@@ -22,6 +22,7 @@ struct ACENTProjectApp: App {
     var body: some Scene {
         WindowGroup(AppIdentity.name) {
             ContentView()
+                .commandPaletteHost()
                 .environment(store)
                 .modifier(DeskTypography())
                 .frame(minWidth: 1100, minHeight: 700)
@@ -41,6 +42,8 @@ struct ACENTProjectApp: App {
             CommandGroup(after: .toolbar) {
                 Button("새로고침") { Task { await store.refreshAll() } }
                     .keyboardShortcut("r")
+                Button("명령 팔레트…") { store.toggleCommandPalette() }
+                    .keyboardShortcut("k")
                 Divider()
                 Button("현황·팔로업") { store.section = .dashboard }.keyboardShortcut("1")
                 Button("저장소") { store.section = .repos }.keyboardShortcut("2")
@@ -49,6 +52,7 @@ struct ACENTProjectApp: App {
 
         Settings {
             SettingsView()
+                .commandPaletteHost()
                 .environment(store)
                 .modifier(DeskTypography())
         }
