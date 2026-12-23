@@ -4,7 +4,7 @@ import Sparkle
 import SwiftUI
 
 @MainActor
-final class ACENTProjectUpdater: NSObject, ObservableObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
+final class ACENTProjectUpdater: NSObject, ObservableObject, SPUUpdaterDelegate, @preconcurrency SPUStandardUserDriverDelegate {
     @Published private(set) var canCheck = false
     @Published private(set) var indicator = UpdateIndicator()
     private var controller: SPUStandardUpdaterController?
@@ -85,7 +85,7 @@ final class ACENTProjectUpdater: NSObject, ObservableObject, SPUUpdaterDelegate,
         indicator.notFound()
     }
 
-    func updater(_ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem, withRequest request: NSMutableURLRequest) {
+    func updater(_ updater: SPUUpdater, willDownloadUpdate item: SUAppcastItem, with request: NSMutableURLRequest) {
         indicator.found(item.displayVersionString)
         indicator.beginDownload()
     }
