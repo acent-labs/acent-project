@@ -110,7 +110,7 @@ struct IssueDetail: View {
     private func summary(_ row: DeskIssue) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(row.title).font(fonts.title).foregroundStyle(Theme.fg).textSelection(.enabled)
-                .lineSpacing(BrandFont.lineSpacing(size: fonts.px(20), lineHeight: 1.3))
+                .lineSpacing(fonts.lineSpacing(size: fonts.px(20), lineHeight: 1.3))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Space.sm) {
                 Tag(text: row.open ? L10n.t("열림") : L10n.t("닫힘"), tone: row.open ? .outline : .muted, dot: true)

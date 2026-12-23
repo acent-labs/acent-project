@@ -62,7 +62,7 @@ Browse personal and organization repositories, filter and sort them, copy a clon
 
 ### Language and typography
 
-Open Settings with **⌘,** or the gear button. Choose **System Default**, **English**, or **한국어**, then pick a font and body size (14, 16, 18, or 20 pt). The default font is Pretendard, bundled with the app.
+Open Settings with **⌘,** or the gear button. Choose **System Default**, **English**, or **한국어**, then pick a font and body size (14, 16, 18, or 20 pt). The default font is **Apple SD Gothic Neo (Default)**, the macOS Korean system font. You can switch to bundled Pretendard or another Korean-capable font installed on this Mac.
 
 ![Settings with language, font, and text size](docs/en/settings.png)
 
@@ -110,6 +110,6 @@ The bundle ID `app.git-desk.mac`, Keychain items, and `~/Library/Application Sup
 
 ## License
 
-[MIT](LICENSE). Pretendard is licensed under the [SIL Open Font License 1.1](Sources/ACENTProject/Resources/Fonts/Pretendard-OFL.txt).
+[MIT](LICENSE). The default UI font is Apple SD Gothic Neo. Bundled Pretendard remains available as an optional font and is licensed under the [SIL Open Font License 1.1](Sources/ACENTProject/Resources/Fonts/Pretendard-OFL.txt).
 
 The ACENT and ACENT Project names and logos are trademarks of ACENT Co., Ltd. The MIT license does not grant trademark rights. If you ship a modified build, use a different name and icon.

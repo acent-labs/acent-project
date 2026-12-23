@@ -101,12 +101,12 @@ struct MarkdownLine: View {
                 }
             }
             .font(fonts.font(size, weight))
-            .lineSpacing(BrandFont.lineSpacing(size: fonts.px(size), lineHeight: 1.5))
+            .lineSpacing(fonts.lineSpacing(size: fonts.px(size), lineHeight: 1.5))
             .fixedSize(horizontal: false, vertical: true)
         } else {
             styledText(text)
                 .font(fonts.font(size, weight))
-                .lineSpacing(BrandFont.lineSpacing(size: fonts.px(size), lineHeight: 1.5))
+                .lineSpacing(fonts.lineSpacing(size: fonts.px(size), lineHeight: 1.5))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

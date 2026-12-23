@@ -39,7 +39,7 @@ GitHub의 이슈, 저장소, 프로젝트를 한 창에서 관리하는 macOS �
 
 ### 언어, 글꼴, 글자 크기
 
-상단 톱니바퀴 또는 **⌘,** 로 설정을 열고 **언어**, **글꼴**, **글자 크기**를 선택하세요. 언어는 **시스템 기본**, **한국어**, **English** 중에서 고르며, 바꾸면 열린 창에 바로 반영됩니다. 기본 글꼴은 앱에 들어 있는 **Pretendard (ACENT 기본)**이고, 이 Mac에 설치된 한글 지원 글꼴로 바꿀 수 있습니다. 본문은 16pt가 기본이며 14·16·18·20pt 중에서 고를 수 있습니다. 변경은 설정의 미리보기와 열린 창에 바로 반영되고 이 Mac에 저장됩니다. 코드와 명령어는 고정폭으로 표시합니다.
+상단 톱니바퀴 또는 **⌘,** 로 설정을 열고 **언어**, **글꼴**, **글자 크기**를 선택하세요. 언어는 **시스템 기본**, **한국어**, **English** 중에서 고르며, 바꾸면 열린 창에 바로 반영됩니다. 기본 글꼴은 macOS 기본 한글 글꼴인 **Apple SD Gothic Neo (기본)**이고, 앱에 들어 있는 Pretendard나 이 Mac에 설치된 한글 지원 글꼴로 바꿀 수 있습니다. 본문은 16pt가 기본이며 14·16·18·20pt 중에서 고를 수 있습니다. 변경은 설정의 미리보기와 열린 창에 바로 반영되고 이 Mac에 저장됩니다. 코드와 명령어는 고정폭으로 표시합니다.
 
 ![설정: 언어, 글꼴, 글자 크기](docs/ko/settings.png)
 
@@ -137,6 +137,6 @@ Xcode 로 열려면 `open Package.swift`. 개발 중에는 `swift run ACENTProje
 
 ## 라이선스
 
-[MIT](LICENSE). 앱에 함께 들어 있는 Pretendard 글꼴은 [SIL Open Font License 1.1](Sources/ACENTProject/Resources/Fonts/Pretendard-OFL.txt)을 따릅니다.
+[MIT](LICENSE). 기본 UI 글꼴은 Apple SD Gothic Neo입니다. 앱에 함께 들어 있는 Pretendard는 선택 글꼴로 남겨 두며 [SIL Open Font License 1.1](Sources/ACENTProject/Resources/Fonts/Pretendard-OFL.txt)을 따릅니다.
 
 ACENT, ACENT Project 이름과 로고(앱 아이콘·워드마크)는 ACENT Co., Ltd.의 상표입니다. MIT 라이선스는 이 상표를 쓸 권한을 주지 않습니다. 코드를 고쳐 배포할 때는 다른 이름과 아이콘을 쓰세요.
