@@ -24,6 +24,15 @@ final class SidebarVisibilityTests: XCTestCase {
         XCTAssertFalse(SidebarVisibility.collapsed.isExpanded)
     }
 
+    func testToggleMovesFromSidebarHeaderToWindowCornerWhenCollapsed() {
+        XCTAssertEqual(SidebarVisibility.expanded.togglePlacement, .sidebarHeader)
+        XCTAssertEqual(SidebarVisibility.collapsed.togglePlacement, .windowTopLeading)
+        XCTAssertNotEqual(
+            SidebarVisibility.expanded.togglePlacement,
+            SidebarVisibility.collapsed.togglePlacement
+        )
+    }
+
     func testSplitDetailOnlyMapsToCollapsed() {
         XCTAssertEqual(SidebarVisibility.fromSplit(detailOnly: true), .collapsed)
         XCTAssertEqual(SidebarVisibility.fromSplit(detailOnly: false), .expanded)

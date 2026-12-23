@@ -12,7 +12,10 @@ struct ContentView: View {
     var body: some View {
         @Bindable var store = store
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            Sidebar()
+            Sidebar(
+                toggleVisibility: sidebarVisibility,
+                onToggleSidebar: toggleSidebar
+            )
                 .navigationSplitViewColumnWidth(min: Sidebar.minWidth, ideal: 230, max: 300)
                 // 시스템 토글은 창이 좁으면 "사이드바 가리기" 문구와 테두리를 함께 보여 준다.
                 .toolbar(removing: .sidebarToggle)
@@ -44,9 +47,12 @@ struct ContentView: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                SidebarToggleButton(visibility: sidebarVisibility, action: toggleSidebar)
-                    .keyboardShortcut("s", modifiers: [.command, .control])
+            // 접힌 뒤에만 창 왼쪽 위에 펼치기 아이콘을 둔다. 펼친 동안의 접기 아이콘은 사이드바 머리글에 있다.
+            if sidebarVisibility.togglePlacement == .windowTopLeading {
+                ToolbarItem(placement: .navigation) {
+                    SidebarToggleButton(visibility: sidebarVisibility, action: toggleSidebar)
+                        .keyboardShortcut("s", modifiers: [.command, .control])
+                }
             }
             ToolbarItem(placement: .primaryAction) {
                 SettingsLink { Label("설정", systemImage: "gearshape") }
@@ -134,10 +140,13 @@ enum SidebarIcon: String, CaseIterable {
 struct Sidebar: View {
     static let minWidth: CGFloat = 200
     static let logoInset: CGFloat = 16
-    /// #118에서 창 맨 위 사이드바 접기 아이콘이 들어올 자리. 조직 전환기와 겹치지 않게 비워 둔다.
+    /// 조직 전환기 줄 오른쪽의 사이드바 접기 아이콘 자리. 전환기·워드마크와 겹치지 않게 비워 둔다.
     static let toggleReserve: CGFloat = 28
 
     static func logoCapHeight(_ bodyPoints: CGFloat) -> CGFloat { min(bodyPoints * 0.625, 10) }
+
+    var toggleVisibility: SidebarVisibility = .expanded
+    var onToggleSidebar: () -> Void = {}
 
     @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
@@ -206,13 +215,20 @@ struct Sidebar: View {
 
     /// 조직 전환기를 맨 위 왼쪽에 두고, 워드마크는 그 아래 줄에 둔다.
     /// 한 줄에 나란히 두면 가장 좁은 사이드바에서 워드마크와 겹친다.
+    /// 접기 아이콘은 전환기 줄 오른쪽의 `toggleReserve`에 둔다.
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            if store.auth == .ready {
-                HStack(spacing: Space.sm) {
+            HStack(spacing: Space.sm) {
+                if store.auth == .ready {
                     OrganizationSwitcherMenu()
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Spacer(minLength: Self.toggleReserve)
+                } else {
+                    Spacer(minLength: 0)
+                }
+                if toggleVisibility.togglePlacement == .sidebarHeader {
+                    SidebarToggleButton(visibility: toggleVisibility, action: onToggleSidebar)
+                        .frame(width: Self.toggleReserve, height: Self.toggleReserve)
+                        .keyboardShortcut("s", modifiers: [.command, .control])
                 }
             }
             ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))

@@ -21,8 +21,19 @@ enum SidebarVisibility: Equatable, Sendable {
     /// 접힌 뒤에도 창 위쪽에 펼치기 아이콘을 남겨 다시 열 수 있게 한다.
     var showsToggle: Bool { true }
 
+    /// 펼친 동안은 조직 전환기 줄 오른쪽, 접힌 동안은 창 왼쪽 위.
+    var togglePlacement: SidebarTogglePlacement {
+        isExpanded ? .sidebarHeader : .windowTopLeading
+    }
+
     /// `NavigationSplitViewVisibility.detailOnly`이면 접힌 상태다. `.automatic`·`.all`은 펼친 상태로 본다.
     static func fromSplit(detailOnly: Bool) -> SidebarVisibility {
         detailOnly ? .collapsed : .expanded
     }
+}
+
+/// 사이드바 접기·펼치기 아이콘이 놓이는 자리. 두 자리가 동시에 보이지 않게 한다.
+enum SidebarTogglePlacement: Equatable, Sendable {
+    case sidebarHeader
+    case windowTopLeading
 }
