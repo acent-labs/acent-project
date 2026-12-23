@@ -111,8 +111,8 @@ struct Sidebar: View {
     @State private var renamingView: SavedHomeView?
     @State private var renameText = ""
 
-    private func row(_ title: String, icon: SidebarIcon, count: Int? = nil, tag: Selection) -> some View {
-        SidebarRow(title: title, icon: icon, count: count, selected: selection.wrappedValue == tag) {
+    private func row(_ title: String, icon: SidebarIcon, count: Int? = nil, help: String? = nil, tag: Selection) -> some View {
+        SidebarRow(title: title, icon: icon, count: count, helpText: help, selected: selection.wrappedValue == tag) {
             selection.wrappedValue = tag
         }
     }
@@ -145,8 +145,7 @@ struct Sidebar: View {
     }
 
     var body: some View {
-        let fu = store.followups
-        let hot = (store.dash?.review.count ?? 0) + store.failingRepos.count + fu.late.count
+        let hot = store.sidebarHotCount
         let open = store.orderedSidebarProjects
 
         VStack(spacing: 0) {
@@ -230,16 +229,16 @@ struct Sidebar: View {
                 Text("열린 프로젝트가 없습니다").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
             }
             ForEach(open) { p in
-                row(p.title, icon: .project, tag: .page(.project(p.id)))
-                    .help("\(p.owner) · 항목 \(p.itemCount)")
+                // 메뉴는 안쪽 행에, 드래그는 바깥 컨테이너에 두어 제스처가 서로를 기다리지 않게 한다.
+                row(p.title, icon: .project, help: "\(p.owner) · 항목 \(p.itemCount)", tag: .page(.project(p.id)))
                     .contextMenu {
-                        Button("보드로 열기") { store.openProject(p.id, mode: .board) }
-                        Button("표로 열기") { store.openProject(p.id, mode: .table) }
-                        Button("간트로 열기") { store.openProject(p.id, mode: .gantt) }
+                        Button("보드로 열기") { openSidebarProject(p.id, mode: .board) }
+                        Button("표로 열기") { openSidebarProject(p.id, mode: .table) }
+                        Button("간트로 열기") { openSidebarProject(p.id, mode: .gantt) }
                         Divider()
                         if let url = p.url {
-                            Button("GitHub에서 열기") { store.open(url) }
-                            Button("링크 복사") { store.copy(url.absoluteString) }
+                            Button("GitHub에서 열기") { runAfterMenu { store.open(url) } }
+                            Button("링크 복사") { runAfterMenu { store.copy(url.absoluteString) } }
                         }
                     }
                     .modifier(SidebarReorderDrop(
@@ -252,6 +251,15 @@ struct Sidebar: View {
         }
         .padding(.horizontal, Space.md)
         .padding(.bottom, Space.lg)
+    }
+
+    /// 메뉴가 닫힌 다음 화면을 바꿔, 닫힘 애니메이션과 프로젝트 레이아웃이 겹치지 않게 한다.
+    private func openSidebarProject(_ id: String, mode: ProjectMode) {
+        runAfterMenu { store.openProject(id, mode: mode) }
+    }
+
+    private func runAfterMenu(_ action: @escaping () -> Void) {
+        DispatchQueue.main.async(execute: action)
     }
 
     private var footer: some View {
@@ -332,12 +340,13 @@ private struct SidebarRow: View {
     let title: String
     let icon: SidebarIcon
     var count: Int?
+    var helpText: String? = nil
     let selected: Bool
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
+        let button = Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: icon.rawValue)
                     .symbolRenderingMode(.monochrome)
@@ -368,6 +377,12 @@ private struct SidebarRow: View {
         .onHover { hovering = $0 }
         .animation(Motion.fast, value: hovering)
         .accessibilityAddTraits(selected ? .isSelected : [])
+
+        if let helpText {
+            button.help(helpText)
+        } else {
+            button
+        }
     }
 }
 
