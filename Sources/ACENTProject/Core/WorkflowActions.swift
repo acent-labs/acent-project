@@ -72,7 +72,7 @@ final class WorkflowActions {
             if submitted[run.id] == nil { errors[run.id] = nil }
             reconcile(result)
         } catch {
-            if active { errors[run.id] = error.localizedDescription }
+            if active, !LoadCancellation.shouldIgnore(error) { errors[run.id] = error.localizedDescription }
         }
     }
 
@@ -108,6 +108,7 @@ final class WorkflowActions {
                 return
             } catch {
                 guard active else { return }
+                if LoadCancellation.shouldIgnore(error) { return }
                 errors[id] = L10n.t("재실행 접수를 확인할 수 없습니다. 실행 상태를 다시 조회하세요.")
             }
             for index in 0..<4 {
@@ -119,7 +120,7 @@ final class WorkflowActions {
                 if next.run_attempt > run.run_attempt { break }
             }
         } catch {
-            if active { errors[id] = L10n.runStatusFailed(error.localizedDescription) }
+            if active, !LoadCancellation.shouldIgnore(error) { errors[id] = L10n.runStatusFailed(error.localizedDescription) }
         }
     }
 }

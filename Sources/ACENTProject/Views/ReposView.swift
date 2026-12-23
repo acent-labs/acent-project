@@ -228,7 +228,7 @@ struct RepoDetailView: View {
             work = result
             workError = nil
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !LoadCancellation.shouldIgnore(error) else { return }
             workError = error.localizedDescription
         }
         do {
@@ -237,7 +237,7 @@ struct RepoDetailView: View {
             runs = result
             runsError = nil
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !LoadCancellation.shouldIgnore(error) else { return }
             runsError = error.localizedDescription
             runs = []
         }

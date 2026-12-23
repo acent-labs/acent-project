@@ -57,7 +57,10 @@ final class PullWorkspace: Identifiable {
 
     private func readDetail() async throws -> PullDetail {
         do { return try await client.pull(target) }
-        catch { throw GitHubError.graphQL(L10n.pullDetailFailed(error.localizedDescription)) }
+        catch {
+            if LoadCancellation.shouldIgnore(error) { throw error }
+            throw GitHubError.graphQL(L10n.pullDetailFailed(error.localizedDescription))
+        }
     }
 
     private func reload() async throws {
@@ -68,7 +71,10 @@ final class PullWorkspace: Identifiable {
         comments = []
         let thread: [IssueComment]
         do { thread = pull.comments.totalCount > 0 ? try await client.pullComments(target) : [] }
-        catch { throw GitHubError.graphQL(L10n.pullCommentsFailed(error.localizedDescription)) }
+        catch {
+            if LoadCancellation.shouldIgnore(error) { throw error }
+            throw GitHubError.graphQL(L10n.pullCommentsFailed(error.localizedDescription))
+        }
         guard active else { return }
         comments = thread
         needsRefresh = false
@@ -81,7 +87,7 @@ final class PullWorkspace: Identifiable {
         notice = nil
         defer { working = false }
         do { try await reload() }
-        catch { if active { problem = error.localizedDescription } }
+        catch { if active, !LoadCancellation.shouldIgnore(error) { problem = error.localizedDescription } }
     }
 
     func loadFiles() async {
@@ -93,7 +99,10 @@ final class PullWorkspace: Identifiable {
             let path = "repos/\(target.repo)/pulls/\(target.number)/files?per_page=100&page=\(page)"
             let batch: [PullFile], more: Bool
             do { (batch, more) = try await client.getPage(path) }
-            catch { throw GitHubError.graphQL(L10n.pullFilesFailed(repo: target.repo, number: target.number, error: error.localizedDescription)) }
+            catch {
+                if LoadCancellation.shouldIgnore(error) { throw error }
+                throw GitHubError.graphQL(L10n.pullFilesFailed(repo: target.repo, number: target.number, error: error.localizedDescription))
+            }
             guard active else { return }
             let latest = try await readDetail()
             guard active else { return }
@@ -107,7 +116,7 @@ final class PullWorkspace: Identifiable {
             files += batch.filter { seen.insert($0.id).inserted }
             nextPage = more && !batch.isEmpty && files.count < latest.changedFiles ? page + 1 : nil
         } catch {
-            if active { problem = error.localizedDescription }
+            if active, !LoadCancellation.shouldIgnore(error) { problem = error.localizedDescription }
         }
     }
 
@@ -147,6 +156,7 @@ final class PullWorkspace: Identifiable {
             }
         } catch {
             guard active else { return }
+            if LoadCancellation.shouldIgnore(error) { return }
             problem = error.localizedDescription
             if !sent { needsRefresh = true; return }
         }
@@ -180,7 +190,7 @@ final class PullWorkspace: Identifiable {
             }
             if notice == nil { needsRefresh = true }
         } catch {
-            if active {
+            if active, !LoadCancellation.shouldIgnore(error) {
                 problem = [problem, L10n.reloadFailed(error.localizedDescription), L10n.t("GitHub에서 결과를 확인한 뒤 새로고침하세요.")]
                     .compactMap { $0 }.joined(separator: "\n")
             }

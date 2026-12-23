@@ -96,13 +96,17 @@ extension GitHubClient {
                     let orgs = data.viewer.organizations
                     for org in orgs?.list ?? [] {
                         do { try await collectOrganization(org) }
-                        catch { alerts.append("\(org.login) · \(error.localizedDescription)") }
+                        catch {
+                            if LoadCancellation.shouldIgnore(error) { throw error }
+                            alerts.append("\(org.login) · \(error.localizedDescription)")
+                        }
                     }
                     orgAfter = try orgs?.pageInfo?.next(seen: &organizationCursors)
                 }
                 first = false
             } while after != nil || orgAfter != nil
         } catch {
+            if LoadCancellation.shouldIgnore(error) { throw error }
             viewerError = error
             alerts.append(error.localizedDescription)
         }
@@ -110,7 +114,10 @@ extension GitHubClient {
         var candidates = organizations.map(\.login) + repositoryOwners
         if checkMetadata {
             do { candidates += try await repositoryOrganizations() }
-            catch { alerts.append(L10n.orgDiscoveryFailed(error.localizedDescription)) }
+            catch {
+                if LoadCancellation.shouldIgnore(error) { throw error }
+                alerts.append(L10n.orgDiscoveryFailed(error.localizedDescription))
+            }
         }
         var attempted = queried
         for owner in candidates where attempted.insert(owner.lowercased()).inserted {
@@ -124,6 +131,7 @@ extension GitHubClient {
                 alerts += messages.map { "\(owner) · \($0)" }
                 try await collectOrganization(org, direct: true)
             } catch {
+                if LoadCancellation.shouldIgnore(error) { throw error }
                 alerts.append(L10n.orgProjectsFailed(owner: owner, error: error.localizedDescription))
             }
         }
@@ -132,7 +140,7 @@ extension GitHubClient {
         return (summaries, organizations, alerts)
     }
 
-    func searchPages(_ initial: SearchConn, query: String) async -> (SearchResult, [String]) {
+    func searchPages(_ initial: SearchConn, query: String) async throws -> (SearchResult, [String]) {
         struct Search: Decodable { let search: SearchConn }
         var page = initial
         var seen = Set<String>()
@@ -151,6 +159,7 @@ extension GitHubClient {
                 alerts += errors
             }
         } catch {
+            if LoadCancellation.shouldIgnore(error) { throw error }
             alerts.append(error.localizedDescription)
         }
         if items.count < initial.issueCount {

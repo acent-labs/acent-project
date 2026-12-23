@@ -331,6 +331,10 @@ final class AppStore {
     }
 
     @ObservationIgnored private var connectionID = UUID()
+    /// 새로고침 세대. 취소되거나 연결이 바뀐 이전 요청이 최신 상태를 덮어쓰지 않게 한다.
+    @ObservationIgnored private var refreshID = UUID()
+    /// 대시보드 조회 세대. 조직 전환과 새로고침이 겹칠 때 이전 결과를 버린다.
+    @ObservationIgnored private var dashboardLoad = UUID()
     @ObservationIgnored private var client: GitHubClient?
     @ObservationIgnored private var followupsMemo = MemoizedValue<FollowupsCacheKey, Followups>()
     @ObservationIgnored private var sidebarProjectsMemo = MemoizedValue<SidebarProjectsCacheKey, [ProjectSummary]>()
@@ -372,6 +376,8 @@ final class AppStore {
         statusErrors = [:]
         projectLoads = [:]
         client = nil
+        refreshID = UUID()
+        dashboardLoad = UUID()
         isRefreshing = false
         // 연결 안 됨 상태에서 다시 시도할 때는 띠를 유지하고 '연결 중' 화면으로 바꾸지 않는다.
         if case .disconnected = auth {} else { auth = .checking }
@@ -486,6 +492,7 @@ final class AppStore {
             await activate(client, label: label, who: who)
         } catch {
             guard id == connectionID else { return }
+            if LoadCancellation.shouldIgnore(error) { return }
             resetAccountData()
             if Self.rejectsToken(error) {
                 // 토큰 거부(갱신·재확인 뒤에도 401)나 로그인 불가: 로그인 화면으로 간다.
@@ -540,6 +547,10 @@ final class AppStore {
             } catch {
                 guard attempt == id else { return }
                 signInTask = nil
+                if LoadCancellation.shouldIgnore(error) {
+                    signIn = .idle
+                    return
+                }
                 signIn = .failed((error as? GitHubLoginError ?? .unavailable).localizedDescription)
             }
         }
@@ -640,6 +651,10 @@ final class AppStore {
             }
             await useConnection(source, client: client, who: who, label: result.label)
         } catch {
+            if LoadCancellation.shouldIgnore(error) {
+                signIn = .idle
+                return
+            }
             signIn = .failed(error.localizedDescription)
         }
     }
@@ -944,7 +959,9 @@ final class AppStore {
         guard let c = client, !isRefreshing else { return }
         isRefreshing = true
         let id = connectionID
-        defer { if id == connectionID { isRefreshing = false } }
+        let refresh = UUID()
+        refreshID = refresh
+        defer { if id == connectionID, refreshID == refresh { isRefreshing = false } }
         warnings = []
         repoNotices = []
         async let dashboard: Void = loadDashboard(id)
@@ -953,23 +970,26 @@ final class AppStore {
         let memberships: [OrgNode]
         do {
             let (d, w): (ViewerData, [String]) = try await c.graphQL(Q.viewer)
-            guard id == connectionID else { return }
+            guard isCurrentRefresh(id, refresh) else { return }
             // login은 연결할 때 확인한 계정(who.login)으로 고정한다. 새로고침 응답으로 덮어쓰면
             // 다시 로그인할 때 계정이 바뀌었는지를 activate가 잘못 판단할 수 있다 (#91).
             memberships = d.viewer.organizations?.list ?? []
             warnings += w
         } catch {
-            guard id == connectionID else { return }
+            guard isCurrentRefresh(id, refresh) else { return }
+            if LoadCancellation.shouldIgnore(error) { return }
             memberships = []
             warnings.append(error.localizedDescription)
         }
         let mine = await viewerRepos
-        guard id == connectionID else { return }
+        guard isCurrentRefresh(id, refresh) else { return }
+        // 개인 저장소 조회가 취소되면 조직 조회로 넘어가 부분 목록을 쓰지 않는다.
+        if mine == nil, reposError == nil { return }
         let owners = mine?.repos.compactMap { $0.owner.__typename == "Organization" ? $0.owner.login : nil } ?? []
         async let projectRefresh: Void = loadProjects(id, memberships: memberships, owners: owners, incomplete: mine?.incomplete ?? true)
-        async let repoRefresh: Void = loadRepos(id, mine: mine, memberships: memberships)
-        _ = await (dashboard, projectRefresh, repoRefresh, issueRefresh)
-        guard id == connectionID else { return }
+        async let repoRefresh: Bool = loadRepos(id, mine: mine, memberships: memberships)
+        let (_, _, loadedRepos, _) = await (dashboard, projectRefresh, repoRefresh, issueRefresh)
+        guard isCurrentRefresh(id, refresh), loadedRepos else { return }
         if case let .organization(name) = organizationFilter, name != login, !orgs.contains(where: { $0.login == name }) {
             organizationFilter = .all
             saveOrganizationFilter()
@@ -984,9 +1004,15 @@ final class AppStore {
         await issues.refresh()
     }
 
+    private func isCurrentRefresh(_ connection: UUID, _ refresh: UUID) -> Bool {
+        connection == connectionID && refresh == refreshID && !Task.isCancelled
+    }
+
     private func loadDashboard(_ id: UUID) async {
         guard id == connectionID else { return }
         guard let c = client else { return }
+        let request = UUID()
+        dashboardLoad = request
         dashError = nil
         let me = login
         do {
@@ -1001,16 +1027,17 @@ final class AppStore {
             let (d, errors): (DashData, [String]) = try await c.graphQL(Q.dashboard, [
                 "a": review, "b": mine, "c": assigned
             ])
-            guard id == connectionID else { return }
+            guard id == connectionID, dashboardLoad == request, !Task.isCancelled else { return }
             async let a = c.searchPages(d.review, query: review)
             async let b = c.searchPages(d.mine, query: mine)
             async let r = c.searchPages(d.assigned, query: assigned)
-            let (reviews, authored, work) = await (a, b, r)
-            guard id == connectionID else { return }
+            let (reviews, authored, work) = try await (a, b, r)
+            guard id == connectionID, dashboardLoad == request, !Task.isCancelled else { return }
             warnings += errors + reviews.1 + authored.1 + work.1
             dash = Dashboard(review: reviews.0, mine: authored.0, assigned: work.0)
         } catch {
-            guard id == connectionID else { return }
+            guard id == connectionID, dashboardLoad == request else { return }
+            if LoadCancellation.shouldIgnore(error) { return }
             dashError = error.localizedDescription
             if dash == nil { dash = Dashboard(review: .init(count: 0, items: []), mine: .init(count: 0, items: []), assigned: .init(count: 0, items: [])) }
         }
@@ -1031,7 +1058,7 @@ final class AppStore {
             var v = vars
             v["after"] = after
             let (d, errors): (T, [String]) = try await c.graphQL(query, v)
-            guard id == connectionID else { throw CancellationError() }
+            guard id == connectionID, !Task.isCancelled else { throw CancellationError() }
             warnings += errors
             guard let conn = pick(d) else { return (out, true, failures) }
             let rows = conn.list.compactMap(\.value)
@@ -1045,20 +1072,21 @@ final class AppStore {
     }
 
     private func loadViewerRepos(_ id: UUID) async -> RepositoryPages? {
-        guard id == connectionID else { return nil }
+        guard id == connectionID, !Task.isCancelled else { return nil }
         reposError = nil
         do {
             return try await pageAll(Q.viewerRepos, [:]) { (d: ViewerReposData) in d.viewer.repositories }
         } catch {
             guard id == connectionID else { return nil }
+            if LoadCancellation.shouldIgnore(error) { return nil }
             reposError = error.localizedDescription
             repoNotices.append(L10n.myReposFailed(error.localizedDescription))
             return nil
         }
     }
 
-    private func loadRepos(_ id: UUID, mine: RepositoryPages?, memberships: [OrgNode]) async {
-        guard id == connectionID else { return }
+    private func loadRepos(_ id: UUID, mine: RepositoryPages?, memberships: [OrgNode]) async -> Bool {
+        guard id == connectionID, !Task.isCancelled else { return false }
         var seen: [String: RepoNode] = [:]
         var incomplete = mine?.incomplete == true
         var failures = mine?.failures ?? []
@@ -1066,16 +1094,18 @@ final class AppStore {
         for o in memberships {
             do {
                 let list = try await pageAll(Q.orgRepos, ["o": o.login]) { (d: OrgReposData) in d.organization?.repositories }
-                guard id == connectionID else { return }
+                guard id == connectionID, !Task.isCancelled else { return false }
                 for r in list.repos { seen[r.nameWithOwner] = r }
                 if list.incomplete { incomplete = true }
                 failures += list.failures
             } catch {
-                guard id == connectionID else { return }
+                guard id == connectionID else { return false }
+                if LoadCancellation.shouldIgnore(error) { return false }
                 warnings.append(L10n.orgReposFailed(org: o.login, error: error.localizedDescription))
                 repoNotices.append(L10n.orgReposFailed(org: o.login, error: error.localizedDescription))
             }
         }
+        guard id == connectionID, !Task.isCancelled else { return false }
         if let first = failures.first {
             repoNotices.append(L10n.t("저장소 정보를 읽지 못했습니다: ") + first + (failures.count > 1 ? L10n.moreFailures(failures.count - 1) : ""))
         } else if incomplete {
@@ -1089,6 +1119,7 @@ final class AppStore {
             }
             repos = loaded
         }
+        return true
     }
 
     private func loadProjects(_ id: UUID, memberships: [OrgNode], owners: [String], incomplete: Bool) async {
@@ -1101,7 +1132,7 @@ final class AppStore {
                 login: login, memberships: memberships, repositoryOwners: owners,
                 checkMetadata: incomplete || (!hasOAuthScopes && owners.isEmpty)
             )
-            guard id == connectionID else { return }
+            guard id == connectionID, !Task.isCancelled else { return }
             orgs = discovered
             projectMessages = messages
             projectsError = messages.first(where: { !LoadWarning.isAccessRestriction($0) })
@@ -1117,6 +1148,7 @@ final class AppStore {
             if case let .project(selected) = section, !accessible.contains(selected) { section = .home }
         } catch {
             guard id == connectionID else { return }
+            if LoadCancellation.shouldIgnore(error) { return }
             let ge = error as? GitHubError
             let hint = hasOAuthScopes ? L10n.t(" 프로젝트 읽기 권한(read:project)이 필요합니다.") : L10n.t(" 조직 Projects 읽기 권한을 확인해 주세요.")
             projectsError = error.localizedDescription + ((ge?.isScopeProblem ?? false) ? hint : "")
@@ -1197,6 +1229,7 @@ final class AppStore {
             return p
         } catch {
             guard projectLoads[id] == request else { return nil }
+            if LoadCancellation.shouldIgnore(error) { return nil }
             projectErrors[id] = error.localizedDescription
             return nil
         }
@@ -1297,9 +1330,10 @@ final class AppStore {
                 try await client.clearField(card)
             }
         } catch {
-            failure = error.localizedDescription
+            if !LoadCancellation.shouldIgnore(error) { failure = error.localizedDescription }
         }
         guard connectionID == card.session else { return }
+        if failure == nil, Task.isCancelled { return }
         let refreshed = await reloadProject(id)
         guard connectionID == card.session else { return }
         guard let refreshed, let current = refreshed.items.first(where: { $0.id == card.itemID }) else {
@@ -1348,6 +1382,7 @@ final class AppStore {
             do {
                 try await client.updateField(card, value: step.value, date: true)
             } catch {
+                if LoadCancellation.shouldIgnore(error) { return }
                 failure = error.localizedDescription
                 break
             }

@@ -69,6 +69,7 @@ final class RelationWorkspace {
                 if let first = messages.first { warning = RelationError.explain(GitHubError.graphQL(first)) }
                 for row in rows where chunk.contains(row.id) { result[row.id] = row }
             } catch {
+                if LoadCancellation.shouldIgnore(error) { return }
                 warning = RelationError.explain(error)
                 break
             }
@@ -104,6 +105,7 @@ final class RelationWorkspace {
             errors[kind] = nil
         } catch {
             guard active, request == token else { return }
+            if LoadCancellation.shouldIgnore(error) { return }
             groups[kind] = nil
             errors[kind] = RelationError.explain(error)
         }
@@ -220,7 +222,9 @@ final class RelationWorkspace {
             try validate(change, in: group)
             try await preflight(change)
         } catch {
-            if active && token == request { problem = RelationError.explain(error) }
+            if active && token == request, !LoadCancellation.shouldIgnore(error) {
+                problem = RelationError.explain(error)
+            }
             return
         }
         guard active, request == token, !Task.isCancelled else { return }
@@ -228,6 +232,7 @@ final class RelationWorkspace {
         do {
             try await client.writeRelation(change)
         } catch {
+            if LoadCancellation.shouldIgnore(error) { return }
             failure = RelationError.explain(error)
         }
         guard active else { return }

@@ -101,7 +101,7 @@ struct IssueMembershipMenu: View {
         .task(id: "\(issue.id)-\(field.rawValue)-\(issue.updatedAt)") {
             guard entry.enabled else { return }
             do { options = try await desk.choices(field, for: issue) }
-            catch { problem = error.localizedDescription }
+            catch { if !LoadCancellation.shouldIgnore(error) { problem = error.localizedDescription } }
         }
     }
 
