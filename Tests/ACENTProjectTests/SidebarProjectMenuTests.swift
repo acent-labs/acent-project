@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import ACENTProject
 
@@ -156,5 +157,44 @@ final class SidebarProjectMenuTests: XCTestCase {
         XCTAssertEqual(store.addProjectItemHelp, "GitHub에 연결된 뒤에 항목을 추가할 수 있습니다.")
         store.requestNewProjectItem("p1")
         XCTAssertNil(store.pendingNewProjectItem)
+    }
+
+    @MainActor
+    func testAppKitSidebarMenuKeepsTitlesOrderAndDisabledBounds() {
+        let target = NSObject()
+        let entries = ContextMenus.sidebarProject(
+            hasURL: true, index: 0, count: 3, hidden: false,
+            canRefresh: true, canAddItem: true)
+        let menu = SidebarProjectNSMenu.make(entries: entries, target: target, action: #selector(NSObject.description))
+        XCTAssertFalse(menu.autoenablesItems)
+        let titles = menu.items.compactMap { $0.isSeparatorItem ? nil : $0.title }
+        XCTAssertEqual(titles, [
+            "보드로 열기", "표로 열기", "간트로 열기", "인사이트로 열기",
+            "GitHub에서 열기", "링크 복사",
+            "이 프로젝트 새로고침", "새 항목 추가",
+            "위로 이동", "아래로 이동", "사이드바에서 숨기기"
+        ])
+        XCTAssertEqual(menu.items.filter(\.isSeparatorItem).count, 3)
+        let up = menu.items.first { $0.title == "위로 이동" }
+        XCTAssertEqual(up?.isEnabled, false)
+        XCTAssertEqual(up?.toolTip, "이미 맨 위입니다.")
+        XCTAssertEqual((up?.representedObject as? SidebarProjectMenuActionBox)?.action, .moveSidebarProjectUp)
+        XCTAssertEqual(menu.items.first { $0.title == "아래로 이동" }?.isEnabled, true)
+        XCTAssertNil(menu.items.first { $0.title == "보드로 열기" }?.toolTip)
+
+        let hidden = ContextMenus.sidebarProject(
+            hasURL: false, index: 2, count: 3, hidden: true,
+            canRefresh: false, refreshHelp: "GitHub에 연결된 뒤에 새로고침할 수 있습니다.",
+            canAddItem: false, addItemHelp: "이슈를 만들 수 있는 저장소가 없습니다.")
+        let hiddenMenu = SidebarProjectNSMenu.make(entries: hidden, target: target, action: #selector(NSObject.description))
+        XCTAssertEqual(hiddenMenu.items.compactMap { $0.isSeparatorItem ? nil : $0.title }, [
+            "보드로 열기", "표로 열기", "간트로 열기", "인사이트로 열기",
+            "이 프로젝트 새로고침", "새 항목 추가",
+            "위로 이동", "아래로 이동", "사이드바에 다시 표시"
+        ])
+        XCTAssertEqual(hiddenMenu.items.first { $0.title == "이 프로젝트 새로고침" }?.isEnabled, false)
+        XCTAssertEqual(hiddenMenu.items.first { $0.title == "새 항목 추가" }?.toolTip, "이슈를 만들 수 있는 저장소가 없습니다.")
+        XCTAssertEqual(hiddenMenu.items.first { $0.title == "아래로 이동" }?.isEnabled, false)
+        XCTAssertEqual((hiddenMenu.items.last?.representedObject as? SidebarProjectMenuActionBox)?.action, .unhideSidebarProject)
     }
 }

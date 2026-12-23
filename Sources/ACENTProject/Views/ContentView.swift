@@ -267,62 +267,25 @@ struct Sidebar: View {
                     .font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
             }
             ForEach(Array(open.enumerated()), id: \.element.id) { index, p in
-                // 메뉴는 안쪽 행에, 드래그는 바깥 컨테이너에 두어 제스처가 서로를 기다리지 않게 한다.
+                // SwiftUI `.contextMenu`는 추적 중 메뉴를 다시 그려 메인 스레드를 막는다.
+                // 항목 구성은 그대로 두고 AppKit 메뉴로 띄우며, 드래그는 바깥 컨테이너에 둔다.
                 row(p.title, icon: .project, help: "\(p.owner) · 항목 \(p.itemCount)", tag: .page(.project(p.id)))
                     .opacity(store.isSidebarProjectHidden(p.id) ? 0.55 : 1)
-                    .contextMenu {
-                        ForEach(ContextMenus.sidebarProject(
-                            hasURL: p.url != nil,
-                            index: index,
-                            count: open.count,
-                            hidden: store.isSidebarProjectHidden(p.id),
-                            canRefresh: store.canRefreshProject,
-                            refreshHelp: store.refreshProjectHelp,
-                            canAddItem: store.canAddProjectItem,
-                            addItemHelp: store.addProjectItemHelp
-                        )) { entry in
-                            if entry.dividerBefore { Divider() }
-                            switch entry.action {
-                            case .openBoard:
-                                Button(entry.title) { openSidebarProject(p.id, mode: .board) }
-                            case .openTable:
-                                Button(entry.title) { openSidebarProject(p.id, mode: .table) }
-                            case .openGantt:
-                                Button(entry.title) { openSidebarProject(p.id, mode: .gantt) }
-                            case .openInsights:
-                                Button(entry.title) { openSidebarProject(p.id, mode: .insight) }
-                            case .openGitHub:
-                                if let url = p.url {
-                                    Button(entry.title) { runAfterMenu { store.open(url) } }
-                                }
-                            case .copyLink:
-                                if let url = p.url {
-                                    Button(entry.title) { runAfterMenu { store.copy(url.absoluteString) } }
-                                }
-                            case .refreshProject:
-                                Button(entry.title) { runAfterMenu { Task { await store.refreshProject(p.id) } } }
-                                    .disabled(!entry.enabled)
-                                    .help(entry.help ?? "")
-                            case .addProjectItem:
-                                Button(entry.title) { runAfterMenu { store.requestNewProjectItem(p.id) } }
-                                    .disabled(!entry.enabled)
-                                    .help(entry.help ?? "")
-                            case .moveSidebarProjectUp:
-                                Button(entry.title) { runAfterMenu { store.moveSidebarProject(id: p.id, by: -1) } }
-                                    .disabled(!entry.enabled)
-                                    .help(entry.help ?? "")
-                            case .moveSidebarProjectDown:
-                                Button(entry.title) { runAfterMenu { store.moveSidebarProject(id: p.id, by: 1) } }
-                                    .disabled(!entry.enabled)
-                                    .help(entry.help ?? "")
-                            case .hideSidebarProject:
-                                Button(entry.title) { runAfterMenu { store.hideSidebarProject(p.id) } }
-                            case .unhideSidebarProject:
-                                Button(entry.title) { runAfterMenu { store.unhideSidebarProject(p.id) } }
-                            default:
-                                EmptyView()
-                            }
-                        }
+                    .background {
+                        SidebarProjectMenuOverlay(
+                            entries: ContextMenus.sidebarProject(
+                                hasURL: p.url != nil,
+                                index: index,
+                                count: open.count,
+                                hidden: store.isSidebarProjectHidden(p.id),
+                                canRefresh: store.canRefreshProject,
+                                refreshHelp: store.refreshProjectHelp,
+                                canAddItem: store.canAddProjectItem,
+                                addItemHelp: store.addProjectItemHelp
+                            ),
+                            onSelect: { action in performSidebarProjectAction(action, project: p) }
+                        )
+                        .allowsHitTesting(false)
                     }
                     .modifier(SidebarReorderDrop(
                         kind: .project, id: p.id,
@@ -357,6 +320,37 @@ struct Sidebar: View {
     /// 메뉴가 닫힌 다음 화면을 바꿔, 닫힘 애니메이션과 프로젝트 레이아웃이 겹치지 않게 한다.
     private func openSidebarProject(_ id: String, mode: ProjectMode) {
         runAfterMenu { store.openProject(id, mode: mode) }
+    }
+
+    private func performSidebarProjectAction(_ action: ContextMenuAction, project: ProjectSummary) {
+        switch action {
+        case .openBoard:
+            openSidebarProject(project.id, mode: .board)
+        case .openTable:
+            openSidebarProject(project.id, mode: .table)
+        case .openGantt:
+            openSidebarProject(project.id, mode: .gantt)
+        case .openInsights:
+            openSidebarProject(project.id, mode: .insight)
+        case .openGitHub:
+            if let url = project.url { runAfterMenu { store.open(url) } }
+        case .copyLink:
+            if let url = project.url { runAfterMenu { store.copy(url.absoluteString) } }
+        case .refreshProject:
+            runAfterMenu { Task { await store.refreshProject(project.id) } }
+        case .addProjectItem:
+            runAfterMenu { store.requestNewProjectItem(project.id) }
+        case .moveSidebarProjectUp:
+            runAfterMenu { store.moveSidebarProject(id: project.id, by: -1) }
+        case .moveSidebarProjectDown:
+            runAfterMenu { store.moveSidebarProject(id: project.id, by: 1) }
+        case .hideSidebarProject:
+            runAfterMenu { store.hideSidebarProject(project.id) }
+        case .unhideSidebarProject:
+            runAfterMenu { store.unhideSidebarProject(project.id) }
+        default:
+            break
+        }
     }
 
     private func runAfterMenu(_ action: @escaping () -> Void) {
