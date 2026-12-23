@@ -48,7 +48,7 @@ enum OrganizationSwitcherPlacement: Equatable, Sendable {
 enum OrganizationSwitcherToolbarLayout: Equatable, Sendable {
     static let markSize: CGFloat = 18
     static let titleSize: CGFloat = 12
-    static let chevronSize: CGFloat = 8
+    static let chevronSize: CGFloat = 9
     static let maxWidth: CGFloat = 168
     static let horizontalPadding: CGFloat = 6
     static let verticalPadding: CGFloat = 3

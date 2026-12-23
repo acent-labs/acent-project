@@ -450,13 +450,15 @@ private struct OrganizationSwitcherMenu: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: OrganizationSwitcherToolbarLayout.chevronSize, weight: .semibold))
+                    .font(.system(size: OrganizationSwitcherToolbarLayout.chevronSize, weight: .bold))
                     .foregroundStyle(Theme.fgMuted)
+                    .fixedSize()
             }
             .padding(.horizontal, OrganizationSwitcherToolbarLayout.horizontalPadding)
             .padding(.vertical, OrganizationSwitcherToolbarLayout.verticalPadding)
             .frame(maxWidth: OrganizationSwitcherToolbarLayout.maxWidth, alignment: .leading)
             .frame(height: OrganizationSwitcherToolbarLayout.height)
+            .fixedSize(horizontal: true, vertical: false)
             .background {
                 Capsule()
                     .fill(hovering ? Theme.hoverFill : Theme.bgGrayTint)
