@@ -1,10 +1,17 @@
 import Foundation
 
-/// 사이드바 왼쪽 상단 조직 전환기의 선택지와 표시 이름.
-/// 기존 하단 선택기와 같이 `모든 조직`, 로그인 계정, 각 조직을 이 순서로 둔다.
+/// 상단 헤더 왼쪽, 창 제목 옆 조직 전환기의 선택지와 표시 이름.
+/// 기존과 같이 `모든 조직`, 로그인 계정, 각 조직을 이 순서로 둔다.
 enum OrganizationSwitcher {
     static let allTitle = "모든 조직"
     static let menuTitle = "조직"
+    /// 사이드바를 접어도 헤더에서 조직을 고를 수 있게, 자리는 창 기준으로 둔다.
+    static let placement: OrganizationSwitcherPlacement = .headerLeading
+
+    /// 로그인된 뒤에만 보여 준다. 확인 중·미로그인·연결 끊김에서는 숨긴다.
+    static func isVisible(auth: AuthState) -> Bool {
+        auth == .ready
+    }
 
     struct Choice: Equatable, Hashable, Sendable {
         var filter: OrganizationFilter
@@ -30,4 +37,20 @@ enum OrganizationSwitcher {
         guard let first = title.first else { return "?" }
         return String(first).uppercased()
     }
+}
+
+/// 조직 전환기가 놓이는 자리. 사이드바가 아니라 상단 헤더 왼쪽이다.
+enum OrganizationSwitcherPlacement: Equatable, Sendable {
+    case headerLeading
+}
+
+/// 툴바 높이에 맞춘 조직 전환기 크기. 사이드바용 넓은 줄이 아니라 짧은 pill이다.
+enum OrganizationSwitcherToolbarLayout: Equatable, Sendable {
+    static let markSize: CGFloat = 18
+    static let titleSize: CGFloat = 12
+    static let chevronSize: CGFloat = 8
+    static let maxWidth: CGFloat = 168
+    static let horizontalPadding: CGFloat = 6
+    static let verticalPadding: CGFloat = 3
+    static let height: CGFloat = 24
 }
