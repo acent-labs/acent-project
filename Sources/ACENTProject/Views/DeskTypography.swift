@@ -114,11 +114,15 @@ extension EnvironmentValues {
 struct DeskTypography: ViewModifier {
     @AppStorage(DeskTextSize.key) private var size = DeskTextSize.standard
     @AppStorage(DeskFonts.nameKey) private var name = ""
+    @Bindable private var language = LanguageStore.shared
 
     func body(content: Content) -> some View {
         let fonts = DeskFonts(size: size, name: name)
+        let _ = language.language
         content
             .environment(\.deskFonts, fonts)
+            .environment(\.appLanguage, language.language)
+            .environment(\.locale, language.language.locale)
             .font(fonts.body)
             .foregroundStyle(Theme.fg, Theme.fgMuted, Theme.fgSubtle)
             .tint(Theme.interactive)
@@ -146,20 +150,25 @@ struct TypographySettings: View {
     @Environment(\.deskFonts) private var fonts
     @AppStorage(DeskTextSize.key) private var size = DeskTextSize.standard
     @AppStorage(DeskFonts.nameKey) private var name = ""
+    @Bindable private var language = LanguageStore.shared
 
     var body: some View {
         Section {
-            LabeledContent("글꼴") {
-                DeskMenu(title: "글꼴", selection: Binding(get: { fonts.name }, set: { name = $0 }),
-                         options: DeskFonts.choices)
+            LabeledContent(L10n.t("언어")) {
+                DeskMenu(title: L10n.t("언어"), selection: $language.preference,
+                         options: AppLanguagePreference.allCases.map { ($0, $0.title) })
             }
-            LabeledContent("글자 크기") {
-                DeskSegments(title: "글자 크기", selection: $size, options: DeskTextSize.allCases.map {
-                    ($0, $0 == .standard ? "\($0.rawValue) pt (기본)" : "\($0.rawValue) pt")
+            LabeledContent(L10n.t("글꼴")) {
+                DeskMenu(title: L10n.t("글꼴"), selection: Binding(get: { fonts.name }, set: { name = $0 }),
+                         options: DeskFonts.choices.map { ($0.id, $0.id.isEmpty ? L10n.t($0.name) : $0.name) })
+            }
+            LabeledContent(L10n.t("글자 크기")) {
+                DeskSegments(title: L10n.t("글자 크기"), selection: $size, options: DeskTextSize.allCases.map {
+                    ($0, L10n.textSize($0.rawValue, standard: $0 == .standard))
                 })
             }
-            LabeledContent("미리보기") {
-                Text("프로젝트 홈 · \(AppIdentity.name) #128").font(fonts.body).foregroundStyle(Theme.fg)
+            LabeledContent(L10n.t("미리보기")) {
+                Text(L10n.previewHome(AppIdentity.name)).font(fonts.body).foregroundStyle(Theme.fg)
             }
         }
     }

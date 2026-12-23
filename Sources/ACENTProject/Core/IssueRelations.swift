@@ -63,10 +63,10 @@ enum RelationKind: String, CaseIterable, Identifiable {
     var reversed: Bool { self == .parent || self == .blocking }
     var empty: String {
         switch self {
-        case .parent: return "조회 가능한 상위 이슈가 없습니다."
-        case .child: return "하위 이슈가 없습니다."
-        case .blockedBy: return "등록된 선행 이슈가 없습니다."
-        case .blocking: return "이 이슈를 기다리는 작업이 없습니다."
+        case .parent: return L10n.t("조회 가능한 상위 이슈가 없습니다.")
+        case .child: return L10n.t("하위 이슈가 없습니다.")
+        case .blockedBy: return L10n.t("등록된 선행 이슈가 없습니다.")
+        case .blocking: return L10n.t("이 이슈를 기다리는 작업이 없습니다.")
         }
     }
 }
@@ -139,8 +139,8 @@ struct RelationChange: Identifiable {
     var secondary: RelatedIssue { kind.reversed ? source : target }
 
     var description: String {
-        if kind.hierarchy { return "상위 \(primary.reference) → 하위 \(secondary.reference)" }
-        return "선행 \(secondary.reference) → 후속 \(primary.reference)"
+        if kind.hierarchy { return L10n.hierarchyLink(parent: primary.reference, child: secondary.reference) }
+        return L10n.dependencyLink(blocker: secondary.reference, blocked: primary.reference)
     }
 
     var operation: Operation {
@@ -191,21 +191,21 @@ enum RelationError: LocalizedError {
         if let problem = error as? RelationError { return problem.localizedDescription }
         if let github = error as? GitHubError {
             switch github {
-            case .http(401, _): return "GitHub 인증을 확인하고 다시 연결하세요."
-            case .http(403, _): return "GitHub가 요청을 거부했습니다. 저장소 권한과 토큰의 Issues 접근 권한을 확인하세요."
-            case .http(404, _): return "대상을 찾을 수 없거나 접근 권한이 없습니다."
-            case .http(422, _): return "허용되지 않는 관계입니다. 중복, 순환, 계층 제한을 확인하세요."
+            case .http(401, _): return L10n.t("GitHub 인증을 확인하고 다시 연결하세요.")
+            case .http(403, _): return L10n.t("GitHub가 요청을 거부했습니다. 저장소 권한과 토큰의 Issues 접근 권한을 확인하세요.")
+            case .http(404, _): return L10n.t("대상을 찾을 수 없거나 접근 권한이 없습니다.")
+            case .http(422, _): return L10n.t("허용되지 않는 관계입니다. 중복, 순환, 계층 제한을 확인하세요.")
             case .rateLimited: return github.localizedDescription
-            case .decoding: return "GitHub 관계 응답 형식을 읽을 수 없습니다. API 지원 여부를 확인하세요."
+            case .decoding: return L10n.t("GitHub 관계 응답 형식을 읽을 수 없습니다. API 지원 여부를 확인하세요.")
             case .graphQL(let text):
                 let lower = text.lowercased()
                 if ["undefinedfield", "doesn't exist", "cannot query", "unknown type", "not defined", "not supported"].contains(where: lower.contains) {
-                    return "현재 GitHub API에서 이 관계 기능을 지원하지 않습니다."
+                    return L10n.t("현재 GitHub API에서 이 관계 기능을 지원하지 않습니다.")
                 }
                 if ["permission", "forbidden", "scope", "accessible", "authorized"].contains(where: lower.contains) {
-                    return "GitHub에서 관계 접근을 허용하지 않았습니다. 저장소와 토큰의 Issues 권한을 확인하세요."
+                    return L10n.t("GitHub에서 관계 접근을 허용하지 않았습니다. 저장소와 토큰의 Issues 권한을 확인하세요.")
                 }
-                return "GitHub 관계 요청 실패 · \(text)"
+                return L10n.relationRequestFailed(text)
             default: break
             }
         }
@@ -282,12 +282,12 @@ extension GitHubClient {
         while let id = ancestorID {
             try Task.checkCancellation()
             guard id != childID, seen.insert(id).inserted else {
-                throw RelationError.message("상위 이슈를 다시 하위에 연결하면 순환합니다.")
+                throw RelationError.message(L10n.t("상위 이슈를 다시 하위에 연결하면 순환합니다."))
             }
-            guard seen.count <= 8 else { throw RelationError.message("GitHub의 하위 이슈 계층은 최대 8단계입니다.") }
+            guard seen.count <= 8 else { throw RelationError.message(L10n.t("GitHub의 하위 이슈 계층은 최대 8단계입니다.")) }
             let (data, errors): (NodeData<Ancestor>, [String]) = try await graphQL(RelationAPI.ancestor, ["id":id])
             guard let node = data.node, node.id == id, errors.isEmpty else {
-                throw GitHubError.graphQL(errors.first ?? "상위 계층을 확인할 수 없습니다.")
+                throw GitHubError.graphQL(errors.first ?? L10n.t("상위 계층을 확인할 수 없습니다."))
             }
             ancestorID = node.parent?.id
         }
@@ -309,7 +309,7 @@ extension GitHubClient {
         if let error = errors.first { throw GitHubError.graphQL(error) }
         guard let target = data.repository?.issue, target.number == address.number,
               target.repository.nameWithOwner.lowercased() == "\(address.owner)/\(address.repo)".lowercased() else {
-            throw RelationError.message("대상 이슈가 없거나 접근할 수 없습니다. PR은 연결할 수 없습니다.")
+            throw RelationError.message(L10n.t("대상 이슈가 없거나 접근할 수 없습니다. PR은 연결할 수 없습니다."))
         }
         return target
     }
@@ -342,19 +342,19 @@ extension GitHubClient {
             try Task.checkCancellation()
             let (response, errors): (NodeData<Node>, [String]) = try await graphQL(RelationAPI.page(kind), ["id": id, "cursor": cursor])
             guard let node = response.node, node.issue.id == id else {
-                throw GitHubError.graphQL(errors.first ?? "관계를 조회할 수 없습니다. 이슈 존재 여부와 접근 권한을 확인하세요.")
+                throw GitHubError.graphQL(errors.first ?? L10n.t("관계를 조회할 수 없습니다. 이슈 존재 여부와 접근 권한을 확인하세요."))
             }
             if first == nil { first = node }
             if kind.hierarchy && !node.parentQueried {
-                warning = "상위 이슈 정보가 응답에 없습니다."
+                warning = L10n.t("상위 이슈 정보가 응답에 없습니다.")
             }
             if let error = errors.first { warning = RelationError.explain(GitHubError.graphQL(error)) }
             guard let page = node.links.pageInfo, let rows = node.links.nodes else {
-                throw RelationError.message("관계 목록을 끝까지 확인하지 못했습니다.")
+                throw RelationError.message(L10n.t("관계 목록을 끝까지 확인하지 못했습니다."))
             }
             for row in rows {
                 guard let row, row.id != id, seen.insert(row.id).inserted else {
-                    warning = "표시할 수 없거나 중복된 관계가 있습니다."
+                    warning = L10n.t("표시할 수 없거나 중복된 관계가 있습니다.")
                     continue
                 }
                 items.append(row)
@@ -362,7 +362,7 @@ extension GitHubClient {
             guard let next = try page.next(seen: &cursors) else { break }
             cursor = next
         }
-        guard let result = first else { throw RelationError.message("관계 응답이 없습니다.") }
+        guard let result = first else { throw RelationError.message(L10n.t("관계 응답이 없습니다.")) }
         let total: Int?
         switch kind {
         case .child, .parent: total = result.issue.subIssuesSummary?.total
@@ -370,7 +370,7 @@ extension GitHubClient {
         case .blocking: total = result.counts?.totalBlocking
         }
         if total != items.count || result.links.totalCount != items.count {
-            warning = warning ?? "전체 관계를 확인할 수 없습니다. 접근 권한이나 변경된 항목을 확인하세요."
+            warning = warning ?? L10n.t("전체 관계를 확인할 수 없습니다. 접근 권한이나 변경된 항목을 확인하세요.")
         }
         return RelationGroup(issue: result.issue, parent: result.parent, items: items,
                              dependencies: result.counts, warning: warning)
@@ -386,7 +386,7 @@ extension GitHubClient {
         if let error = errors.first { throw GitHubError.graphQL(error) }
         guard data.result?.issue?.id == change.primary.id,
               change.operation == .reprioritizeSubIssue || data.result?.other?.id == change.secondary.id else {
-            throw RelationError.message("GitHub에서 변경한 두 이슈를 확인하지 못했습니다.")
+            throw RelationError.message(L10n.t("GitHub에서 변경한 두 이슈를 확인하지 못했습니다."))
         }
     }
 }

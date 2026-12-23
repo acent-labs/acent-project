@@ -32,16 +32,16 @@ enum GitHubError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .http(401, _):
-            return "GitHub가 토큰을 거부했습니다. 터미널에서 gh auth login 을 다시 하거나 설정에서 새 토큰을 넣어 주세요."
+            return L10n.t("GitHub가 토큰을 거부했습니다. 터미널에서 gh auth login 을 다시 하거나 설정에서 새 토큰을 넣어 주세요.")
         case let .http(code, msg):
-            return "GitHub 요청 실패 (\(code)): \(msg)"
+            return L10n.requestFailed(code: code, message: msg)
         case let .graphQL(msg):
             return msg
         case let .decoding(msg):
-            return "응답을 읽지 못했습니다: \(msg)"
+            return L10n.decodeFailed(msg)
         case let .rateLimited(reset):
-            if let reset { return "GitHub 요청 한도를 다 썼습니다. \(Fmt.rel(reset)) 다시 시도하세요." }
-            return "GitHub 요청 한도를 다 썼습니다. 잠시 뒤 다시 시도하세요."
+            if let reset { return L10n.rateLimited(Fmt.rel(reset)) }
+            return L10n.t("GitHub 요청 한도를 다 썼습니다. 잠시 뒤 다시 시도하세요.")
         }
     }
 
@@ -140,7 +140,7 @@ struct GitHubClient: Sendable {
         try checkConnection()
         let (_, resp) = try await transport(req)
         try checkConnection()
-        guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, "응답 없음") }
+        guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, L10n.t("응답 없음")) }
         if http.statusCode == 401 { return false }
         guard (200..<300).contains(http.statusCode) else {
             throw GitHubError.http(http.statusCode, HTTPURLResponse.localizedString(forStatusCode: http.statusCode))
@@ -166,7 +166,7 @@ struct GitHubClient: Sendable {
             try checkConnection()
             let (data, resp) = try await transport(req)
             try checkConnection()
-            guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, "응답 없음") }
+            guard let http = resp as? HTTPURLResponse else { throw GitHubError.http(0, L10n.t("응답 없음")) }
             // 웹 로그인에서 401을 받으면 바로 만료로 보지 않는다.
             // 먼저 refresh_token으로 갱신하고, 갱신이 안 되면 GET /user로 한 번 더 확인한다.
             // 두 번째 확인에서도 401일 때만 만료로 처리한다(#80).
@@ -239,7 +239,7 @@ struct GitHubClient: Sendable {
         let path = "repos/\(repo)/actions/runs/\(runID)/rerun-failed-jobs"
         let (_, response) = try await send(request(path, method: "POST"))
         guard response.statusCode == 201 else {
-            throw GitHubError.http(response.statusCode, "재실행 접수 여부를 확인하지 못했습니다.")
+            throw GitHubError.http(response.statusCode, L10n.t("재실행 접수 여부를 확인하지 못했습니다."))
         }
     }
 
@@ -267,7 +267,7 @@ struct GitHubClient: Sendable {
         let (result, errors): (Result, [String]) = try await graphQL(Q.updateStatus, ["input": input])
         if let error = errors.first { throw GitHubError.graphQL(error) }
         guard result.updateProjectV2ItemFieldValue?.projectV2Item?.id == card.itemID else {
-            throw GitHubError.graphQL("변경된 항목을 확인할 수 없습니다.")
+            throw GitHubError.graphQL(L10n.t("변경된 항목을 확인할 수 없습니다."))
         }
     }
 
@@ -285,7 +285,7 @@ struct GitHubClient: Sendable {
         let (result, errors): (Result, [String]) = try await graphQL(Q.clearField, ["input": input])
         if let error = errors.first { throw GitHubError.graphQL(error) }
         guard result.clearProjectV2ItemFieldValue?.projectV2Item?.id == card.itemID else {
-            throw GitHubError.graphQL("변경된 항목을 확인할 수 없습니다.")
+            throw GitHubError.graphQL(L10n.t("변경된 항목을 확인할 수 없습니다."))
         }
     }
 
@@ -297,7 +297,7 @@ struct GitHubClient: Sendable {
 
     func graphQLResult<T: Decodable>(_ query: String, _ variables: [String: Any], as: T.Type = T.self) async throws -> (T, [GQLErrorItem]) {
         let env = try await graphQLEnvelope(query, variables, as: T.self)
-        guard let d = env.data else { throw GitHubError.graphQL(env.errors?.first?.message ?? "GraphQL 응답에 데이터가 없습니다") }
+        guard let d = env.data else { throw GitHubError.graphQL(env.errors?.first?.message ?? L10n.t("GraphQL 응답에 데이터가 없습니다")) }
         return (d, env.errors ?? [])
     }
 

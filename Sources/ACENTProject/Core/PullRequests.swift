@@ -14,9 +14,9 @@ enum MergeMethod: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .merge: return "병합 커밋"
-        case .squash: return "스쿼시 병합"
-        case .rebase: return "리베이스 병합"
+        case .merge: return L10n.t("병합 커밋")
+        case .squash: return L10n.t("스쿼시 병합")
+        case .rebase: return L10n.t("리베이스 병합")
         }
     }
 }
@@ -34,12 +34,12 @@ struct PullDetail: Decodable {
 
         var message: String {
             if contains(.unscoped) {
-                return "부분 조회 · 읽기 전용 · 오류 경로가 불분명해 최근 리뷰 커밋과 검사 결과를 제외했습니다."
+                return L10n.t("부분 조회 · 읽기 전용 · 오류 경로가 불분명해 최근 리뷰 커밋과 검사 결과를 제외했습니다.")
             }
             var missing: [String] = []
-            if contains(.reviewCommit) { missing.append("내 최근 리뷰의 커밋 (node.viewerLatestReview.commit)") }
-            if contains(.rollup) { missing.append("검사 결과 (node.statusCheckRollup)") }
-            return "부분 조회 · 읽기 전용 · \(missing.joined(separator: " 및 ")) 확인 불가"
+            if contains(.reviewCommit) { missing.append(L10n.t("내 최근 리뷰의 커밋 (node.viewerLatestReview.commit)")) }
+            if contains(.rollup) { missing.append(L10n.t("검사 결과 (node.statusCheckRollup)")) }
+            return L10n.partialMissing(missing.joined(separator: L10n.andJoin()))
         }
     }
 
@@ -111,31 +111,31 @@ struct PullDetail: Decodable {
     }
 
     var approvalBlock: String? {
-        if checkRestriction != nil { return "부분 조회 중에는 승인할 수 없습니다." }
-        if repository.isArchived || state != "OPEN" { return "열린 PR만 승인할 수 있습니다." }
-        if viewerDidAuthor { return "본인이 작성한 PR입니다." }
-        if isDraft { return "초안 상태입니다." }
-        if approved { return "이 커밋을 이미 승인했습니다." }
-        if viewerLatestReview?.state == "PENDING" { return "작성 중인 리뷰를 GitHub에서 먼저 확인하세요." }
+        if checkRestriction != nil { return L10n.t("부분 조회 중에는 승인할 수 없습니다.") }
+        if repository.isArchived || state != "OPEN" { return L10n.t("열린 PR만 승인할 수 있습니다.") }
+        if viewerDidAuthor { return L10n.t("본인이 작성한 PR입니다.") }
+        if isDraft { return L10n.t("초안 상태입니다.") }
+        if approved { return L10n.t("이 커밋을 이미 승인했습니다.") }
+        if viewerLatestReview?.state == "PENDING" { return L10n.t("작성 중인 리뷰를 GitHub에서 먼저 확인하세요.") }
         return nil
     }
 
     var mergeBlock: String? {
-        if checkRestriction != nil { return "부분 조회 중에는 병합할 수 없습니다." }
-        if state != "OPEN" { return state == "MERGED" ? "병합된 PR입니다." : "닫힌 PR입니다." }
-        if !repository.writable { return "저장소에 쓰기 권한이 필요합니다." }
-        if isDraft { return "초안 상태입니다." }
-        if isInMergeQueue { return "병합 대기열에서 처리 중입니다." }
-        if mergeable == "CONFLICTING" || mergeStateStatus == "DIRTY" { return "충돌을 먼저 해결하세요." }
-        if reviewDecision == "CHANGES_REQUESTED" { return "변경 요청이 남아 있습니다." }
-        if reviewDecision == "REVIEW_REQUIRED" { return "필수 승인을 기다리고 있습니다." }
-        if mergeStateStatus == "BEHIND" { return "대상 브랜치와 동기화가 필요합니다." }
-        if mergeStateStatus == "BLOCKED" { return "GitHub 병합 보호 조건을 확인하세요." }
-        if let ci = statusCheckRollup?.state, ci != "SUCCESS" { return "CI가 통과해야 병합할 수 있습니다." }
+        if checkRestriction != nil { return L10n.t("부분 조회 중에는 병합할 수 없습니다.") }
+        if state != "OPEN" { return state == "MERGED" ? L10n.t("병합된 PR입니다.") : L10n.t("닫힌 PR입니다.") }
+        if !repository.writable { return L10n.t("저장소에 쓰기 권한이 필요합니다.") }
+        if isDraft { return L10n.t("초안 상태입니다.") }
+        if isInMergeQueue { return L10n.t("병합 대기열에서 처리 중입니다.") }
+        if mergeable == "CONFLICTING" || mergeStateStatus == "DIRTY" { return L10n.t("충돌을 먼저 해결하세요.") }
+        if reviewDecision == "CHANGES_REQUESTED" { return L10n.t("변경 요청이 남아 있습니다.") }
+        if reviewDecision == "REVIEW_REQUIRED" { return L10n.t("필수 승인을 기다리고 있습니다.") }
+        if mergeStateStatus == "BEHIND" { return L10n.t("대상 브랜치와 동기화가 필요합니다.") }
+        if mergeStateStatus == "BLOCKED" { return L10n.t("GitHub 병합 보호 조건을 확인하세요.") }
+        if let ci = statusCheckRollup?.state, ci != "SUCCESS" { return L10n.t("CI가 통과해야 병합할 수 있습니다.") }
         if mergeable != "MERGEABLE" || mergeStateStatus != "CLEAN" {
-            return "병합 가능 여부를 확인할 수 없습니다. 새로고침해 주세요."
+            return L10n.t("병합 가능 여부를 확인할 수 없습니다. 새로고침해 주세요.")
         }
-        if methods.isEmpty { return "허용된 병합 방식이 없습니다." }
+        if methods.isEmpty { return L10n.t("허용된 병합 방식이 없습니다.") }
         return nil
     }
 
@@ -195,7 +195,7 @@ extension GitHubClient {
                                             "withReviewCommit": !fields.contains(.reviewCommit)]
             let result = try await graphQLEnvelope(PullAPI.detail, variables, as: NodeData<PullDetail>.self)
             if let node = result.data?.node, node.target != target {
-                throw GitHubError.graphQL("저장소와 PR 번호를 확인할 수 없습니다.")
+                throw GitHubError.graphQL(L10n.t("저장소와 PR 번호를 확인할 수 없습니다."))
             }
             return result
         }
@@ -207,7 +207,7 @@ extension GitHubClient {
             restrictions.insert(field)
         }
         if restrictions.isEmpty {
-            guard let node = result.data?.node else { throw GitHubError.graphQL("PR을 확인할 수 없습니다.") }
+            guard let node = result.data?.node else { throw GitHubError.graphQL(L10n.t("PR을 확인할 수 없습니다.")) }
             return node
         }
         if !restrictions.contains(.unscoped), var node = result.data?.node {
@@ -222,7 +222,7 @@ extension GitHubClient {
             }
             restrictions.insert(field)
         }
-        guard var node = reduced.data?.node else { throw GitHubError.graphQL("PR 기본 정보를 확인할 수 없습니다.") }
+        guard var node = reduced.data?.node else { throw GitHubError.graphQL(L10n.t("PR 기본 정보를 확인할 수 없습니다.")) }
         node.restrictChecks(restrictions)
         return node
     }
@@ -243,7 +243,7 @@ extension GitHubClient {
         let (result, errors): (Result, [String]) = try await graphQL(PullAPI.approve, ["input": input])
         guard errors.isEmpty, let review = result.addPullRequestReview?.pullRequestReview,
               review.state == "APPROVED", review.commit?.oid == pull.headRefOid else {
-            throw GitHubError.graphQL(errors.first ?? "승인한 커밋을 확인하지 못했습니다.")
+            throw GitHubError.graphQL(errors.first ?? L10n.t("승인한 커밋을 확인하지 못했습니다."))
         }
         return review.id
     }
@@ -259,7 +259,7 @@ extension GitHubClient {
         let input = ["pullRequestId": pull.id, "expectedHeadOid": pull.headRefOid, "mergeMethod": method.rawValue]
         let (result, errors): (Result, [String]) = try await graphQL(PullAPI.merge, ["input": input])
         guard errors.isEmpty, let saved = result.mergePullRequest?.pullRequest, saved.id == pull.id, saved.merged else {
-            throw GitHubError.graphQL(errors.first ?? "GitHub에서 병합을 확인하지 못했습니다.")
+            throw GitHubError.graphQL(errors.first ?? L10n.t("GitHub에서 병합을 확인하지 못했습니다."))
         }
     }
 }
@@ -283,7 +283,7 @@ private extension GQLErrorItem {
             case .unknown: return "?"
             }
         }.joined(separator: ".")
-        let reason = isAccessDenied ? "현재 연결로 이 정보를 읽을 수 없습니다." : message
+        let reason = isAccessDenied ? L10n.t("현재 연결로 이 정보를 읽을 수 없습니다.") : message
         return location.isEmpty ? reason : "\(reason) (\(location))"
     }
 }

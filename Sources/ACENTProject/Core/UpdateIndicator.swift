@@ -33,9 +33,9 @@ struct UpdateIndicator: Equatable {
     var title: String {
         switch phase {
         case .hidden: return ""
-        case let .available(version): return "업데이트 \(version)"
-        case .downloading: return "내려받는 중"
-        case .installing: return "설치하는 중"
+        case let .available(version): return L10n.updateTitle(version)
+        case .downloading: return L10n.t("내려받는 중")
+        case .installing: return L10n.t("설치하는 중")
         }
     }
 
@@ -43,9 +43,9 @@ struct UpdateIndicator: Equatable {
         guard let version else { return "" }
         switch phase {
         case .hidden: return ""
-        case .available: return "새 버전 \(version)을 설치합니다"
-        case .downloading: return "새 버전 \(version)을 내려받는 중입니다"
-        case .installing: return "새 버전 \(version)을 설치하는 중입니다"
+        case .available: return L10n.installVersion(version)
+        case .downloading: return L10n.downloadingVersion(version)
+        case .installing: return L10n.installingVersion(version)
         }
     }
 

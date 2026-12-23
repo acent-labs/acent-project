@@ -231,14 +231,14 @@ extension GitHubClient {
         let (result, errors): (Result, [String]) = try await graphQL(IssueAPI.list, ["ids": ids])
         let rows = result.nodes.compactMap { $0 }
         var warnings = errors
-        if rows.count != ids.count { warnings.append("일부 이슈를 확인할 수 없습니다.") }
+        if rows.count != ids.count { warnings.append(L10n.t("일부 이슈를 확인할 수 없습니다.")) }
         return IssuePage(rows: rows, more: more, warnings: warnings)
     }
 
     func issue(_ id: String) async throws -> DeskIssue {
         let (result, errors): (NodeData<DeskIssue>, [String]) = try await graphQL(IssueAPI.detail, ["id": id])
         guard let row = result.node, row.id == id, errors.isEmpty else {
-            throw GitHubError.graphQL(errors.first ?? "이슈를 열 수 없습니다. 삭제 여부와 접근 권한을 확인해 주세요.")
+            throw GitHubError.graphQL(errors.first ?? L10n.t("이슈를 열 수 없습니다. 삭제 여부와 접근 권한을 확인해 주세요."))
         }
         return row
     }
@@ -269,7 +269,7 @@ extension GitHubClient {
             try Task.checkCancellation()
             let result = try await graphQLEnvelope(query, ["id": id, "cursor": cursor], as: NodeData<Node>.self)
             if let error = result.errors?.first { throw GitHubError.graphQL(describeError(error)) }
-            guard let node = result.data?.node else { throw GitHubError.graphQL("항목을 불러올 수 없습니다.") }
+            guard let node = result.data?.node else { throw GitHubError.graphQL(L10n.t("항목을 불러올 수 없습니다.")) }
             let page = pick(node)
             items += page.list
             guard let next = try page.pageInfo?.next(seen: &seen) else { return items }
@@ -286,7 +286,7 @@ extension GitHubClient {
         }
         let (response, errors): (Result, [String]) = try await graphQL(query, ["input": input])
         guard let issue = response.result?.issue, errors.isEmpty else {
-            throw GitHubError.graphQL(errors.first ?? "이슈 저장을 확인하지 못했습니다.")
+            throw GitHubError.graphQL(errors.first ?? L10n.t("이슈 저장을 확인하지 못했습니다."))
         }
         return issue
     }
@@ -319,7 +319,7 @@ extension GitHubClient {
         let (response, errors): (Result, [String]) = try await graphQL(query, ["input": input])
         guard let saved = response.result?.issueComment ?? response.result?.commentEdge?.node,
               editing == nil || saved.id == editing, errors.isEmpty else {
-            throw GitHubError.graphQL(errors.first ?? "댓글 저장을 확인하지 못했습니다.")
+            throw GitHubError.graphQL(errors.first ?? L10n.t("댓글 저장을 확인하지 못했습니다."))
         }
         return saved
     }

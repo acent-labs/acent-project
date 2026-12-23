@@ -13,7 +13,7 @@ struct ContentView: View {
         @Bindable var store = store
         NavigationSplitView(columnVisibility: $columnVisibility) {
             Sidebar()
-                .navigationSplitViewColumnWidth(min: Sidebar.minWidth, ideal: 230, max: 300)
+                .navigationSplitViewColumnWidth(min: Sidebar.minWidth, ideal: 260, max: 320)
                 // 시스템 토글은 창이 좁으면 "사이드바 가리기" 문구와 테두리를 함께 보여 준다.
                 .toolbar(removing: .sidebarToggle)
         } detail: {
@@ -30,14 +30,14 @@ struct ContentView: View {
                     VStack(spacing: 0) {
                         ConnectionBanner()
                         ContentUnavailableView {
-                            Label("GitHub에 연결할 수 없습니다", systemImage: "wifi.exclamationmark")
+                            Label(L10n.t("GitHub에 연결할 수 없습니다"), systemImage: "wifi.exclamationmark")
                         } description: {
-                            Text("로그인은 유지됩니다. 연결되면 자동으로 다시 불러옵니다.")
+                            Text(L10n.t("로그인은 유지됩니다. 연결되면 자동으로 다시 불러옵니다."))
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 case .checking:
-                    ProgressView("GitHub에 연결하는 중").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView(L10n.t("GitHub에 연결하는 중")).frame(maxWidth: .infinity, maxHeight: .infinity)
                 case let .missing(msg):
                     ConnectView(message: msg)
                 }
@@ -62,9 +62,9 @@ struct ContentView: View {
                 }
             }
             ToolbarItem(placement: .primaryAction) {
-                SettingsLink { Label("설정", systemImage: "gearshape") }
+                SettingsLink { Label(L10n.t("설정"), systemImage: "gearshape") }
                     .buttonStyle(.automatic)
-                    .help("설정 (⌘,)")
+                    .help(L10n.t("설정 (⌘,)"))
             }
             ToolbarItem(placement: .primaryAction) {
                 ReferenceWarningIndicator()
@@ -76,7 +76,7 @@ struct ContentView: View {
                     if store.isRefreshing { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
                 }
                 .buttonStyle(.automatic)
-                .help("새로고침 (⌘R)")
+                .help(L10n.t("새로고침 (⌘R)"))
                 .disabled(store.auth != .ready || store.isRefreshing)
             }
         }
@@ -135,7 +135,7 @@ enum SidebarIcon: String, CaseIterable {
 }
 
 struct Sidebar: View {
-    static let minWidth: CGFloat = 200
+    static let minWidth: CGFloat = 220
     static let logoInset: CGFloat = 16
 
     static func logoCapHeight(_ bodyPoints: CGFloat) -> CGFloat { min(bodyPoints * 0.625, 10) }
@@ -192,16 +192,16 @@ struct Sidebar: View {
         }
         .background(Theme.bgGrayTint.ignoresSafeArea())
         .overlay(alignment: .trailing) { BorderLineVertical() }
-        .alert("보기 이름 바꾸기", isPresented: Binding(
+        .alert(L10n.t("보기 이름 바꾸기"), isPresented: Binding(
             get: { renamingView != nil },
             set: { if !$0 { renamingView = nil } }
         )) {
-            TextField("이름", text: $renameText)
-            Button("저장") {
+            TextField(L10n.t("이름"), text: $renameText)
+            Button(L10n.t("저장")) {
                 if let renamingView { store.home.rename(renamingView.id, to: renameText) }
                 renamingView = nil
             }
-            Button("취소", role: .cancel) { renamingView = nil }
+            Button(L10n.t("취소"), role: .cancel) { renamingView = nil }
         }
     }
 
@@ -217,12 +217,12 @@ struct Sidebar: View {
 
     private func navigation(hot: Int, open: [ProjectSummary]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            row("프로젝트 홈", icon: .home, tag: .page(.home))
-            row("현황·팔로업", icon: .dashboard, count: hot, tag: .page(.dashboard))
-            row("이슈", icon: .issues, tag: .page(.issues))
-            row("저장소", icon: .repos, count: store.visibleRepos.count, tag: .page(.repos))
+            row(L10n.t("프로젝트 홈"), icon: .home, tag: .page(.home))
+            row(L10n.t("현황·팔로업"), icon: .dashboard, count: hot, tag: .page(.dashboard))
+            row(L10n.t("이슈"), icon: .issues, tag: .page(.issues))
+            row(L10n.t("저장소"), icon: .repos, count: store.visibleRepos.count, tag: .page(.repos))
             if !store.home.views.isEmpty {
-                SidebarSection(title: "저장한 보기")
+                SidebarSection(title: L10n.t("저장한 보기"))
                 ForEach(Array(store.home.views.enumerated()), id: \.element.id) { index, view in
                     row(view.name, icon: .savedView, tag: .saved(view.id))
                         .contextMenu {
@@ -258,23 +258,23 @@ struct Sidebar: View {
                             }))
                 }
             }
-            SidebarSection(title: "프로젝트")
+            SidebarSection(title: L10n.t("프로젝트"))
             if store.projects == nil, store.auth == .ready {
-                Text("불러오는 중").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
+                Text(L10n.t("불러오는 중")).font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
             } else if case .disconnected = store.auth {
-                Text("연결 안 됨").font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
+                Text(L10n.t("연결 안 됨")).font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
             } else if let err = store.projectsError, open.isEmpty {
                 Text(err).font(fonts.caption).foregroundStyle(Theme.danger).padding(.horizontal, 10)
             } else if open.isEmpty {
                 Text(store.hiddenSidebarProjectCount > 0 && !store.showHiddenSidebarProjects
-                     ? "표시할 프로젝트가 없습니다"
-                     : "열린 프로젝트가 없습니다")
+                     ? L10n.t("표시할 프로젝트가 없습니다")
+                     : L10n.t("열린 프로젝트가 없습니다"))
                     .font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
             }
             ForEach(Array(open.enumerated()), id: \.element.id) { index, p in
                 // SwiftUI `.contextMenu`는 추적 중 메뉴를 다시 그려 메인 스레드를 막는다.
                 // 항목 구성은 그대로 두고 AppKit 메뉴로 띄우며, 드래그는 바깥 컨테이너에 둔다.
-                row(p.title, icon: .project, help: "\(p.owner) · 항목 \(p.itemCount)", tag: .page(.project(p.id)))
+                row(p.title, icon: .project, help: L10n.ownerItems(owner: p.owner, count: p.itemCount), tag: .page(.project(p.id)))
                     .opacity(store.isSidebarProjectHidden(p.id) ? 0.55 : 1)
                     .background {
                         SidebarProjectMenuOverlay(
@@ -304,8 +304,8 @@ struct Sidebar: View {
                     store.showHiddenSidebarProjects.toggle()
                 } label: {
                     Text(store.showHiddenSidebarProjects
-                         ? "숨긴 프로젝트 접기"
-                         : "숨긴 프로젝트 \(store.hiddenSidebarProjectCount)개 보기")
+                         ? L10n.t("숨긴 프로젝트 접기")
+                         : L10n.hiddenProjects(store.hiddenSidebarProjectCount))
                         .font(fonts.caption)
                         .foregroundStyle(Theme.fgMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -314,8 +314,8 @@ struct Sidebar: View {
                 }
                 .buttonStyle(.plain)
                 .help(store.showHiddenSidebarProjects
-                      ? "숨긴 프로젝트를 사이드바에서 다시 접습니다."
-                      : "숨긴 프로젝트를 사이드바에 잠시 표시합니다.")
+                      ? L10n.t("숨긴 프로젝트를 사이드바에서 다시 접습니다.")
+                      : L10n.t("숨긴 프로젝트를 사이드바에 잠시 표시합니다."))
             }
         }
         .padding(.horizontal, Space.md)
@@ -369,12 +369,12 @@ struct Sidebar: View {
             #endif
             Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
             if store.auth == .ready {
-                Text("\(store.login) · \(store.authLabel)")
+                Text("\(store.login) · \(L10n.t(store.authLabel))")
                 let unknown = store.orgs.isEmpty && (store.projects == nil || store.projectsError != nil)
-                let organizationCount = unknown ? "조직 미확인" : "조직 \(store.orgs.count)곳"
-                Text(organizationCount + " · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))
+                let organizationCount = unknown ? L10n.t("조직 미확인") : L10n.orgCount(store.orgs.count)
+                Text(organizationCount + " · " + (store.lastRefresh.map { Fmt.rel($0) + L10n.t(" 동기화") } ?? L10n.t("동기화 중")))
                 if !store.hasProjectScope {
-                    Text("프로젝트 권한 없음 (설정 참고)").foregroundStyle(Theme.warning)
+                    Text(L10n.t("프로젝트 권한 없음 (설정 참고)")).foregroundStyle(Theme.warning)
                 }
             }
         }
@@ -482,7 +482,7 @@ private struct OrganizationSwitcherMenu: View {
         .animation(Motion.fast, value: hovering)
         .accessibilityLabel(OrganizationSwitcher.menuTitle)
         .accessibilityValue(title)
-        .help("조직 선택")
+        .help(L10n.t("조직 선택"))
     }
 }
 
@@ -561,48 +561,48 @@ struct ConnectionBanner: View {
 
     var body: some View {
         if case let .disconnected(reason) = store.auth {
-            strip(reason.isEmpty ? "GitHub에 연결할 수 없습니다." : "GitHub에 연결할 수 없습니다. \(reason)",
+            strip(reason.isEmpty ? L10n.t("GitHub에 연결할 수 없습니다.") : L10n.cannotConnect(reason),
                   icon: "wifi.exclamationmark", tone: Theme.warning, fill: Theme.warningFill) {
                 if store.reconnecting {
                     ProgressView().controlSize(.small)
-                    Text("다시 연결하는 중").foregroundStyle(Theme.fgMuted)
+                    Text(L10n.t("다시 연결하는 중")).foregroundStyle(Theme.fgMuted)
                 } else if let at = store.reconnectAt {
-                    (Text(at, style: .relative) + Text(" 뒤 다시 시도")).foregroundStyle(Theme.fgMuted).monospacedDigit()
+                    (Text(at, style: .relative) + Text(L10n.t(" 뒤 다시 시도"))).foregroundStyle(Theme.fgMuted).monospacedDigit()
                 }
-                Button("지금 다시 시도") { Task { await store.connect() } }
+                Button(L10n.t("지금 다시 시도")) { Task { await store.connect() } }
                     .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
                     .disabled(store.reconnecting || store.signIn.busy)
             }
         }
         if store.authNotices.contains(.sessionRejected) {
             if store.authSource == .github && store.canSignInWithGitHub {
-                strip("GitHub 로그인이 만료되었거나 취소됐습니다. 다시 로그인하면 보던 화면을 유지합니다.",
+                strip(L10n.t("GitHub 로그인이 만료되었거나 취소됐습니다. 다시 로그인하면 보던 화면을 유지합니다."),
                       icon: "person.crop.circle.badge.exclamationmark", tone: Theme.danger, fill: Theme.dangerFill) {
                     Button {
                         store.startGitHubLogin()
                         openSettings()
                     } label: {
-                        Label("GitHub로 다시 로그인", systemImage: "person.crop.circle")
+                        Label(L10n.t("GitHub로 다시 로그인"), systemImage: "person.crop.circle")
                     }
                     .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
                     .disabled(store.signIn.busy)
                 }
             } else {
-                strip("GitHub가 토큰을 거부했습니다. 터미널에서 gh auth login 을 다시 하거나 설정에서 새 토큰을 넣어 주세요.",
+                strip(L10n.t("GitHub가 토큰을 거부했습니다. 터미널에서 gh auth login 을 다시 하거나 설정에서 새 토큰을 넣어 주세요."),
                       icon: "person.crop.circle.badge.exclamationmark", tone: Theme.danger, fill: Theme.dangerFill) {
                     Button {
                         openSettings()
                     } label: {
-                        Label("설정 열기", systemImage: "gearshape")
+                        Label(L10n.t("설정 열기"), systemImage: "gearshape")
                     }
                     .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
                 }
             }
         }
         if store.authNotices.contains(.keychainWriteFailed) {
-            strip("갱신한 GitHub 로그인을 이 Mac의 키체인에 저장하지 못했습니다. 지금은 계속 쓸 수 있지만 다음 실행 때 다시 로그인해야 할 수 있습니다.",
+            strip(L10n.t("갱신한 GitHub 로그인을 이 Mac의 키체인에 저장하지 못했습니다. 지금은 계속 쓸 수 있지만 다음 실행 때 다시 로그인해야 할 수 있습니다."),
                   icon: "key.slash", tone: Theme.warning, fill: Theme.warningFill) {
-                Button("닫기") { store.dismissAuthNotice(.keychainWriteFailed) }
+                Button(L10n.t("닫기")) { store.dismissAuthNotice(.keychainWriteFailed) }
                     .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
             }
         }
@@ -637,8 +637,8 @@ struct ConnectView: View {
         VStack(alignment: .leading, spacing: 16) {
             ACENTProjectWordmark(capHeight: 12)
                 .padding(.bottom, 8)
-            Text("저장소와 프로젝트를 한 창에서").font(fonts.title)
-            Text("저장한 이슈와 댓글, 프로젝트 상태는 GitHub에 반영됩니다.")
+            Text(L10n.t("저장소와 프로젝트를 한 창에서")).font(fonts.title)
+            Text(L10n.t("저장한 이슈와 댓글, 프로젝트 상태는 GitHub에 반영됩니다."))
                 .foregroundStyle(Theme.fgMuted)
             if !message.isEmpty { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning) }
             AuthSettings()
@@ -679,70 +679,70 @@ struct AuthSettings: View {
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(accountDisplayName).font(fonts.headline)
-                            Text("@\(store.login) · \(store.authLabel)").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                            Text("@\(store.login) · \(L10n.t(store.authLabel))").font(fonts.caption).foregroundStyle(Theme.fgMuted)
                         }
                         Spacer()
-                        Button("로그아웃", role: .destructive) {
+                        Button(L10n.t("로그아웃"), role: .destructive) {
                             if store.authSource == .pat { confirmingLogout = true }
                             else { Task { await store.logout() } }
                         }
                         .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
-                        .confirmationDialog("PAT 토큰을 지울까요?", isPresented: $confirmingLogout) {
-                            Button("토큰도 지우기", role: .destructive) { Task { await store.logout(deletePATToken: true) } }
-                            Button("연결만 끊기") { Task { await store.logout() } }
-                            Button("취소", role: .cancel) {}
+                        .confirmationDialog(L10n.t("PAT 토큰을 지울까요?"), isPresented: $confirmingLogout) {
+                            Button(L10n.t("토큰도 지우기"), role: .destructive) { Task { await store.logout(deletePATToken: true) } }
+                            Button(L10n.t("연결만 끊기")) { Task { await store.logout() } }
+                            Button(L10n.t("취소"), role: .cancel) {}
                         } message: {
-                            Text("키체인에 저장한 PAT도 함께 지울 수 있습니다. 지우지 않으면 다른 로그인 방법에서 다시 사용할 수 있습니다.")
+                            Text(L10n.t("키체인에 저장한 PAT도 함께 지울 수 있습니다. 지우지 않으면 다른 로그인 방법에서 다시 사용할 수 있습니다."))
                         }
                     }
                     if store.authSource == .github {
                         HStack {
-                            Text("GitHub 설정에서 이 앱의 권한을 취소할 수 있습니다.").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                            Text(L10n.t("GitHub 설정에서 이 앱의 권한을 취소할 수 있습니다.")).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                             Spacer()
-                            Button("권한 취소 페이지 열기") { openURL(URL(string: "https://github.com/settings/applications")!) }
+                            Button(L10n.t("권한 취소 페이지 열기")) { openURL(URL(string: "https://github.com/settings/applications")!) }
                                 .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
                         }
                     }
                     if let scopes = store.scopes {
-                        LabeledContent("토큰 스코프") { Text(scopes.isEmpty ? "없음" : scopes.joined(separator: ", ")) }
+                        LabeledContent(L10n.t("토큰 스코프")) { Text(scopes.isEmpty ? L10n.t("없음") : scopes.joined(separator: ", ")) }
                     }
                     if !store.hasProjectScope && store.authLabel == "gh 로그인" {
-                        Text("프로젝트를 읽으려면 터미널에서 다음 명령을 실행한 후 다시 연결하세요.")
+                        Text(L10n.t("프로젝트를 읽으려면 터미널에서 다음 명령을 실행한 후 다시 연결하세요."))
                         HStack {
                             Text("gh auth refresh -s read:project").font(.system(size: fonts.points, design: .monospaced)).textSelection(.enabled)
-                            Button("복사") { store.copy("gh auth refresh -s read:project") }
+                            Button(L10n.t("복사")) { store.copy("gh auth refresh -s read:project") }
                         }
                     }
-                    Button("다시 연결") { Task { await store.connect() } }
+                    Button(L10n.t("다시 연결")) { Task { await store.connect() } }
                         .disabled(store.signIn.busy)
                 }
             }
 
             if !store.ignoredWarningOrganizations.isEmpty {
-                Section("무시한 조직 경고") {
+                Section(L10n.t("무시한 조직 경고")) {
                     ForEach(Array(store.ignoredWarningOrganizations).sorted(), id: \.self) { organization in
                         HStack {
                             Text(organization)
                             Spacer()
-                            Button("되돌리기") { store.restoreIgnoredOrganization(organization) }
+                            Button(L10n.t("되돌리기")) { store.restoreIgnoredOrganization(organization) }
                                 .buttonStyle(ACENTLinkButtonStyle())
                         }
                     }
-                    Button("모두 되돌리기") { store.restoreIgnoredOrganizations() }
+                    Button(L10n.t("모두 되돌리기")) { store.restoreIgnoredOrganizations() }
                 }
             }
 
             if !store.hiddenSidebarProjects.isEmpty {
-                Section("숨긴 프로젝트") {
+                Section(L10n.t("숨긴 프로젝트")) {
                     ForEach(store.hiddenSidebarProjects) { project in
                         HStack {
                             Text(project.title)
                             Spacer()
-                            Button("사이드바에 다시 표시") { store.unhideSidebarProject(project.id) }
+                            Button(L10n.t("사이드바에 다시 표시")) { store.unhideSidebarProject(project.id) }
                                 .buttonStyle(ACENTLinkButtonStyle())
                         }
                     }
-                    Button("모두 다시 표시") { store.unhideAllSidebarProjects() }
+                    Button(L10n.t("모두 다시 표시")) { store.unhideAllSidebarProjects() }
                 }
             }
 
@@ -750,22 +750,25 @@ struct AuthSettings: View {
                 switch store.signIn {
                 case .requesting:
                     HStack {
-                        ProgressView("인증 코드를 요청하는 중").controlSize(.small)
+                        ProgressView(L10n.t("인증 코드를 요청하는 중")).controlSize(.small)
                         Spacer()
-                        Button("취소") { store.cancelGitHubLogin() }
+                        Button(L10n.t("취소")) { store.cancelGitHubLogin() }
                     }
                 case .waiting(let prompt):
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("GitHub에 아래 코드를 입력하고 앱 이름이 ‘\(AppIdentity.githubAppName)’인지 확인한 뒤 승인하세요. 코드는 다른 사람에게 보내지 마세요.")
+                        Text(L10n.deviceCodePrompt(AppIdentity.githubAppName))
                             .fixedSize(horizontal: false, vertical: true)
                         HStack {
                             Text(prompt.code).font(.system(size: fonts.points + 8, weight: .semibold, design: .monospaced))
                                 .tracking(2).textSelection(.enabled)
                             Spacer()
-                            Text("만료 \(prompt.expires, style: .time)").foregroundStyle(Theme.fgMuted)
-                            Button("복사") { store.copyDeviceCode(prompt) }
+                            HStack(spacing: 4) {
+                                Text(L10n.t("만료"))
+                                Text(prompt.expires, style: .time)
+                            }.foregroundStyle(Theme.fgMuted)
+                            Button(L10n.t("복사")) { store.copyDeviceCode(prompt) }
                                 .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
-                                .help("인증 코드를 클립보드에 복사합니다.")
+                                .help(L10n.t("인증 코드를 클립보드에 복사합니다."))
                         }
                         .padding(12)
                         .background(Theme.bgGrayTint, in: RoundedRectangle(cornerRadius: Radius.md))
@@ -773,14 +776,14 @@ struct AuthSettings: View {
                             Button {
                                 store.openGitHubVerification(for: prompt) { openURL($0) }
                             } label: {
-                                Label("GitHub에서 코드 입력", systemImage: "arrow.up.right.square")
+                                Label(L10n.t("GitHub에서 코드 입력"), systemImage: "arrow.up.right.square")
                             }
                             .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
                             .controlSize(.large)
-                            Button("취소") { store.cancelGitHubLogin() }
+                            Button(L10n.t("취소")) { store.cancelGitHubLogin() }
                         }
                         if let copied = store.deviceCodeCopied {
-                            Label(copied ? "코드를 복사했습니다." : "자동 복사에 실패했습니다. 위 코드를 직접 복사해 주세요.",
+                            Label(copied ? L10n.t("코드를 복사했습니다.") : L10n.t("자동 복사에 실패했습니다. 위 코드를 직접 복사해 주세요."),
                                   systemImage: copied ? "checkmark.circle" : "exclamationmark.triangle")
                                 .font(fonts.callout)
                                 .foregroundStyle(copied ? Theme.success : Theme.warning)
@@ -790,17 +793,17 @@ struct AuthSettings: View {
                             .font(fonts.caption).foregroundStyle(Theme.fgMuted).textSelection(.enabled)
                     }
                 case .verifying:
-                    ProgressView("GitHub 계정 확인 중").controlSize(.small)
+                    ProgressView(L10n.t("GitHub 계정 확인 중")).controlSize(.small)
                 case .idle, .failed:
                     if store.canRetryConnection {
-                        Button("다시 연결") { Task { await store.connect() } }
+                        Button(L10n.t("다시 연결")) { Task { await store.connect() } }
                     }
                     if store.auth == .ready {
-                        Button("다른 계정으로 로그인") { Task { await store.switchGitHubAccount() } }
+                        Button(L10n.t("다른 계정으로 로그인")) { Task { await store.switchGitHubAccount() } }
                             .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
                     } else {
                         Button { store.startGitHubLogin() } label: {
-                            Label("GitHub로 로그인", systemImage: "person.crop.circle")
+                            Label(L10n.t("GitHub로 로그인"), systemImage: "person.crop.circle")
                                 .font(fonts.headline)
                                 .frame(maxWidth: .infinity)
                         }
@@ -819,30 +822,30 @@ struct AuthSettings: View {
             }
 
             Section {
-                DisclosureGroup("다른 로그인 방법", isExpanded: $showOptions) {
+                DisclosureGroup(L10n.t("다른 로그인 방법"), isExpanded: $showOptions) {
                     VStack(alignment: .leading, spacing: 10) {
                         if Auth.ghExecutable() != nil {
-                            Button("gh CLI 로그인") { Task { await store.useAlternative(.gh) } }
+                            Button(L10n.t("gh CLI 로그인")) { Task { await store.useAlternative(.gh) } }
                         } else {
-                            Text("gh CLI가 설치되어 있지 않습니다.").foregroundStyle(Theme.fgMuted)
+                            Text(L10n.t("gh CLI가 설치되어 있지 않습니다.")).foregroundStyle(Theme.fgMuted)
                         }
                         RuleLine()
-                        Text("개인 액세스 토큰(PAT)").font(fonts.callout.weight(.semibold))
-                        SecureField("ghp_… 또는 github_pat_…", text: $pat)
+                        Text(L10n.t("개인 액세스 토큰(PAT)")).font(fonts.callout.weight(.semibold))
+                        SecureField(L10n.t("ghp_… 또는 github_pat_…"), text: $pat)
                             .labelsHidden()
                             .acentField()
-                            .accessibilityLabel("개인 액세스 토큰(PAT)")
+                            .accessibilityLabel(L10n.t("개인 액세스 토큰(PAT)"))
                         HStack {
-                            Button("키체인에 저장하고 연결") {
+                            Button(L10n.t("키체인에 저장하고 연결")) {
                                 let value = pat
                                 pat = ""
                                 Task { await store.useAlternative(.pat, newPAT: value) }
                             }
                             .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
                             .disabled(pat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            Button("저장한 토큰 사용") { Task { await store.useAlternative(.pat) } }
+                            Button(L10n.t("저장한 토큰 사용")) { Task { await store.useAlternative(.pat) } }
                             Spacer()
-                            Button("삭제", role: .destructive) { Auth.deletePAT() }
+                            Button(L10n.t("삭제"), role: .destructive) { Auth.deletePAT() }
                         }
                     }
                     .padding(.top, 6)
@@ -850,9 +853,9 @@ struct AuthSettings: View {
                 .disabled(store.signIn.busy || store.auth == .checking)
             }
             TypographySettings()
-            LabeledContent("\(AppIdentity.name) 버전", value: AppVersion.current)
+            LabeledContent(L10n.appVersion(AppIdentity.name), value: AppVersion.current)
             if let commit = AppVersion.commit {
-                LabeledContent("빌드 커밋") { Text(commit).monospaced().textSelection(.enabled) }
+                LabeledContent(L10n.t("빌드 커밋")) { Text(commit).monospaced().textSelection(.enabled) }
             }
         }
         .formStyle(.grouped)

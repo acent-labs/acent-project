@@ -12,14 +12,14 @@ struct ReposView: View {
                 if let nwo = store.selectedRepo, let r = store.visibleRepos.first(where: { $0.nwo == nwo }) {
                     RepoDetailView(repo: r).id(r.nwo)
                 } else {
-                    ContentUnavailableView("저장소를 고르세요", systemImage: "books.vertical",
-                                           description: Text("왼쪽에서 저장소를 고르면 PR·이슈·CI가 여기에 나옵니다."))
+                    ContentUnavailableView(L10n.t("저장소를 고르세요"), systemImage: "books.vertical",
+                                           description: Text(L10n.t("왼쪽에서 저장소를 고르면 PR·이슈·CI가 여기에 나옵니다.")))
                 }
             }
             .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle("저장소")
-        .navigationSubtitle(store.repos == nil ? "" : "개인·조직 \(store.visibleRepos.count)개")
+        .navigationTitle(L10n.t("저장소"))
+        .navigationSubtitle(store.repos == nil ? "" : L10n.personalOrgRepos(store.visibleRepos.count))
     }
 }
 
@@ -67,15 +67,15 @@ struct RepoListView: View {
 
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                SearchField("이름, 설명, 토픽, 언어로 찾기", text: $query)
+                SearchField(L10n.t("이름, 설명, 토픽, 언어로 찾기"), text: $query)
                 WrapLayout(spacing: 6) {
-                    DeskMenu(title: "소유자", selection: $owner, options: [("", "모든 소유자")] + owners.map { ($0, $0) })
-                    DeskMenu(title: "공개 범위", selection: $visibility, options: Visibility.allCases.map { ($0, $0.rawValue) })
-                    DeskMenu(title: "정렬", selection: $sort, options: RepoSort.allCases.map { ($0, $0.rawValue) })
+                    DeskMenu(title: L10n.t("소유자"), selection: $owner, options: [("", L10n.t("모든 소유자"))] + owners.map { ($0, $0) })
+                    DeskMenu(title: L10n.t("공개 범위"), selection: $visibility, options: Visibility.allCases.map { ($0, L10n.t($0.rawValue)) })
+                    DeskMenu(title: L10n.t("정렬"), selection: $sort, options: RepoSort.allCases.map { ($0, L10n.t($0.rawValue)) })
                 }
                 HStack(spacing: 6) {
-                    Toggle("즐겨찾기만", isOn: $favOnly)
-                    Toggle("보관됨 포함", isOn: $showArchived)
+                    Toggle(L10n.t("즐겨찾기만"), isOn: $favOnly)
+                    Toggle(L10n.t("보관됨 포함"), isOn: $showArchived)
                 }
                 .toggleStyle(ACENTChipToggleStyle())
                 RepoLoadNotice()
@@ -86,7 +86,7 @@ struct RepoListView: View {
 
             if store.repos == nil {
                 Spacer()
-                ProgressView("개인·조직 저장소를 불러오는 중").controlSize(.small)
+                ProgressView(L10n.t("개인·조직 저장소를 불러오는 중")).controlSize(.small)
                 Spacer()
             } else if let err = store.reposError, (store.repos ?? []).isEmpty {
                 Spacer()
@@ -95,7 +95,7 @@ struct RepoListView: View {
             } else {
                 let list = filtered
                 if list.isEmpty {
-                    ContentUnavailableView("조건에 맞는 저장소가 없습니다", systemImage: "magnifyingglass")
+                    ContentUnavailableView(L10n.t("조건에 맞는 저장소가 없습니다"), systemImage: "magnifyingglass")
                 } else {
                     List(list, id: \.nwo, selection: $store.selectedRepo) { r in
                         RepoListRow(repo: r)
@@ -120,21 +120,21 @@ struct RepoListRow: View {
                     .foregroundStyle(fav ? Theme.warning : Theme.fgMuted)
             }
             .buttonStyle(.plain)
-            .help(fav ? "즐겨찾기 해제" : "즐겨찾기 (이 Mac에만 저장)")
+            .help(fav ? L10n.t("즐겨찾기 해제") : L10n.t("즐겨찾기 (이 Mac에만 저장)"))
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text(repo.owner + "/").foregroundStyle(Theme.fgMuted)
                     Text(repo.name).fontWeight(.semibold)
-                    if repo.isPrivate { Chip(text: "비공개") }
-                    if repo.isArchived { Chip(text: "보관됨") }
+                    if repo.isPrivate { Chip(text: L10n.t("비공개")) }
+                    if repo.isArchived { Chip(text: L10n.t("보관됨")) }
                 }
                 .lineLimit(1)
                 HStack(spacing: 8) {
                     if repo.ci != nil { Dot(color: ciColor(repo.ci)).help(ciLabel(repo.ci)) }
                     if let l = repo.language { Text(l) }
-                    Text("이슈 \(repo.openIssues)")
+                    Text(L10n.issueCount(repo.openIssues))
                     Text("PR \(repo.openPRs)")
-                    if let p = repo.pushed { Text(Fmt.rel(p) + " 푸시") }
+                    if let p = repo.pushed { Text(Fmt.rel(p) + L10n.t(" 푸시")) }
                 }
                 .font(fonts.caption)
                 .foregroundStyle(Theme.fgMuted)
@@ -143,16 +143,16 @@ struct RepoListRow: View {
         .padding(.vertical, 3)
         .contextMenu {
             if let url = repo.url {
-                Button("GitHub에서 열기") { store.open(url) }
-                Button("링크 복사") { store.copy(url.absoluteString) }
-                Button("클론 URL 복사") { store.copy(url.absoluteString + ".git") }
+                Button(L10n.t("GitHub에서 열기")) { store.open(url) }
+                Button(L10n.t("링크 복사")) { store.copy(url.absoluteString) }
+                Button(L10n.t("클론 URL 복사")) { store.copy(url.absoluteString + ".git") }
             }
-            Button("이 저장소 이슈 보기") { store.openIssues(repo: repo.nwo) }
-            Button("Actions 열기") { store.open(URL(string: "https://github.com/\(repo.nwo)/actions")) }
+            Button(L10n.t("이 저장소 이슈 보기")) { store.openIssues(repo: repo.nwo) }
+            Button(L10n.t("Actions 열기")) { store.open(URL(string: "https://github.com/\(repo.nwo)/actions")) }
             Divider()
-            Button("새 이슈 만들기") { store.requestNewIssue(repo: repo.nwo) }
+            Button(L10n.t("새 이슈 만들기")) { store.requestNewIssue(repo: repo.nwo) }
                 .disabled(repo.isArchived || !repo.canCreateIssue)
-            Button(store.favorites.contains(repo.nwo) ? "즐겨찾기 해제" : "즐겨찾기") { store.toggleFavorite(repo.nwo) }
+            Button(store.favorites.contains(repo.nwo) ? L10n.t("즐겨찾기 해제") : L10n.t("즐겨찾기")) { store.toggleFavorite(repo.nwo) }
         }
     }
 }
@@ -181,32 +181,32 @@ struct RepoDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Text(repo.nwo).font(fonts.title).textSelection(.enabled)
-                    if repo.isPrivate { Chip(text: "비공개") }
-                    if repo.isFork { Chip(text: "포크") }
-                    if repo.isArchived { Chip(text: "보관됨") }
+                    if repo.isPrivate { Chip(text: L10n.t("비공개")) }
+                    if repo.isFork { Chip(text: L10n.t("포크")) }
+                    if repo.isArchived { Chip(text: L10n.t("보관됨")) }
                     CIChip(state: repo.ci)
                     ForEach(repo.topics.prefix(4), id: \.self) { Chip(text: $0) }
                 }
-                Text(repo.desc.isEmpty ? "설명 없음" : repo.desc)
+                Text(repo.desc.isEmpty ? L10n.t("설명 없음") : repo.desc)
                     .foregroundStyle(repo.desc.isEmpty ? Theme.fgMuted : Theme.fg)
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 6), spacing: 8) {
-                    stat("\(work?.prTotal ?? repo.openPRs)", "열린 PR")
-                    stat("\(work?.issueTotal ?? repo.openIssues)", "열린 이슈")
-                    stat(repo.branch ?? "–", "기본 브랜치")
-                    stat(repo.language ?? "–", "언어")
-                    stat("\(repo.stars)", "스타")
-                    stat(repo.pushed.map { Fmt.rel($0) } ?? "–", "최근 푸시")
+                    stat("\(work?.prTotal ?? repo.openPRs)", L10n.t("열린 PR"))
+                    stat("\(work?.issueTotal ?? repo.openIssues)", L10n.t("열린 이슈"))
+                    stat(repo.branch ?? "–", L10n.t("기본 브랜치"))
+                    stat(repo.language ?? "–", L10n.t("언어"))
+                    stat("\(repo.stars)", L10n.t("스타"))
+                    stat(repo.pushed.map { Fmt.rel($0) } ?? "–", L10n.t("최근 푸시"))
                 }
 
                 HStack(spacing: 8) {
-                    Button("GitHub에서 열기") { store.open(repo.url) }.buttonStyle(ACENTButtonStyle(.accent, size: .sm))
-                    Button("클론 URL 복사") { store.copy((repo.url?.absoluteString ?? "") + ".git") }
-                    Button("이슈 보기") { store.openIssues(repo: repo.nwo) }
-                    Button("연결된 프로젝트 \(linkedProjects.count)") { tab = .projects }
+                    Button(L10n.t("GitHub에서 열기")) { store.open(repo.url) }.buttonStyle(ACENTButtonStyle(.accent, size: .sm))
+                    Button(L10n.t("클론 URL 복사")) { store.copy((repo.url?.absoluteString ?? "") + ".git") }
+                    Button(L10n.t("이슈 보기")) { store.openIssues(repo: repo.nwo) }
+                    Button(L10n.linkedProjects(linkedProjects.count)) { tab = .projects }
                 }
 
-                DeskSegments(title: "보기", selection: $tab, options: RepoTab.allCases.map { ($0, $0.rawValue) })
+                DeskSegments(title: L10n.t("보기"), selection: $tab, options: RepoTab.allCases.map { ($0, L10n.t($0.rawValue)) })
 
                 switch tab {
                 case .work: workTab
@@ -261,29 +261,29 @@ struct RepoDetailView: View {
         } else if let work {
             Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 14) {
                 GridRow {
-                    Panel(title: "열린 PR \(work.prTotal)") {
-                        if work.prs.isEmpty { EmptyLine(text: "열린 PR이 없습니다") }
+                    Panel(title: L10n.openPRCount(work.prTotal)) {
+                        if work.prs.isEmpty { EmptyLine(text: L10n.t("열린 PR이 없습니다")) }
                         ForEach(work.prs) { w in PanelDivider(); WorkRow(work: w, showRepo: false, repository: repo.nwo) }
                     }
-                    Panel(title: "열린 이슈 \(work.issueTotal)") {
-                        if work.issues.isEmpty { EmptyLine(text: "열린 이슈가 없습니다") }
+                    Panel(title: L10n.openIssueCount(work.issueTotal)) {
+                        if work.issues.isEmpty { EmptyLine(text: L10n.t("열린 이슈가 없습니다")) }
                         ForEach(work.issues) { w in PanelDivider(); WorkRow(work: w, showRepo: false, repository: repo.nwo) }
                     }
                 }
             }
             ciTab(limit: 3)
         } else {
-            LoadingLine(text: "PR·이슈를 불러오는 중")
+            LoadingLine(text: L10n.t("PR·이슈를 불러오는 중"))
         }
     }
 
     @ViewBuilder
     private func ciTab(limit: Int?) -> some View {
-        Panel(title: limit == nil ? "GitHub Actions 실행 기록" : "최근 CI 실행 (GitHub Actions)") {
+        Panel(title: limit == nil ? L10n.t("GitHub Actions 실행 기록") : L10n.t("최근 CI 실행 (GitHub Actions)")) {
             if let runsError {
                 EmptyLine(text: runsError)
             } else if let runs {
-                if runs.isEmpty { EmptyLine(text: "GitHub Actions 실행 기록이 없습니다") }
+                if runs.isEmpty { EmptyLine(text: L10n.t("GitHub Actions 실행 기록이 없습니다")) }
                 ForEach(limit.map { Array(runs.prefix($0)) } ?? runs) { r in
                     PanelDivider()
                     if let actions = store.workflows {
@@ -292,20 +292,20 @@ struct RepoDetailView: View {
                 }
                 if let limit, runs.count > limit {
                     PanelDivider()
-                    Button("CI 탭에서 전체 보기") { tab = .ci }
+                    Button(L10n.t("CI 탭에서 전체 보기")) { tab = .ci }
                         .buttonStyle(ACENTLinkButtonStyle())
                         .padding(.horizontal, 12).padding(.vertical, 8)
                 }
             } else {
-                LoadingLine(text: "실행 기록을 불러오는 중")
+                LoadingLine(text: L10n.t("실행 기록을 불러오는 중"))
             }
         }
     }
 
     @ViewBuilder
     private var projectsTab: some View {
-        Panel(title: "이 저장소가 연결된 프로젝트", count: "\(linkedProjects.count)") {
-            if linkedProjects.isEmpty { EmptyLine(text: "연결된 프로젝트가 없습니다") }
+        Panel(title: L10n.t("이 저장소가 연결된 프로젝트"), count: "\(linkedProjects.count)") {
+            if linkedProjects.isEmpty { EmptyLine(text: L10n.t("연결된 프로젝트가 없습니다")) }
             ForEach(linkedProjects) { p in
                 PanelDivider()
                 Button { store.section = .project(p.id) } label: {
@@ -314,7 +314,7 @@ struct RepoDetailView: View {
                         Text(p.title)
                         Text(p.owner).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                         Spacer()
-                        Text("항목 \(p.itemCount)").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                        Text(L10n.itemCount(p.itemCount)).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                     }
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .contentShape(Rectangle())
@@ -342,9 +342,9 @@ struct RunRow: View {
                     HStack(spacing: 9) {
                         Dot(color: ciColor(run.stateForDot))
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("\(run.name ?? original.name ?? "워크플로") #\(run.run_number) · \(run.display_title ?? original.display_title ?? run.event ?? "Actions")")
+                            Text("\(run.name ?? original.name ?? L10n.t("워크플로")) #\(run.run_number) · \(run.display_title ?? original.display_title ?? run.event ?? "Actions")")
                                 .lineLimit(1)
-                            Text(["\(run.head_branch ?? original.head_branch ?? "–")", String(run.head_sha.prefix(8)), "\(run.run_attempt)차", Fmt.rel(Fmt.date(run.updated_at))].filter { !$0.isEmpty }.joined(separator: " · "))
+                            Text(["\(run.head_branch ?? original.head_branch ?? "–")", String(run.head_sha.prefix(8)), L10n.attempt(run.run_attempt), Fmt.rel(Fmt.date(run.updated_at))].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(fonts.caption).foregroundStyle(Theme.fgMuted).lineLimit(1)
                         }
                         Spacer()
@@ -353,17 +353,17 @@ struct RunRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("GitHub에서 실행 기록 열기")
+                .help(L10n.t("GitHub에서 실행 기록 열기"))
                 if busy { ProgressView().controlSize(.small) }
                 if run.canRetry {
-                    Button("실패 작업 재실행") { confirmation = run }
+                    Button(L10n.t("실패 작업 재실행")) { confirmation = run }
                         .controlSize(.small)
                         .disabled(!actions.canRetry(run, repo: repo))
                 }
                 Button { Task { await actions.refresh(run, repo: repo) } } label: {
                     Image(systemName: "arrow.clockwise")
                 }
-                .buttonStyle(ACENTIconButtonStyle()).disabled(busy).help("실행 상태 다시 조회")
+                .buttonStyle(ACENTIconButtonStyle()).disabled(busy).help(L10n.t("실행 상태 다시 조회"))
             }
             if let message = actions.messages[run.id] {
                 Text(message).font(fonts.caption).foregroundStyle(Theme.fgMuted)
@@ -391,12 +391,12 @@ struct RunRow: View {
             }
         }
         .alert(item: $confirmation) { snapshot in
-            let title = "\(snapshot.name ?? "워크플로") #\(snapshot.run_number)"
-            let text = "\(repo) · \(snapshot.head_branch ?? "–")\n\(title) · \(snapshot.run_attempt)차\n\(snapshot.head_sha)\n\n실패한 작업과 그에 의존하는 작업을 다시 실행합니다. 실행 시간과 비용이 발생할 수 있습니다."
-            return Alert(title: Text("실패한 작업을 다시 실행할까요?"), message: Text(text),
-                         primaryButton: .default(Text("재실행")) {
+            let title = "\(snapshot.name ?? L10n.t("워크플로")) #\(snapshot.run_number)"
+            let text = L10n.retryConfirmBody(repo: repo, branch: snapshot.head_branch ?? "–", title: title, attempt: snapshot.run_attempt, sha: snapshot.head_sha)
+            return Alert(title: Text(L10n.t("실패한 작업을 다시 실행할까요?")), message: Text(text),
+                         primaryButton: .default(Text(L10n.t("재실행"))) {
                              Task { await actions.retry(snapshot, repo: repo) }
-                         }, secondaryButton: .cancel(Text("취소")))
+                         }, secondaryButton: .cancel(Text(L10n.t("취소"))))
         }
         .task(id: run.run_attempt) {
             guard actions.messages[run.id] != nil, run.status != "completed" else { return }

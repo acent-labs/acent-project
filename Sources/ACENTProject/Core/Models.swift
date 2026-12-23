@@ -128,7 +128,7 @@ struct RepoSlot: Decodable {
             failure = nil
         } catch {
             value = nil
-            let name = (try? container.decode(NWONode.self))?.nameWithOwner ?? "이름 모를 저장소"
+            let name = (try? container.decode(NWONode.self))?.nameWithOwner ?? L10n.t("이름 모를 저장소")
             failure = "\(name) · \(Self.describe(error, below: decoder.codingPath.count))"
         }
     }
@@ -136,13 +136,13 @@ struct RepoSlot: Decodable {
     private static func describe(_ error: Error, below depth: Int) -> String {
         func path(_ keys: [CodingKey]) -> String {
             let parts = keys.dropFirst(depth).map { $0.intValue.map { "[\($0)]" } ?? $0.stringValue }
-            return parts.isEmpty ? "응답" : parts.joined(separator: ".")
+            return parts.isEmpty ? L10n.t("응답") : parts.joined(separator: ".")
         }
         switch error as? DecodingError {
-        case let .keyNotFound(key, context)?: return "\(path(context.codingPath + [key])) 없음"
-        case let .valueNotFound(_, context)?: return "\(path(context.codingPath)) 값 없음"
-        case let .typeMismatch(_, context)?: return "\(path(context.codingPath)) 형식 다름"
-        case let .dataCorrupted(context)?: return "\(path(context.codingPath)) 읽을 수 없음"
+        case let .keyNotFound(key, context)?: return L10n.missingKey(path(context.codingPath + [key]))
+        case let .valueNotFound(_, context)?: return L10n.missingValue(path(context.codingPath))
+        case let .typeMismatch(_, context)?: return L10n.typeMismatch(path(context.codingPath))
+        case let .dataCorrupted(context)?: return L10n.unreadable(path(context.codingPath))
         default: return error.localizedDescription
         }
     }
@@ -369,10 +369,10 @@ enum WorkKind: String, Hashable {
 
     var label: String {
         switch self {
-        case .issue: return "이슈"
+        case .issue: return L10n.t("이슈")
         case .pr: return "PR"
-        case .draft: return "메모"
-        case .hidden: return "항목"
+        case .draft: return L10n.t("메모")
+        case .hidden: return L10n.t("항목")
         }
     }
 }
@@ -545,11 +545,11 @@ struct PItem: Identifiable, Hashable {
         } else {
             let title: String
             switch n.type {
-            case "REDACTED": title = "접근이 제한된 카드"
-            case "PULL_REQUEST": title = "PR 내용을 확인할 수 없습니다"
-            case "ISSUE": title = "이슈 내용을 확인할 수 없습니다"
-            case "DRAFT_ISSUE": title = "초안 내용을 확인할 수 없습니다"
-            default: title = "카드 내용을 확인할 수 없습니다"
+            case "REDACTED": title = L10n.t("접근이 제한된 카드")
+            case "PULL_REQUEST": title = L10n.t("PR 내용을 확인할 수 없습니다")
+            case "ISSUE": title = L10n.t("이슈 내용을 확인할 수 없습니다")
+            case "DRAFT_ISSUE": title = L10n.t("초안 내용을 확인할 수 없습니다")
+            default: title = L10n.t("카드 내용을 확인할 수 없습니다")
             }
             work = Work(placeholder: n.id, title: title, kind: .hidden)
         }

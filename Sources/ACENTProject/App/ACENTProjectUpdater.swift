@@ -72,7 +72,7 @@ final class ACENTProjectUpdater: NSObject, ObservableObject, SPUUpdaterDelegate,
                   version: item.displayVersionString, archiveURL: url.absoluteString, length: item.contentLength)
         else {
             throw NSError(domain: UpdatePolicy.bundleID, code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "업데이트 버전이나 다운로드 주소를 확인할 수 없어 중단했습니다."
+                NSLocalizedDescriptionKey: L10n.t("업데이트 버전이나 다운로드 주소를 확인할 수 없어 중단했습니다.")
             ])
         }
     }

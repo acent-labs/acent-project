@@ -11,22 +11,22 @@ struct RelationBadges: View {
         if summary.hasLinks {
             HStack(spacing: 9) {
                 if open && counts.blockedBy > 0 {
-                    Label("막힘 \(counts.blockedBy)", systemImage: "exclamationmark.octagon")
+                    Label(L10n.blockedCount(counts.blockedBy), systemImage: "exclamationmark.octagon")
                         .foregroundStyle(Theme.danger)
                 }
                 if progress.total > 0 {
-                    Label("하위 \(progress.completed)/\(progress.total)", systemImage: "list.bullet.indent")
-                        .help("하위 이슈 \(progress.percentCompleted)% 완료")
+                    Label(L10n.subIssueProgress(progress.completed, progress.total), systemImage: "list.bullet.indent")
+                        .help(L10n.subIssuePercent(progress.percentCompleted))
                 }
                 if counts.totalBlocking > 0 {
-                    Label("후속 \(counts.totalBlocking)", systemImage: "arrow.right")
+                    Label(L10n.blockingCount(counts.totalBlocking), systemImage: "arrow.right")
                 }
                 if let parent = summary.parent {
                     Label("#\(parent.number)", systemImage: "arrow.turn.up.left")
-                        .help("상위 이슈 \(parent.repository.nameWithOwner)#\(parent.number)")
+                        .help(L10n.parentHelp("\(parent.repository.nameWithOwner)#\(parent.number)"))
                 }
                 if counts.totalBlockedBy > 0 && (!open || counts.blockedBy == 0) {
-                    Text("선행 \(counts.totalBlockedBy)")
+                    Text(L10n.blockedByCount(counts.totalBlockedBy))
                 }
             }
             .font(fonts.caption.weight(.semibold)).foregroundStyle(Theme.fgMuted).lineLimit(1)
@@ -56,7 +56,7 @@ struct IssueRelationsView: View {
                         Image(systemName: "arrow.clockwise")
                     }
                     .buttonStyle(ACENTIconButtonStyle())
-                    .help("계층과 의존성 다시 조회").disabled(links.saving || links.loading)
+                    .help(L10n.t("계층과 의존성 다시 조회")).disabled(links.saving || links.loading)
                 }
                 if let problem = links.problem {
                     Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.danger)
@@ -64,9 +64,9 @@ struct IssueRelationsView: View {
                 } else if let notice = links.notice {
                     Label(notice, systemImage: "checkmark.circle").foregroundStyle(Theme.success).font(fonts.callout)
                 }
-                if links.loading { ProgressView("관계 확인 중").controlSize(.small) }
+                if links.loading { ProgressView(L10n.t("관계 확인 중")).controlSize(.small) }
                 if let value = links.groups.values.first?.issue, !value.canManage {
-                    Label(value.repository.isArchived ? "보관된 저장소 · 읽기 전용" : "읽기 전용 · 관계를 변경하려면 Triage 이상 권한이 필요합니다.", systemImage: "lock")
+                    Label(value.repository.isArchived ? L10n.t("보관된 저장소 · 읽기 전용") : L10n.t("읽기 전용 · 관계를 변경하려면 Triage 이상 권한이 필요합니다."), systemImage: "lock")
                         .font(fonts.callout).foregroundStyle(Theme.fgMuted)
                 }
                 ForEach(RelationKind.allCases) { kind in
@@ -74,15 +74,15 @@ struct IssueRelationsView: View {
                         section(kind, group)
                     } else if kind != .parent, let error = links.errors[kind] {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(kind == .child ? "상위·하위 이슈" : kind.rawValue).font(fonts.headline)
+                            Text(kind == .child ? L10n.t("상위·하위 이슈") : L10n.t(kind.rawValue)).font(fonts.headline)
                             Label(error, systemImage: "exclamationmark.triangle")
                                 .font(fonts.callout).foregroundStyle(Theme.danger).textSelection(.enabled)
-                            Button("다시 조회") { Task { await links.load(issue.id) } }
+                            Button(L10n.t("다시 조회")) { Task { await links.load(issue.id) } }
                                 .buttonStyle(ACENTLinkButtonStyle()).disabled(links.loading || links.saving)
                         }
                     }
                 }
-                Text("선행 이슈가 열려 있으면 작업이 막힙니다. 관계를 해제해도 원본 이슈는 삭제되지 않습니다.")
+                Text(L10n.t("선행 이슈가 열려 있으면 작업이 막힙니다. 관계를 해제해도 원본 이슈는 삭제되지 않습니다."))
                     .font(fonts.caption).foregroundStyle(Theme.fgMuted)
             }
             .padding(16)
@@ -99,11 +99,11 @@ struct IssueRelationsView: View {
             }
         }
         .alert(item: $removing) { change in
-            Alert(title: Text("이 관계를 해제할까요?"),
-                  message: Text(change.description + "\n\n두 이슈는 그대로 유지됩니다."),
-                  primaryButton: .destructive(Text("연결 해제")) {
+            Alert(title: Text(L10n.t("이 관계를 해제할까요?")),
+                  message: Text(change.description + L10n.t("\n\n두 이슈는 그대로 유지됩니다.")),
+                  primaryButton: .destructive(Text(L10n.t("연결 해제"))) {
                       Task { await links.submit(change) }
-                  }, secondaryButton: .cancel(Text("취소")))
+                  }, secondaryButton: .cancel(Text(L10n.t("취소"))))
         }
     }
 
@@ -114,48 +114,48 @@ struct IssueRelationsView: View {
         return VStack(alignment: .leading, spacing: 8) {
             RuleLine()
             HStack {
-                Text(kind.rawValue).font(fonts.headline)
+                Text(L10n.t(kind.rawValue)).font(fonts.headline)
                 if kind != .parent { Text("\(items.count)").foregroundStyle(Theme.fgMuted).monospacedDigit() }
                 Spacer()
                 if canEdit && !atLimit && (kind != .parent || items.isEmpty) {
                     if kind == .child {
-                        Button("새 하위 이슈") {
+                        Button(L10n.t("새 하위 이슈")) {
                             desk.newRepository = issue.repo
                             desk.saveError = nil
                             creating = true
                         }
                     }
-                    Button(kind == .child ? "기존 이슈 연결" : "연결") { adding = kind }
+                    Button(kind == .child ? L10n.t("기존 이슈 연결") : L10n.t("연결")) { adding = kind }
                 }
             }
             if let warning = group.warning, kind != .parent {
-                Label(warning + " 이 영역은 읽기 전용입니다.", systemImage: "exclamationmark.triangle")
+                Label(warning + L10n.t(" 이 영역은 읽기 전용입니다."), systemImage: "exclamationmark.triangle")
                     .font(fonts.caption).foregroundStyle(Theme.warning)
             }
             if kind == .child, let progress = group.issue.subIssuesSummary, progress.total > 0 {
                 HStack(spacing: 10) {
                     ProgressView(value: Double(progress.completed), total: Double(progress.total)).tint(Theme.success)
-                    Text("\(progress.completed)/\(progress.total) 완료 · \(progress.percentCompleted)%")
+                    Text(L10n.progressLine(progress.completed, progress.total, progress.percentCompleted))
                         .font(fonts.caption).monospacedDigit()
                 }
-                if atLimit { Text("하위 이슈는 최대 100개입니다.").font(fonts.caption).foregroundStyle(Theme.fgMuted) }
+                if atLimit { Text(L10n.t("하위 이슈는 최대 100개입니다.")).font(fonts.caption).foregroundStyle(Theme.fgMuted) }
             }
             if kind == .blockedBy, let counts = group.dependencies, counts.totalBlockedBy > 0 {
                 if counts.blockedBy > 0 {
-                    Label(issue.open ? "막힘 · 미완료 선행 이슈 \(counts.blockedBy)건" : "열린 선행 이슈 \(counts.blockedBy)건",
+                    Label(issue.open ? L10n.blockedOpen(counts.blockedBy) : L10n.openBlockers(counts.blockedBy),
                           systemImage: "exclamationmark.octagon")
                         .font(fonts.callout).foregroundStyle(issue.open ? Theme.danger : Theme.fgMuted)
                 } else {
-                    Label("선행 이슈가 모두 닫혔습니다.", systemImage: "checkmark.circle")
+                    Label(L10n.t("선행 이슈가 모두 닫혔습니다."), systemImage: "checkmark.circle")
                         .font(fonts.callout).foregroundStyle(Theme.success)
                 }
             }
             if kind == .blocking, let counts = group.dependencies, counts.totalBlocking > 0 {
-                Text(issue.open ? "이 작업을 기다리는 열린 이슈 \(counts.blocking)건" : "이 이슈가 닫혀 후속 작업을 막지 않습니다.")
+                Text(issue.open ? L10n.waitingIssues(counts.blocking) : L10n.t("이 이슈가 닫혀 후속 작업을 막지 않습니다."))
                     .font(fonts.callout).foregroundStyle(Theme.fgMuted)
             }
             if items.isEmpty {
-                Text(group.warning == nil ? kind.empty : "표시할 수 있는 관계를 확인하지 못했습니다.")
+                Text(group.warning == nil ? kind.empty : L10n.t("표시할 수 있는 관계를 확인하지 못했습니다."))
                     .font(fonts.callout).foregroundStyle(Theme.fgMuted)
             }
             ForEach(items) { target in
@@ -170,23 +170,23 @@ struct IssueRelationsView: View {
                         Menu {
                             if kind == .child, let index = items.firstIndex(where: { $0.id == target.id }) {
                                 if index > 0 {
-                                    Button("위로 이동") {
+                                    Button(L10n.t("위로 이동")) {
                                         changeOrder(group.issue, target, .before(items[index - 1].id))
                                     }
                                 }
                                 if index + 1 < items.count {
-                                    Button("아래로 이동") {
+                                    Button(L10n.t("아래로 이동")) {
                                         changeOrder(group.issue, target, .after(items[index + 1].id))
                                     }
                                 }
                             }
-                            Button("연결 해제", role: .destructive) {
+                            Button(L10n.t("연결 해제"), role: .destructive) {
                                 removing = RelationChange(source: group.issue, target: target, kind: kind, action: .remove)
                             }
                         } label: { Image(systemName: "ellipsis") }
-                        .menuIndicator(.hidden).fixedSize().help("\(target.reference) 관계 관리")
+                        .menuIndicator(.hidden).fixedSize().help(L10n.manageRelation(target.reference))
                     } else if !target.canManage || target.repository.isArchived {
-                        Image(systemName: "lock").foregroundStyle(Theme.fgMuted).help("대상 저장소 권한을 확인하세요.")
+                        Image(systemName: "lock").foregroundStyle(Theme.fgMuted).help(L10n.t("대상 저장소 권한을 확인하세요."))
                     }
                 }
             }
@@ -219,7 +219,7 @@ private struct RelationRow: View {
                     Text(issue.title).fontWeight(.semibold).lineLimit(2).multilineTextAlignment(.leading)
                     Text(issue.reference).font(fonts.caption).foregroundStyle(Theme.fgMuted).truncationMode(.middle).lineLimit(1)
                     if let progress = issue.subIssuesSummary, progress.total > 0 {
-                        Text("하위 \(progress.completed)/\(progress.total) 완료").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                        Text(L10n.subIssueDone(progress.completed, progress.total)).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                     }
                 }
             }
@@ -228,7 +228,7 @@ private struct RelationRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(desk.relations.saving || desk.saving)
-        .help("\(issue.reference) 상세 열기")
+        .help(L10n.openDetails(issue.reference))
     }
 }
 
@@ -248,14 +248,14 @@ private struct ChildBranch: View {
                     Button { expanded.toggle() } label: {
                         Image(systemName: expanded ? "chevron.down" : "chevron.right").frame(width: 14)
                     }
-                    .buttonStyle(.plain).help(expanded ? "하위 이슈 접기" : "하위 이슈 펼치기")
+                    .buttonStyle(.plain).help(expanded ? L10n.t("하위 이슈 접기") : L10n.t("하위 이슈 펼치기"))
                 }
                 RelationRow(desk: desk, issue: child)
             }
             if expanded {
                 VStack(alignment: .leading, spacing: 4) {
                     if path.contains(child.id) || path.count >= 8 {
-                        Text("계층이 깊거나 반복됩니다. 이슈를 열어 확인하세요.").font(fonts.caption)
+                        Text(L10n.t("계층이 깊거나 반복됩니다. 이슈를 열어 확인하세요.")).font(fonts.caption)
                     } else if let children {
                         if let warning = children.warning { Text(warning).foregroundStyle(Theme.warning) }
                         if children.items.isEmpty && children.warning == nil {
@@ -266,7 +266,7 @@ private struct ChildBranch: View {
                         }
                     } else if let error {
                         Text(error).font(fonts.caption).foregroundStyle(Theme.danger)
-                        Button("다시 조회") { Task { await load() } }.buttonStyle(ACENTLinkButtonStyle())
+                        Button(L10n.t("다시 조회")) { Task { await load() } }.buttonStyle(ACENTLinkButtonStyle())
                     } else {
                         ProgressView().controlSize(.mini).task { await load() }
                     }
@@ -305,14 +305,14 @@ private struct RelationPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("\(kind.rawValue) 연결").font(fonts.title)
+            Text(L10n.linkKind(L10n.t(kind.rawValue))).font(fonts.title)
             Text(source.reference + " · " + source.title).foregroundStyle(Theme.fgMuted).lineLimit(2)
             HStack {
-                TextField("#번호, 소유자/저장소#번호 또는 GitHub 이슈 URL", text: $query)
+                TextField(L10n.t("#번호, 소유자/저장소#번호 또는 GitHub 이슈 URL"), text: $query)
                     .acentField()
                     .onChange(of: query) { _, _ in target = nil; error = nil }
                     .onSubmit { resolve(query) }
-                Button("조회") { resolve(query) }.buttonStyle(ACENTButtonStyle(.ghost, size: .md)).disabled(query.isEmpty)
+                Button(L10n.t("조회")) { resolve(query) }.buttonStyle(ACENTButtonStyle(.ghost, size: .md)).disabled(query.isEmpty)
             }.disabled(loading)
             if let error { Text(error).foregroundStyle(Theme.danger).font(fonts.callout) }
             if loading {
@@ -323,9 +323,9 @@ private struct RelationPicker: View {
                     Label(target.title, systemImage: target.open ? "circle.circle" : "checkmark.circle")
                     Text(change.description).font(fonts.callout).textSelection(.enabled)
                     if (!target.canManage && kind.reversed) || target.repository.isArchived {
-                        Text("대상 저장소의 변경 권한이 없거나 보관된 저장소입니다.").foregroundStyle(Theme.warning)
+                        Text(L10n.t("대상 저장소의 변경 권한이 없거나 보관된 저장소입니다.")).foregroundStyle(Theme.warning)
                     }
-                    Button("GitHub에 연결") {
+                    Button(L10n.t("GitHub에 연결")) {
                         dismiss()
                         Task { await desk.relations.submit(change) }
                     }
@@ -335,11 +335,11 @@ private struct RelationPicker: View {
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.bgGrayTint, in: RoundedRectangle(cornerRadius: Radius.md))
             } else {
-                Text("불러온 이슈에서 선택하거나 번호와 URL로 직접 조회하세요.").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                Text(L10n.t("불러온 이슈에서 선택하거나 번호와 URL로 직접 조회하세요.")).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                 ScrollView {
                     LazyVStack(alignment: .leading) {
                         if candidates.isEmpty {
-                            Text("목록에 후보가 없습니다. 이슈 번호나 주소로 조회하세요.")
+                            Text(L10n.t("목록에 후보가 없습니다. 이슈 번호나 주소로 조회하세요."))
                                 .foregroundStyle(Theme.fgMuted)
                         }
                         ForEach(candidates) { row in
@@ -359,7 +359,7 @@ private struct RelationPicker: View {
             Spacer(minLength: 0)
             HStack {
                 Spacer()
-                Button("닫기") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.t("닫기")) { dismiss() }.keyboardShortcut(.cancelAction)
             }
         }
         .padding(20).frame(width: 510, height: 390)
@@ -369,7 +369,7 @@ private struct RelationPicker: View {
     private func resolve(_ text: String) {
         guard !loading else { return }
         guard let address = IssueAddress(text, defaultRepo: source.repository.nameWithOwner) else {
-            error = "이슈 번호 또는 github.com의 이슈 주소를 입력하세요."
+            error = L10n.t("이슈 번호 또는 github.com의 이슈 주소를 입력하세요.")
             return
         }
         loading = true

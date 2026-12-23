@@ -43,7 +43,7 @@ final class WorkflowActions {
         let result: RunNode = try await client.get("repos/\(repo)/actions/runs/\(run.id)")
         guard result.id == run.id, result.repository.full_name == repo, result.workflow_id == run.workflow_id,
               result.head_sha == run.head_sha, result.run_attempt >= run.run_attempt else {
-            throw GitHubError.graphQL("실행 대상이 달라졌습니다. 목록을 새로고침하세요.")
+            throw GitHubError.graphQL(L10n.t("실행 대상이 달라졌습니다. 목록을 새로고침하세요."))
         }
         return result
     }
@@ -59,7 +59,7 @@ final class WorkflowActions {
         if let attempt = submitted[run.id], run.run_attempt > attempt {
             submitted[run.id] = nil
             errors[run.id] = nil
-            messages[run.id] = "재실행 확인 · \(run.run_attempt)차"
+            messages[run.id] = L10n.retryConfirmed(run.run_attempt)
         }
     }
 
@@ -88,27 +88,27 @@ final class WorkflowActions {
             guard active, !Task.isCancelled else { return }
             let observed = current(run)
             guard observed.run_attempt == run.run_attempt, observed.canRetry else {
-                messages[id] = "실행 목록이 갱신되어 재실행하지 않았습니다."
+                messages[id] = L10n.t("실행 목록이 갱신되어 재실행하지 않았습니다.")
                 return
             }
             reconcile(before)
             guard before.run_attempt == run.run_attempt, before.canRetry else {
-                messages[id] = "실행 상태가 바뀌어 재실행하지 않았습니다."
+                messages[id] = L10n.t("실행 상태가 바뀌어 재실행하지 않았습니다.")
                 return
             }
             submitted[id] = run.run_attempt
             do {
                 try await client.rerunFailedJobs(repo: repo, runID: id)
                 guard active else { return }
-                messages[id] = "재실행 요청 접수 · 새 실행 대기 중"
+                messages[id] = L10n.t("재실행 요청 접수 · 새 실행 대기 중")
             } catch let GitHubError.http(code, message) where (400..<500).contains(code) {
                 guard active else { return }
                 submitted[id] = nil
-                errors[id] = code == 403 || code == 401 ? "이 워크플로를 재실행할 권한이 없습니다." : message
+                errors[id] = code == 403 || code == 401 ? L10n.t("이 워크플로를 재실행할 권한이 없습니다.") : message
                 return
             } catch {
                 guard active else { return }
-                errors[id] = "재실행 접수를 확인할 수 없습니다. 실행 상태를 다시 조회하세요."
+                errors[id] = L10n.t("재실행 접수를 확인할 수 없습니다. 실행 상태를 다시 조회하세요.")
             }
             for index in 0..<4 {
                 if index > 0 { try await Task.sleep(for: pollDelay) }
@@ -119,7 +119,7 @@ final class WorkflowActions {
                 if next.run_attempt > run.run_attempt { break }
             }
         } catch {
-            if active { errors[id] = "실행 상태 조회 실패 · \(error.localizedDescription)" }
+            if active { errors[id] = L10n.runStatusFailed(error.localizedDescription) }
         }
     }
 }

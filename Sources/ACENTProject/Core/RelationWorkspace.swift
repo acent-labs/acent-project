@@ -75,7 +75,7 @@ final class RelationWorkspace {
         }
         guard active, summaryRequest == token, !Task.isCancelled else { return }
         summaries = result
-        summaryWarning = warning ?? (result.count == ids.count ? nil : "일부 이슈의 관계 요약을 확인할 수 없습니다.")
+        summaryWarning = warning ?? (result.count == ids.count ? nil : L10n.t("일부 이슈의 관계 요약을 확인할 수 없습니다."))
     }
 
     func load(_ id: String) async {
@@ -122,7 +122,7 @@ final class RelationWorkspace {
         let token = request
         let issue = try await client.resolveIssue(address)
         guard active, request == token else { throw CancellationError() }
-        guard issue.id != source.id else { throw RelationError.message("자기 자신과 연결할 수 없습니다.") }
+        guard issue.id != source.id else { throw RelationError.message(L10n.t("자기 자신과 연결할 수 없습니다.")) }
         return issue
     }
 
@@ -134,49 +134,49 @@ final class RelationWorkspace {
 
     func checkNewChild(_ parent: RelatedIssue) async throws {
         guard canEdit(.child), selectedID == parent.id else {
-            throw RelationError.message("상위 이슈와 편집 권한을 확인하세요.")
+            throw RelationError.message(L10n.t("상위 이슈와 편집 권한을 확인하세요."))
         }
         let token = request
         let fresh = try await client.relations(for: parent.id, kind: .child)
         guard active, token == request else { throw CancellationError() }
         guard fresh.issue.sameIssue(as: parent), fresh.warning == nil, fresh.issue.canManage else {
-            throw RelationError.message("상위 이슈의 정보나 권한이 바뀌었습니다. 다시 조회하세요.")
+            throw RelationError.message(L10n.t("상위 이슈의 정보나 권한이 바뀌었습니다. 다시 조회하세요."))
         }
-        guard fresh.items.count < 100 else { throw RelationError.message("하위 이슈 100개 제한에 도달했습니다.") }
+        guard fresh.items.count < 100 else { throw RelationError.message(L10n.t("하위 이슈 100개 제한에 도달했습니다.")) }
         try await client.checkAncestry(parent: fresh, childID: nil)
         guard active, token == request else { throw CancellationError() }
     }
 
     private func validate(_ change: RelationChange, in group: RelationGroup) throws {
         guard group.issue.sameIssue(as: change.source), change.source.id != change.target.id else {
-            throw RelationError.message("같은 이슈를 연결하거나 다른 이슈의 관계를 바꿀 수 없습니다.")
+            throw RelationError.message(L10n.t("같은 이슈를 연결하거나 다른 이슈의 관계를 바꿀 수 없습니다."))
         }
         guard group.issue.canManage, change.primary.canManage, !change.secondary.repository.isArchived else {
-            throw RelationError.message("관계를 관리하려면 저장소의 Triage 이상 권한이 필요합니다. 보관된 저장소는 변경할 수 없습니다.")
+            throw RelationError.message(L10n.t("관계를 관리하려면 저장소의 Triage 이상 권한이 필요합니다. 보관된 저장소는 변경할 수 없습니다."))
         }
         if let warning = group.warning { throw RelationError.message(warning) }
         let links = group.links(change.kind)
         if let existing = links.first(where: { $0.id == change.target.id }),
            !existing.sameIssue(as: change.target) || existing.repository.isArchived {
-            throw RelationError.message("대상 이슈가 변경되었거나 보관된 저장소에 있습니다. 다시 조회하세요.")
+            throw RelationError.message(L10n.t("대상 이슈가 변경되었거나 보관된 저장소에 있습니다. 다시 조회하세요."))
         }
         let ids = links.map(\.id)
         switch change.action {
         case .add:
-            guard !ids.contains(change.target.id) else { throw RelationError.message("이미 연결된 이슈입니다.") }
+            guard !ids.contains(change.target.id) else { throw RelationError.message(L10n.t("이미 연결된 이슈입니다.")) }
             if change.kind == .parent && group.parent != nil {
-                throw RelationError.message("이미 상위 이슈가 있습니다. 기존 연결을 먼저 해제하세요.")
+                throw RelationError.message(L10n.t("이미 상위 이슈가 있습니다. 기존 연결을 먼저 해제하세요."))
             }
             if change.kind == .child && group.items.count >= 100 {
-                throw RelationError.message("하위 이슈는 한 이슈에 최대 100개까지 연결할 수 있습니다.")
+                throw RelationError.message(L10n.t("하위 이슈는 한 이슈에 최대 100개까지 연결할 수 있습니다."))
             }
         case .remove:
-            guard ids.contains(change.target.id) else { throw RelationError.message("이미 해제된 관계입니다. 다시 조회하세요.") }
+            guard ids.contains(change.target.id) else { throw RelationError.message(L10n.t("이미 해제된 관계입니다. 다시 조회하세요.")) }
         case .before(let neighbor), .after(let neighbor):
             guard change.kind == .child, let index = ids.firstIndex(of: change.target.id),
                   let other = ids.firstIndex(of: neighbor),
                   other - index == (change.action == .before(neighbor) ? -1 : 1) else {
-                throw RelationError.message("하위 이슈 순서가 바뀌었습니다. 다시 조회하세요.")
+                throw RelationError.message(L10n.t("하위 이슈 순서가 바뀌었습니다. 다시 조회하세요."))
             }
         }
     }
@@ -190,20 +190,20 @@ final class RelationWorkspace {
         if let warning = peer.warning { throw RelationError.message(warning) }
         guard active, selectedID == change.source.id else { throw CancellationError() }
         guard peer.issue.sameIssue(as: change.target) else {
-            throw RelationError.message("대상 이슈의 저장소 또는 번호가 달라졌습니다. 다시 조회하세요.")
+            throw RelationError.message(L10n.t("대상 이슈의 저장소 또는 번호가 달라졌습니다. 다시 조회하세요."))
         }
         guard !peer.issue.repository.isArchived, !change.kind.reversed || peer.issue.canManage else {
-            throw RelationError.message("상대 저장소에서 관계를 변경할 권한이 없습니다.")
+            throw RelationError.message(L10n.t("상대 저장소에서 관계를 변경할 권한이 없습니다."))
         }
         guard change.action == .add else { return }
         if change.kind.hierarchy {
             let parent = change.kind == .parent ? peer : source
             let child = change.kind == .parent ? source : peer
-            guard parent.items.count < 100 else { throw RelationError.message("하위 이슈 100개 제한에 도달했습니다.") }
-            guard child.parent == nil else { throw RelationError.message("이미 상위 이슈가 있습니다. 기존 연결은 유지했습니다.") }
+            guard parent.items.count < 100 else { throw RelationError.message(L10n.t("하위 이슈 100개 제한에 도달했습니다.")) }
+            guard child.parent == nil else { throw RelationError.message(L10n.t("이미 상위 이슈가 있습니다. 기존 연결은 유지했습니다.")) }
             try await client.checkAncestry(parent: parent, childID: child.issue.id)
         } else if peer.items.contains(where: { $0.id == source.issue.id }) {
-            throw RelationError.message("반대 방향의 의존성이 이미 있습니다.")
+            throw RelationError.message(L10n.t("반대 방향의 의존성이 이미 있습니다."))
         }
     }
 
@@ -239,9 +239,9 @@ final class RelationWorkspace {
         guard active, token == request else { return }
         treeRevision += 1
         if let updated = groups[kind], change.matches(updated) {
-            notice = "GitHub에서 변경된 관계를 확인했습니다."
+            notice = L10n.t("GitHub에서 변경된 관계를 확인했습니다.")
         } else {
-            problem = [failure, "변경을 확인하지 못했습니다. 다시 조회한 뒤 GitHub 원본을 확인하세요."]
+            problem = [failure, L10n.t("변경을 확인하지 못했습니다. 다시 조회한 뒤 GitHub 원본을 확인하세요.")]
                 .compactMap { $0 }.joined(separator: "\n")
         }
     }

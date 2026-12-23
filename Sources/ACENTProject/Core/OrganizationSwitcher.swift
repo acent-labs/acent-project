@@ -3,8 +3,8 @@ import Foundation
 /// 상단 헤더 왼쪽, 창 제목 옆 조직 전환기의 선택지와 표시 이름.
 /// 기존과 같이 `모든 조직`, 로그인 계정, 각 조직을 이 순서로 둔다.
 enum OrganizationSwitcher {
-    static let allTitle = "모든 조직"
-    static let menuTitle = "조직"
+    static var allTitle: String { L10n.t("모든 조직") }
+    static var menuTitle: String { L10n.t("조직") }
     /// 사이드바를 접어도 헤더에서 조직을 고를 수 있게, 자리는 창 기준으로 둔다.
     static let placement: OrganizationSwitcherPlacement = .headerLeading
 

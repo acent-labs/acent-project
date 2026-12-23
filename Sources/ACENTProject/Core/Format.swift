@@ -22,19 +22,19 @@ enum Fmt {
         return f
     }()
 
-    private static let mdFormatter: DateFormatter = {
+    private static func mdFormatter() -> DateFormatter {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ko_KR")
+        f.locale = L10n.language.locale
         f.dateFormat = "M/d"
         return f
-    }()
+    }
 
-    private static let relFormatter: RelativeDateTimeFormatter = {
+    private static func relFormatter() -> RelativeDateTimeFormatter {
         let f = RelativeDateTimeFormatter()
-        f.locale = Locale(identifier: "ko_KR")
+        f.locale = L10n.language.locale
         f.unitsStyle = .short
         return f
-    }()
+    }
 
     /// GitHub 타임스탬프 (2024-01-01T00:00:00Z)
     static func date(_ s: String?) -> Date? {
@@ -49,12 +49,12 @@ enum Fmt {
     }
 
     static func dayString(_ d: Date) -> String { dayFormatter.string(from: d) }
-    static func md(_ d: Date) -> String { mdFormatter.string(from: d) }
+    static func md(_ d: Date) -> String { mdFormatter().string(from: d) }
 
     static func rel(_ d: Date?) -> String {
         guard let d else { return "" }
-        if abs(d.timeIntervalSinceNow) < 60 { return "방금" }
-        return relFormatter.localizedString(for: d, relativeTo: Date())
+        if abs(d.timeIntervalSinceNow) < 60 { return L10n.t("방금") }
+        return relFormatter().localizedString(for: d, relativeTo: Date())
     }
 }
 

@@ -68,12 +68,12 @@ func ciColor(_ state: String?) -> Color {
 
 func ciLabel(_ state: String?) -> String {
     switch state?.uppercased() {
-    case "SUCCESS": return "CI 통과"
-    case "FAILURE", "TIMED_OUT", "STARTUP_FAILURE": return "CI 실패"
-    case "ERROR": return "CI 오류"
-    case "CANCELLED": return "취소됨"
-    case "SKIPPED": return "건너뜀"
-    case "PENDING", "EXPECTED", "IN_PROGRESS", "QUEUED", "WAITING", "REQUESTED": return "CI 진행 중"
+    case "SUCCESS": return L10n.t("CI 통과")
+    case "FAILURE", "TIMED_OUT", "STARTUP_FAILURE": return L10n.t("CI 실패")
+    case "ERROR": return L10n.t("CI 오류")
+    case "CANCELLED": return L10n.t("취소됨")
+    case "SKIPPED": return L10n.t("건너뜀")
+    case "PENDING", "EXPECTED", "IN_PROGRESS", "QUEUED", "WAITING", "REQUESTED": return L10n.t("CI 진행 중")
     case nil, "": return ""
     default: return state ?? ""
     }
@@ -159,9 +159,9 @@ struct ReviewChip: View {
     let decision: String?
     var body: some View {
         switch decision ?? "" {
-        case "APPROVED": Chip(text: "승인됨", tone: .ok)
-        case "CHANGES_REQUESTED": Chip(text: "변경 요청", tone: .warn)
-        case "REVIEW_REQUIRED": Chip(text: "리뷰 필요")
+        case "APPROVED": Chip(text: L10n.t("승인됨"), tone: .ok)
+        case "CHANGES_REQUESTED": Chip(text: L10n.t("변경 요청"), tone: .warn)
+        case "REVIEW_REQUIRED": Chip(text: L10n.t("리뷰 필요"))
         default: EmptyView()
         }
     }
@@ -237,8 +237,8 @@ struct WorkRow: View {
                         }
                         CIChip(state: work.ci)
                         ReviewChip(decision: work.review)
-                        if work.mergeable == "CONFLICTING" { Chip(text: "충돌", tone: .bad) }
-                        if work.isDraft { Chip(text: "초안") }
+                        if work.mergeable == "CONFLICTING" { Chip(text: L10n.t("충돌"), tone: .bad) }
+                        if work.isDraft { Chip(text: L10n.t("초안")) }
                         ForEach(work.labels.prefix(2), id: \.name) { Chip(text: $0.name) }
                         if let a = work.author { Text("@\(a)").lineLimit(1) }
                     }
@@ -298,7 +298,7 @@ struct FollowRow: View {
                         Text(ref.project.title)
                         if let sp = ref.span { Text("~\(Fmt.md(sp.end))") }
                         if ref.item.work.assignees.isEmpty {
-                            if ref.item.work.kind == .issue || ref.item.work.kind == .pr { Chip(text: "담당자 없음", tone: .warn) }
+                            if ref.item.work.kind == .issue || ref.item.work.kind == .pr { Chip(text: L10n.t("담당자 없음"), tone: .warn) }
                         } else {
                             Text(ref.item.work.assignees.map { "@" + $0 }.joined(separator: " "))
                         }
@@ -384,7 +384,7 @@ struct EmptyLine: View {
 
 struct LoadingLine: View {
     @Environment(\.deskFonts) private var fonts
-    var text = "불러오는 중"
+    var text = L10n.t("불러오는 중")
     var body: some View {
         HStack(spacing: Space.sm) { ProgressView().controlSize(.small); Text(text).foregroundStyle(Theme.fgMuted) }
             .font(fonts.callout)
@@ -441,12 +441,12 @@ struct RepoLoadNotice: View {
     var body: some View {
         if !store.repoNotices.isEmpty {
             VStack(alignment: .leading, spacing: Space.xs) {
-                Label("일부 저장소를 불러오지 못했습니다.", systemImage: "exclamationmark.triangle")
+                Label(L10n.t("일부 저장소를 불러오지 못했습니다."), systemImage: "exclamationmark.triangle")
                     .fontWeight(.semibold)
                 ForEach(Array(store.repoNotices.prefix(2).enumerated()), id: \.offset) { _, message in
                     Text(message).lineLimit(2).textSelection(.enabled)
                 }
-                Button(store.isRefreshing ? "다시 불러오는 중…" : "다시 시도") {
+                Button(store.isRefreshing ? L10n.t("다시 불러오는 중…") : L10n.t("다시 시도")) {
                     Task { await store.refreshAll() }
                 }
                 .buttonStyle(ACENTLinkButtonStyle())
@@ -476,26 +476,26 @@ struct ReferenceWarningIndicator: View {
                 Label("\(store.referenceWarnings.count)", systemImage: "exclamationmark.triangle")
             }
             .buttonStyle(.automatic)
-            .help("참고용 경고 \(store.referenceWarnings.count)건")
+            .help(L10n.noticesCount(store.referenceWarnings.count))
             .popover(isPresented: $shown, arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: Space.md) {
-                    Text("참고용 경고").font(fonts.headline)
+                    Text(L10n.t("참고용 경고")).font(fonts.headline)
                     ForEach(store.referenceWarnings) { warning in
                         VStack(alignment: .leading, spacing: Space.xs) {
                             Text(warning.title).font(fonts.callout).textSelection(.enabled)
                             HStack(spacing: Space.sm) {
                                 if let organization = warning.organization {
-                                    Button("이 조직 무시") { store.ignoreOrganization(organization) }
+                                    Button(L10n.t("이 조직 무시")) { store.ignoreOrganization(organization) }
                                         .buttonStyle(ACENTLinkButtonStyle())
                                 }
                                 if let url = warning.approvalURL(clientID: store.githubClientID) {
-                                    Button("승인 페이지 열기") { openURL(url) }
+                                    Button(L10n.t("승인 페이지 열기")) { openURL(url) }
                                         .buttonStyle(ACENTLinkButtonStyle())
                                 }
-                                Button("복사") { store.copy(warning.copyText) }
+                                Button(L10n.t("복사")) { store.copy(warning.copyText) }
                                     .buttonStyle(ACENTLinkButtonStyle())
                             }
-                            DisclosureGroup("원본 메시지") {
+                            DisclosureGroup(L10n.t("원본 메시지")) {
                                 Text(warning.detail).font(fonts.caption).textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
                             }

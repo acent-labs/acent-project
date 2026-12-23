@@ -20,7 +20,7 @@ struct IssuesView: View {
                 HStack {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.danger)
                     Spacer()
-                    Button("닫기") { desk.saveError = nil }
+                    Button(L10n.t("닫기")) { desk.saveError = nil }
                 }
                 .font(fonts.callout).padding(10)
                 RuleLine()
@@ -39,13 +39,13 @@ struct IssuesView: View {
                 }
             }
         }
-        .navigationTitle("이슈")
-        .navigationSubtitle(desk.filter.repo.isEmpty ? "모든 저장소" : desk.filter.repo)
+        .navigationTitle(L10n.t("이슈"))
+        .navigationSubtitle(desk.filter.repo.isEmpty ? L10n.t("모든 저장소") : desk.filter.repo)
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button { store.section = store.issueOrigin } label: { Image(systemName: "chevron.left") }
                     .buttonStyle(.automatic)
-                    .help("이전 화면")
+                    .help(L10n.t("이전 화면"))
             }
         }
         .sheet(isPresented: $create) { IssueEditor(desk: desk, issue: nil) }
@@ -72,42 +72,42 @@ struct IssuesView: View {
             desk.saveError = nil
             create = true
         } label: {
-            Label("새 이슈", systemImage: "plus")
+            Label(L10n.t("새 이슈"), systemImage: "plus")
         }
         .labelStyle(.titleAndIcon)
         .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
         .disabled(desk.saving || desk.relations.saving || !store.visibleRepos.contains(where: { $0.canCreateIssue && !$0.isArchived }))
-        .help("선택한 저장소에 새 이슈를 만듭니다.")
+        .help(L10n.t("선택한 저장소에 새 이슈를 만듭니다."))
     }
 
     private var bar: some View {
         HStack(spacing: 10) {
-            DeskSegments(title: "상태", selection: $desk.filter.state, options: IssueStateFilter.allCases.map { ($0, $0.rawValue) })
+            DeskSegments(title: L10n.t("상태"), selection: $desk.filter.state, options: IssueStateFilter.allCases.map { ($0, L10n.t($0.rawValue)) })
             RepoChoice(selection: Binding(get: { desk.filter.repo }, set: { repo in
                 if !repo.isEmpty && repo != desk.filter.repo { desk.closeDetail() }
                 desk.filter.repo = repo
             }), creating: false)
                 .frame(maxWidth: 205)
-            SearchField("제목, 저장소, #번호 검색", text: $desk.filter.search)
+            SearchField(L10n.t("제목, 저장소, #번호 검색"), text: $desk.filter.search)
             Button {
                 filters.toggle()
             } label: {
                 let n = [desk.filter.person, desk.filter.label, desk.filter.milestone].filter { !$0.isEmpty }.count
-                Label(n > 0 ? "필터 \(n)" : "필터", systemImage: n > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                Label(n > 0 ? L10n.filterCount(n) : L10n.t("필터"), systemImage: n > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
             }
             .fixedSize()
             .popover(isPresented: $filters) { IssueFilters(desk: desk) }
             Menu {
-                Picker("그룹", selection: $desk.filter.grouping) {
-                    ForEach(IssueGrouping.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                Picker(L10n.t("그룹"), selection: $desk.filter.grouping) {
+                    ForEach(IssueGrouping.allCases, id: \.self) { Text(L10n.t($0.rawValue)).tag($0) }
                 }
                 Divider()
-                Picker("갱신 시각", selection: $desk.filter.newest) {
-                    Text("최근 변경순").tag(true)
-                    Text("오래된 변경순").tag(false)
+                Picker(L10n.t("갱신 시각"), selection: $desk.filter.newest) {
+                    Text(L10n.t("최근 변경순")).tag(true)
+                    Text(L10n.t("오래된 변경순")).tag(false)
                 }
             } label: { Image(systemName: "arrow.up.arrow.down") }
-            .menuIndicator(.hidden).fixedSize().help("정렬과 그룹")
+            .menuIndicator(.hidden).fixedSize().help(L10n.t("정렬과 그룹"))
         }
         .padding(.horizontal, Space.lg).padding(.vertical, 10)
         .background(Theme.bg)
@@ -119,20 +119,20 @@ struct IssuesView: View {
         let count = groups.reduce(0) { $0 + $1.rows.count }
         return VStack(spacing: 0) {
             HStack {
-                Text("이슈 \(count)건").fontWeight(.semibold)
-                if desk.more { Text("불러온 \(desk.rows.count)건 기준").foregroundStyle(Theme.fgMuted) }
+                Text(L10n.loadedIssueCount(count)).fontWeight(.semibold)
+                if desk.more { Text(L10n.loadedBasis(desk.rows.count)).foregroundStyle(Theme.fgMuted) }
                 if desk.loading || desk.saving || desk.relations.fetchingSummaries { ProgressView().controlSize(.mini) }
                 Spacer()
                 if desk.filter.state != .closed {
                     let pending = desk.loading || desk.error != nil || desk.relations.fetchingSummaries || desk.relations.summaryWarning != nil
                     Toggle(isOn: $desk.filter.blockedOnly) {
-                        Label("막힘 " + (pending ? "–" : "\(blocked.filter(desk.filter.matches).count)"), systemImage: "exclamationmark.octagon")
+                        Label(pending ? L10n.t("막힘") + " –" : L10n.blockedCount(blocked.filter(desk.filter.matches).count), systemImage: "exclamationmark.octagon")
                     }
                     .toggleStyle(ACENTChipToggleStyle())
-                    .help("불러온 이슈 중 열린 선행 이슈가 남아 있는 작업만 표시합니다.")
+                    .help(L10n.t("불러온 이슈 중 열린 선행 이슈가 남아 있는 작업만 표시합니다."))
                 }
                 if desk.filter != IssueFilter() {
-                    Button("초기화") { desk.filter = IssueFilter() }.buttonStyle(ACENTLinkButtonStyle())
+                    Button(L10n.t("초기화")) { desk.filter = IssueFilter() }.buttonStyle(ACENTLinkButtonStyle())
                 }
                 newIssueButton
             }
@@ -140,10 +140,10 @@ struct IssuesView: View {
             RuleLine()
             if let warning = desk.relations.summaryWarning {
                 HStack {
-                    Label("관계 요약 · " + warning, systemImage: "exclamationmark.triangle")
+                    Label(L10n.t("관계 요약 · ") + warning, systemImage: "exclamationmark.triangle")
                         .foregroundStyle(Theme.warning).lineLimit(3).help(warning)
                     Spacer()
-                    Button("다시 조회") { desk.relations.refreshSummaries() }
+                    Button(L10n.t("다시 조회")) { desk.relations.refreshSummaries() }
                         .disabled(desk.relations.fetchingSummaries)
                 }.font(fonts.caption).padding(10)
             }
@@ -151,24 +151,24 @@ struct IssuesView: View {
                 HStack {
                     Label(message, systemImage: "exclamationmark.triangle").lineLimit(3).textSelection(.enabled).help(message)
                     Spacer()
-                    Button("다시 시도") { Task { await desk.load(reset: !desk.retryPage) } }.disabled(desk.loading)
+                    Button(L10n.t("다시 시도")) { Task { await desk.load(reset: !desk.retryPage) } }.disabled(desk.loading)
                 }
                 .font(fonts.caption).foregroundStyle(Theme.warning).padding(10)
             }
             if count == 0 {
                 if desk.loading || (desk.filter.blockedOnly && desk.relations.fetchingSummaries) {
                     Spacer()
-                    ProgressView("이슈를 불러오는 중").controlSize(.small)
+                    ProgressView(L10n.t("이슈를 불러오는 중")).controlSize(.small)
                     Spacer()
                 } else if desk.filter.blockedOnly && desk.relations.summaryWarning != nil {
-                    ContentUnavailableView("막힌 이슈를 모두 확인할 수 없습니다", systemImage: "exclamationmark.triangle")
+                    ContentUnavailableView(L10n.t("막힌 이슈를 모두 확인할 수 없습니다"), systemImage: "exclamationmark.triangle")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if desk.error != nil || !desk.warnings.isEmpty {
-                    ContentUnavailableView("목록을 불러오지 못했습니다", systemImage: "wifi.exclamationmark")
+                    ContentUnavailableView(L10n.t("목록을 불러오지 못했습니다"), systemImage: "wifi.exclamationmark")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    ContentUnavailableView("조건에 맞는 이슈가 없습니다", systemImage: "magnifyingglass",
-                        description: Text(desk.more ? "다음 페이지를 불러오거나 필터를 조정하세요." : "다른 조건을 선택하거나 새 이슈를 만드세요."))
+                    ContentUnavailableView(L10n.t("조건에 맞는 이슈가 없습니다"), systemImage: "magnifyingglass",
+                        description: Text(desk.more ? L10n.t("다음 페이지를 불러오거나 필터를 조정하세요.") : L10n.t("다른 조건을 선택하거나 새 이슈를 만드세요.")))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
@@ -184,7 +184,7 @@ struct IssuesView: View {
             }
             if desk.more {
                 RuleLine()
-                Button("다음 페이지 불러오기") { Task { await desk.load(reset: false) } }
+                Button(L10n.t("다음 페이지 불러오기")) { Task { await desk.load(reset: false) } }
                     .buttonStyle(ACENTLinkButtonStyle()).disabled(desk.loading).padding(10)
             }
         }
@@ -199,7 +199,7 @@ struct IssuesView: View {
         VStack(spacing: 0) {
             if !group.name.isEmpty {
                 HStack {
-                    Text(group.name).lineLimit(1)
+                    Text(group.name == IssueAssigneeDrop.unassignedGroup ? L10n.t("담당자 없음") : group.name).lineLimit(1)
                     Spacer()
                     Text("\(group.rows.count)").monospacedDigit()
                 }
@@ -208,7 +208,7 @@ struct IssuesView: View {
                 .background(targeted ? Theme.bgBlueTint : Theme.bgGrayTint)
             }
             if group.rows.isEmpty, assigneeDrag {
-                Text("여기로 끌어 담당자를 바꿉니다")
+                Text(L10n.t("여기로 끌어 담당자를 바꿉니다"))
                     .font(fonts.caption).foregroundStyle(Theme.fgMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 10)
@@ -270,7 +270,7 @@ struct RepoChoice: View {
         } label: {
             HStack {
                 Image(systemName: "books.vertical")
-                Text(selection.isEmpty ? (creating ? "저장소 선택" : "모든 저장소") : selection)
+                Text(selection.isEmpty ? (creating ? L10n.t("저장소 선택") : L10n.t("모든 저장소")) : selection)
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 2)
                 Image(systemName: "chevron.up.chevron.down").font(fonts.badge)
@@ -279,16 +279,16 @@ struct RepoChoice: View {
         .help(selection)
         .popover(isPresented: $expanded) {
             VStack {
-                SearchField("저장소 찾기", text: $search)
+                SearchField(L10n.t("저장소 찾기"), text: $search)
                 RepoLoadNotice()
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 3) {
-                        if !creating { option("", "모든 저장소") }
+                        if !creating { option("", L10n.t("모든 저장소")) }
                         let matches = store.visibleRepos.filter {
                             (!creating || (!$0.isArchived && $0.canCreateIssue)) &&
                                 (search.isEmpty || $0.nwo.localizedCaseInsensitiveContains(search))
                         }
-                        if matches.isEmpty { Text("조건에 맞는 저장소가 없습니다.").foregroundStyle(Theme.fgMuted) }
+                        if matches.isEmpty { Text(L10n.t("조건에 맞는 저장소가 없습니다.")).foregroundStyle(Theme.fgMuted) }
                         ForEach(matches) { repo in
                             option(repo.nwo, repo.nwo)
                         }
@@ -321,19 +321,19 @@ private struct IssueFilters: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("불러온 이슈 필터").font(fonts.headline)
+            Text(L10n.t("불러온 이슈 필터")).font(fonts.headline)
             ForEach(IssueField.allCases) { field in
                 let binding = selection(field)
                 let names = Set(desk.rows.flatMap { $0.values(field).map(\.name) } + [binding.wrappedValue])
                 let values = names.filter { !$0.isEmpty && (field != .assignees || $0 != "-") }.sorted()
                 HStack {
-                    Text(field.rawValue).font(fonts.callout).foregroundStyle(Theme.fgMuted)
+                    Text(L10n.t(field.rawValue)).font(fonts.callout).foregroundStyle(Theme.fgMuted)
                     Spacer()
-                    DeskMenu(title: field.rawValue, selection: binding,
-                             options: [("", "모두")] + (field == .assignees ? [("-", "담당자 없음")] : []) + values.map { ($0, $0) })
+                    DeskMenu(title: L10n.t(field.rawValue), selection: binding,
+                             options: [("", L10n.t("모두"))] + (field == .assignees ? [("-", L10n.t("담당자 없음"))] : []) + values.map { ($0, $0) })
                 }
             }
-            Button("필터 지우기") {
+            Button(L10n.t("필터 지우기")) {
                 desk.filter.person = ""
                 desk.filter.label = ""
                 desk.filter.milestone = ""
@@ -358,8 +358,8 @@ struct IssueStatusIcon: View {
     var body: some View {
         Image(systemName: open ? "circle.circle" : "checkmark.circle")
             .foregroundStyle(open ? Theme.success : Theme.fgMuted)
-            .accessibilityLabel(open ? "열림" : "닫힘")
-            .help(open ? "열림" : "닫힘")
+            .accessibilityLabel(open ? L10n.t("열림") : L10n.t("닫힘"))
+            .help(open ? L10n.t("열림") : L10n.t("닫힘"))
     }
 }
 
@@ -395,7 +395,7 @@ private struct IssueLine: View {
                         .font(fonts.caption).foregroundStyle(Theme.fgMuted)
                         HStack(spacing: 6) {
                             let names = issue.assignees.list.map { "@" + $0.name }
-                            Text(names.isEmpty ? "담당자 없음" : names.joined(separator: ", "))
+                            Text(names.isEmpty ? L10n.t("담당자 없음") : names.joined(separator: ", "))
                                 .foregroundStyle(Theme.fgMuted).lineLimit(1)
                                 .help(names.joined(separator: ", "))
                             if let milestone = issue.milestone { Chip(text: milestone.name) }
@@ -414,7 +414,7 @@ private struct IssueLine: View {
             } label: {
                 Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).foregroundStyle(Theme.fgMuted).help("이슈 속성")
+            .buttonStyle(.plain).foregroundStyle(Theme.fgMuted).help(L10n.t("이슈 속성"))
             .popover(isPresented: $popover) { IssueProperties(desk: desk, issue: issue).padding(16).frame(width: 340) }
         }
         .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 11)
