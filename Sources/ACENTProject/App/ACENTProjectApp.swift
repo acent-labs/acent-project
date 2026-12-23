@@ -26,6 +26,7 @@ struct ACENTProjectApp: App {
                 .modifier(DeskTypography())
                 .frame(minWidth: 1100, minHeight: 700)
                 #if ACENT_PROJECT_UPDATER
+                .environmentObject(updates)
                 .onAppear { updates.start() }
                 #endif
         }
