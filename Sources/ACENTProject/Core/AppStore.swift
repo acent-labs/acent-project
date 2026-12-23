@@ -170,10 +170,10 @@ final class AppStore {
     }
 
     var addProjectItemHelp: String? {
-        if auth != .ready { return "GitHub에 연결된 뒤에 항목을 추가할 수 있습니다." }
-        if issues == nil { return "이슈 화면을 준비한 뒤에 항목을 추가할 수 있습니다." }
+        if auth != .ready { return L10n.t("GitHub에 연결된 뒤에 항목을 추가할 수 있습니다.") }
+        if issues == nil { return L10n.t("이슈 화면을 준비한 뒤에 항목을 추가할 수 있습니다.") }
         if !(repos ?? []).contains(where: { $0.canCreateIssue && !$0.isArchived }) {
-            return "이슈를 만들 수 있는 저장소가 없습니다."
+            return L10n.t("이슈를 만들 수 있는 저장소가 없습니다.")
         }
         return nil
     }
@@ -197,7 +197,7 @@ final class AppStore {
     var canRefreshProject: Bool { auth == .ready }
 
     var refreshProjectHelp: String? {
-        auth == .ready ? nil : "GitHub에 연결된 뒤에 새로고침할 수 있습니다."
+        auth == .ready ? nil : L10n.t("GitHub에 연결된 뒤에 새로고침할 수 있습니다.")
     }
 
     var selectedRepo: String?
@@ -475,8 +475,8 @@ final class AppStore {
                 AuthLog.info("connect: no stored credential (source=\(src.rawValue))")
                 switch src {
                 case .github, .auto: auth = .missing("")
-                case .pat: auth = .missing("저장한 토큰을 불러올 수 없습니다.")
-                case .gh: auth = .missing("gh 로그인을 찾지 못했습니다. 터미널에서 gh auth login을 실행해 주세요.")
+                case .pat: auth = .missing(L10n.t("저장한 토큰을 불러올 수 없습니다."))
+                case .gh: auth = .missing(L10n.t("gh 로그인을 찾지 못했습니다. 터미널에서 gh auth login을 실행해 주세요."))
                 }
                 return
             }
@@ -630,7 +630,7 @@ final class AppStore {
                 result = await Task.detached { resolveToken(source) }.value
             }
             guard let result else {
-                signIn = .failed(source == .gh ? "터미널에서 gh auth login을 실행한 뒤 다시 연결해 주세요." : "저장한 토큰을 불러올 수 없습니다.")
+                signIn = .failed(source == .gh ? L10n.t("터미널에서 gh auth login을 실행한 뒤 다시 연결해 주세요.") : L10n.t("저장한 토큰을 불러올 수 없습니다."))
                 return
             }
             let client = makeClient(result.token)
@@ -1052,7 +1052,7 @@ final class AppStore {
         } catch {
             guard id == connectionID else { return nil }
             reposError = error.localizedDescription
-            repoNotices.append("내 저장소 목록: \(error.localizedDescription)")
+            repoNotices.append(L10n.myReposFailed(error.localizedDescription))
             return nil
         }
     }
@@ -1072,14 +1072,14 @@ final class AppStore {
                 failures += list.failures
             } catch {
                 guard id == connectionID else { return }
-                warnings.append("\(o.login) 조직 저장소: \(error.localizedDescription)")
-                repoNotices.append("\(o.login) 조직 저장소: \(error.localizedDescription)")
+                warnings.append(L10n.orgReposFailed(org: o.login, error: error.localizedDescription))
+                repoNotices.append(L10n.orgReposFailed(org: o.login, error: error.localizedDescription))
             }
         }
         if let first = failures.first {
-            repoNotices.append("저장소 정보를 읽지 못했습니다: " + first + (failures.count > 1 ? " 외 \(failures.count - 1)건" : ""))
+            repoNotices.append(L10n.t("저장소 정보를 읽지 못했습니다: ") + first + (failures.count > 1 ? L10n.moreFailures(failures.count - 1) : ""))
         } else if incomplete {
-            repoNotices.append("일부 저장소 정보를 GitHub에서 받지 못했습니다.")
+            repoNotices.append(L10n.t("일부 저장소 정보를 GitHub에서 받지 못했습니다."))
         }
         if mine != nil || !seen.isEmpty || repos == nil {
             let loaded = seen.values.map(Repo.init).sorted { ($0.pushed ?? .distantPast) > ($1.pushed ?? .distantPast) }
@@ -1105,7 +1105,7 @@ final class AppStore {
             orgs = discovered
             projectMessages = messages
             projectsError = messages.first(where: { !LoadWarning.isAccessRestriction($0) })
-                .map { "일부 프로젝트를 불러오지 못했습니다. \($0)" }
+                .map { L10n.projectsPartial($0) }
             projects = list
             reconcileSidebarProjectOrder()
             let accessible = Set(list.map(\.id))
@@ -1118,7 +1118,7 @@ final class AppStore {
         } catch {
             guard id == connectionID else { return }
             let ge = error as? GitHubError
-            let hint = hasOAuthScopes ? " 프로젝트 읽기 권한(read:project)이 필요합니다." : " 조직 Projects 읽기 권한을 확인해 주세요."
+            let hint = hasOAuthScopes ? L10n.t(" 프로젝트 읽기 권한(read:project)이 필요합니다.") : L10n.t(" 조직 Projects 읽기 권한을 확인해 주세요.")
             projectsError = error.localizedDescription + ((ge?.isScopeProblem ?? false) ? hint : "")
             if projects == nil { projects = [] }
             return
@@ -1163,21 +1163,21 @@ final class AppStore {
                 try Task.checkCancellation()
                 let (d, errors): (NodeData<ProjectDetailNode>, [GQLErrorItem]) = try await c.graphQLResult(Q.projectDetail, ["id": id, "after": after])
                 guard projectLoads[id] == request else { return nil }
-                guard let p = d.node, p.id == id else { throw GitHubError.graphQL(errors.first?.message ?? "프로젝트를 찾지 못했습니다") }
+                guard let p = d.node, p.id == id else { throw GitHubError.graphQL(errors.first?.message ?? L10n.t("프로젝트를 찾지 못했습니다")) }
                 let pageError = access.inspect(p.items, errors: errors)
                 warning = warning ?? pageError
                 if first == nil { first = p }
                 if p.fields.pageInfo?.hasNextPage == true || p.items.list.contains(where: { $0.fieldValues.pageInfo?.hasNextPage == true }) {
-                    warning = warning ?? "필드가 100개를 초과해 일부 값이 표시되지 않습니다."
+                    warning = warning ?? L10n.t("필드가 100개를 초과해 일부 값이 표시되지 않습니다.")
                 }
                 if p.items.nodes?.contains(where: { $0 == nil }) == true {
-                    warning = warning ?? "일부 카드에 접근할 수 없습니다."
+                    warning = warning ?? L10n.t("일부 카드에 접근할 수 없습니다.")
                 }
                 items += p.items.list.filter { seen.insert($0.id).inserted }
                 guard let cursor = try p.items.pageInfo?.next(seen: &cursors) else { break }
                 after = cursor
             }
-            guard let f = first else { throw GitHubError.graphQL("프로젝트를 찾지 못했습니다") }
+            guard let f = first else { throw GitHubError.graphQL(L10n.t("프로젝트를 찾지 못했습니다")) }
             let fields = f.fields.list.compactMap { n -> PField? in
                 guard let id = n.id, let name = n.name else { return nil }
                 return PField(id: id, name: name, dataType: n.dataType ?? "", options: n.options ?? [])
@@ -1303,15 +1303,15 @@ final class AppStore {
         let refreshed = await reloadProject(id)
         guard connectionID == card.session else { return }
         guard let refreshed, let current = refreshed.items.first(where: { $0.id == card.itemID }) else {
-            let reason = failure ?? projectErrors[id] ?? "항목을 찾지 못했습니다."
-            statusErrors[id] = "\(reason) GitHub 상태를 확인할 수 없습니다. 새로고침해 주세요."
+            let reason = failure ?? projectErrors[id] ?? L10n.t("항목을 찾지 못했습니다.")
+            statusErrors[id] = L10n.statusUnknown(reason)
             return
         }
         let actual = date ? current.dates[card.fieldID] : current.single[card.fieldID]
         if actual != value {
             let currentValue = date ? actual : refreshed.option(field, current)?.name
-            let message = failure ?? "요청한 변경이 반영되지 않았습니다."
-            statusErrors[id] = "\(message) 현재 \(field.name) 값은 ‘\(currentValue ?? "미지정")’입니다."
+            let message = failure ?? L10n.t("요청한 변경이 반영되지 않았습니다.")
+            statusErrors[id] = L10n.fieldUnchanged(message: message, field: field.name, value: currentValue ?? L10n.t("미지정"))
         }
     }
 
@@ -1358,8 +1358,8 @@ final class AppStore {
         let refreshed = await reloadProject(id)
         guard connectionID == session else { return }
         guard let refreshed, let current = refreshed.items.first(where: { $0.id == item.id }) else {
-            let reason = failure ?? projectErrors[id] ?? "항목을 찾지 못했습니다."
-            statusErrors[id] = "\(reason) GitHub 상태를 확인할 수 없습니다. 새로고침해 주세요."
+            let reason = failure ?? projectErrors[id] ?? L10n.t("항목을 찾지 못했습니다.")
+            statusErrors[id] = L10n.statusUnknown(reason)
             return
         }
 
@@ -1367,23 +1367,23 @@ final class AppStore {
         for step in planned {
             let actual = current.dates[step.field.id]
             if actual != step.value {
-                mismatches.append("\(step.field.name) ‘\(actual ?? "미지정")’")
+                mismatches.append("\(step.field.name) ‘\(actual ?? L10n.t("미지정"))’")
             }
         }
         if !mismatches.isEmpty {
-            let message = failure ?? "요청한 변경이 반영되지 않았습니다."
-            statusErrors[id] = "\(message) 현재 값은 \(mismatches.joined(separator: ", "))입니다."
+            let message = failure ?? L10n.t("요청한 변경이 반영되지 않았습니다.")
+            statusErrors[id] = L10n.valuesUnchanged(message: message, values: mismatches.joined(separator: ", "))
         }
     }
 
     func loadRepoWork(_ nwo: String) async throws -> RepoWork {
-        guard let c = client else { throw GitHubError.graphQL("연결되지 않았습니다") }
+        guard let c = client else { throw GitHubError.graphQL(L10n.t("연결되지 않았습니다")) }
         let connection = connectionID
         let parts = nwo.split(separator: "/").map(String.init)
-        guard parts.count == 2 else { throw GitHubError.graphQL("저장소 이름이 이상합니다") }
+        guard parts.count == 2 else { throw GitHubError.graphQL(L10n.t("저장소 이름이 이상합니다")) }
         let (d, errors): (RepoWorkData, [String]) = try await c.graphQL(Q.repoWork, ["o": parts[0], "n": parts[1]])
         guard connection == connectionID, !Task.isCancelled else { throw CancellationError() }
-        guard let r = d.repository else { throw GitHubError.graphQL("저장소를 찾지 못했습니다") }
+        guard let r = d.repository else { throw GitHubError.graphQL(L10n.t("저장소를 찾지 못했습니다")) }
         if errors.isEmpty, let index = repos?.firstIndex(where: { $0.nwo == nwo }) {
             if let count = r.pullRequests.totalCount { repos?[index].openPRs = count }
             if let count = r.issues.totalCount { repos?[index].openIssues = count }
@@ -1395,7 +1395,7 @@ final class AppStore {
     }
 
     func loadRuns(_ nwo: String) async throws -> [RunNode] {
-        guard let c = client else { throw GitHubError.graphQL("연결되지 않았습니다") }
+        guard let c = client else { throw GitHubError.graphQL(L10n.t("연결되지 않았습니다")) }
         let connection = connectionID
         let r: RunsResponse = try await c.get("repos/\(nwo)/actions/runs?per_page=20")
         guard connection == connectionID, !Task.isCancelled else { throw CancellationError() }

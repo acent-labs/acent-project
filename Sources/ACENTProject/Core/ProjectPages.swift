@@ -4,7 +4,7 @@ extension PageInfo {
     func next(seen: inout Set<String>) throws -> String? {
         guard hasNextPage else { return nil }
         guard let endCursor, !endCursor.isEmpty, seen.insert(endCursor).inserted else {
-            throw GitHubError.graphQL("GitHub가 다음 페이지를 반환하지 않았습니다. 새로고침해 주세요.")
+            throw GitHubError.graphQL(L10n.t("GitHub가 다음 페이지를 반환하지 않았습니다. 새로고침해 주세요."))
         }
         return endCursor
     }
@@ -29,7 +29,7 @@ extension GitHubClient {
             let new = repos.filter { seen.insert($0.id).inserted }
             owners += new.compactMap { $0.owner.type == "Organization" ? $0.owner.login : nil }
             guard more else { return owners }
-            guard !new.isEmpty else { throw GitHubError.graphQL("저장소 소유자 조회 중 페이지가 반복되었습니다.") }
+            guard !new.isEmpty else { throw GitHubError.graphQL(L10n.t("저장소 소유자 조회 중 페이지가 반복되었습니다.")) }
             page += 1
         }
     }
@@ -50,7 +50,7 @@ extension GitHubClient {
 
         func collect(_ page: Conn<ProjectSummaryNode>?, owner: String) {
             guard let page else {
-                alerts.append("\(owner) 프로젝트를 확인할 수 없습니다.")
+                alerts.append(L10n.ownerProjectsUnavailable(owner))
                 return
             }
             for node in page.list where ids.insert(node.id).inserted {
@@ -72,7 +72,7 @@ extension GitHubClient {
                     try await graphQL(Q.moreOrgProjects, ["id": org.id, "after": cursor])
                 alerts += messages
                 guard let node = result.node, node.id == org.id else {
-                    throw GitHubError.graphQL("조직 프로젝트의 다음 페이지를 확인할 수 없습니다.")
+                    throw GitHubError.graphQL(L10n.t("조직 프로젝트의 다음 페이지를 확인할 수 없습니다."))
                 }
                 page = node.projectsV2
                 collect(page, owner: org.login)
@@ -110,7 +110,7 @@ extension GitHubClient {
         var candidates = organizations.map(\.login) + repositoryOwners
         if checkMetadata {
             do { candidates += try await repositoryOrganizations() }
-            catch { alerts.append("저장소에서 조직을 확인하지 못했습니다. \(error.localizedDescription)") }
+            catch { alerts.append(L10n.orgDiscoveryFailed(error.localizedDescription)) }
         }
         var attempted = queried
         for owner in candidates where attempted.insert(owner.lowercased()).inserted {
@@ -119,12 +119,12 @@ extension GitHubClient {
                 let (result, messages): (OrganizationProjectsData, [String]) =
                     try await graphQL(Q.orgProjects, ["login": owner])
                 guard let org = result.organization, org.login.lowercased() == owner.lowercased() else {
-                    throw GitHubError.graphQL(messages.first ?? "조직을 확인할 수 없습니다.")
+                    throw GitHubError.graphQL(messages.first ?? L10n.t("조직을 확인할 수 없습니다."))
                 }
                 alerts += messages.map { "\(owner) · \($0)" }
                 try await collectOrganization(org, direct: true)
             } catch {
-                alerts.append("\(owner) 조직 프로젝트 조회 실패 · \(error.localizedDescription)")
+                alerts.append(L10n.orgProjectsFailed(owner: owner, error: error.localizedDescription))
             }
         }
         try Task.checkCancellation()
@@ -154,7 +154,7 @@ extension GitHubClient {
             alerts.append(error.localizedDescription)
         }
         if items.count < initial.issueCount {
-            alerts.append("GitHub 검색 결과 \(initial.issueCount)건 중 \(items.count)건을 가져왔습니다.")
+            alerts.append(L10n.searchTruncated(total: initial.issueCount, loaded: items.count))
         }
         return (SearchResult(count: initial.issueCount, items: items), alerts)
     }

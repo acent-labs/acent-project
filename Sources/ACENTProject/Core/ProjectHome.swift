@@ -256,7 +256,7 @@ extension AppStore {
         }
         for summary in projects ?? [] where !summary.closed {
             if let error = projectErrors[summary.id] {
-                result.append("\(summary.title) · 집계에서 제외했습니다. \(error)")
+                result.append(L10n.excludedFromTotals(title: summary.title, error: error))
             } else if let project = projectCache[summary.id],
                       let notice = project.cardAccess.notice(for: project.items) {
                 result.append("\(summary.title) · \(notice)")

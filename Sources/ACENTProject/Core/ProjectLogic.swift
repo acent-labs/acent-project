@@ -176,7 +176,7 @@ enum GanttUndatedDisplay {
     }
 
     static func headerCount(bars: Int, undated: Int) -> String {
-        "막대 \(bars) · 날짜 없음 \(undated)"
+        L10n.barsAndUndated(bars: bars, undated: undated)
     }
 }
 

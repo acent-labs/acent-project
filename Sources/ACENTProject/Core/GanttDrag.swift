@@ -24,11 +24,11 @@ enum GanttDragBlock: Equatable {
 
     var help: String {
         switch self {
-        case .iteration: return "반복 주기 기준에서는 막대를 끌어 날짜를 바꿀 수 없습니다."
-        case .noPermission: return "프로젝트 쓰기 권한이 없어 날짜를 바꿀 수 없습니다."
-        case .partial: return "부분 조회 중에는 날짜를 바꿀 수 없습니다."
-        case .hidden: return "숨김 항목의 날짜는 바꿀 수 없습니다."
-        case .saving: return "날짜를 저장하는 중입니다."
+        case .iteration: return L10n.t("반복 주기 기준에서는 막대를 끌어 날짜를 바꿀 수 없습니다.")
+        case .noPermission: return L10n.t("프로젝트 쓰기 권한이 없어 날짜를 바꿀 수 없습니다.")
+        case .partial: return L10n.t("부분 조회 중에는 날짜를 바꿀 수 없습니다.")
+        case .hidden: return L10n.t("숨김 항목의 날짜는 바꿀 수 없습니다.")
+        case .saving: return L10n.t("날짜를 저장하는 중입니다.")
         }
     }
 }

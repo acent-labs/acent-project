@@ -33,9 +33,9 @@ struct ProjectView: View {
             if let p = store.displayedProject(projectId) {
                 content(p)
             } else if let err = store.projectErrors[projectId] {
-                ContentUnavailableView("프로젝트를 불러오지 못했습니다", systemImage: "exclamationmark.triangle", description: Text(err))
+                ContentUnavailableView(L10n.t("프로젝트를 불러오지 못했습니다"), systemImage: "exclamationmark.triangle", description: Text(err))
             } else {
-                ProgressView("항목을 불러오는 중").frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView(L10n.t("항목을 불러오는 중")).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task(id: projectId) { await store.loadProject(projectId) }
@@ -84,38 +84,38 @@ struct ProjectView: View {
             }
         }
         .navigationTitle(p.title)
-        .navigationSubtitle("\(p.owner) · 항목 \(p.items.count) · 완료 \(p.items.isEmpty ? 0 : done * 100 / p.items.count)%")
+        .navigationSubtitle(L10n.projectSubtitle(owner: p.owner, items: p.items.count, donePercent: p.items.isEmpty ? 0 : done * 100 / p.items.count))
     }
 
     private func filterBar(_ p: Project) -> some View {
         let repos = p.itemRepos, who = p.assignees
         return WrapLayout(spacing: 10) {
-            DeskSegments(title: "보기", selection: mode, options: ProjectMode.allCases.map { ($0, $0.rawValue) })
-            DeskMenu(title: "저장소", selection: $repoFilter,
-                     options: [("", "모든 저장소 (\(repos.count))")] + repos.map { ($0, $0) } + [(ProjectViewFilter.draftKey, "메모(초안)만")])
+            DeskSegments(title: L10n.t("보기"), selection: mode, options: ProjectMode.allCases.map { ($0, L10n.t($0.rawValue)) })
+            DeskMenu(title: L10n.t("저장소"), selection: $repoFilter,
+                     options: [("", L10n.allRepos(repos.count))] + repos.map { ($0, $0) } + [(ProjectViewFilter.draftKey, L10n.t("메모(초안)만"))])
                 .frame(maxWidth: 240)
-            DeskMenu(title: "담당자", selection: $whoFilter,
-                     options: [("", "모든 담당자")] + who.map { ($0, "@" + $0) } + [(ProjectViewFilter.noneKey, "담당자 없음")])
+            DeskMenu(title: L10n.t("담당자"), selection: $whoFilter,
+                     options: [("", L10n.t("모든 담당자"))] + who.map { ($0, "@" + $0) } + [(ProjectViewFilter.noneKey, L10n.t("담당자 없음"))])
                 .frame(maxWidth: 180)
-            SearchField("제목, 저장소, #번호 검색", text: $search)
+            SearchField(L10n.t("제목, 저장소, #번호 검색"), text: $search)
                 .frame(maxWidth: 240)
             if mode.wrappedValue == .board, p.singleFields.count > 1 {
-                DeskMenu(title: "그룹", selection: Binding(
+                DeskMenu(title: L10n.t("그룹"), selection: Binding(
                     get: { store.groupField(p)?.id ?? "" },
                     set: { store.groupPrefs[p.id] = $0 }),
-                    options: p.singleFields.map { ($0.id, "\($0.name)별") })
+                    options: p.singleFields.map { ($0.id, L10n.groupedBy($0.name)) })
                     .frame(maxWidth: 180)
             }
 
             HStack(spacing: 10) {
                 if !p.repos.isEmpty {
-                    Text("연결 저장소: " + p.repos.map { $0.split(separator: "/").last.map(String.init) ?? $0 }.joined(separator: ", "))
+                    Text(L10n.t("연결 저장소: ") + p.repos.map { $0.split(separator: "/").last.map(String.init) ?? $0 }.joined(separator: ", "))
                         .font(fonts.caption)
                         .foregroundStyle(Theme.fgMuted)
                         .lineLimit(1)
                         .help(p.repos.joined(separator: ", "))
                 }
-                Button("GitHub에서 열기") { store.open(p.url) }.buttonStyle(ACENTLinkButtonStyle()).fixedSize()
+                Button(L10n.t("GitHub에서 열기")) { store.open(p.url) }.buttonStyle(ACENTLinkButtonStyle()).fixedSize()
             }
         }
         .font(fonts.callout)
@@ -139,13 +139,13 @@ private struct StatusNotice: View {
             } else if store.isSavingStatus(project.id) {
                 ProgressView().controlSize(.small)
             } else if let notice = project.cardAccess.notice(for: project.items) {
-                Label("부분 조회 · 프로젝트 필드 읽기 전용 · " + notice, systemImage: "lock")
+                Label(L10n.t("부분 조회 · 프로젝트 필드 읽기 전용 · ") + notice, systemImage: "lock")
                     .foregroundStyle(Theme.warning)
             } else if project.explicitStatus != nil || project.priorityField != nil || !project.dateFields.isEmpty {
                 if store.canEditFields(project) {
-                    Label("프로젝트 필드 변경은 GitHub에 바로 반영됩니다.", systemImage: "arrow.triangle.2.circlepath")
+                    Label(L10n.t("프로젝트 필드 변경은 GitHub에 바로 반영됩니다."), systemImage: "arrow.triangle.2.circlepath")
                 } else {
-                    Label("읽기 전용 · 필드를 변경하려면 프로젝트 쓰기 권한이 필요합니다.", systemImage: "lock")
+                    Label(L10n.t("읽기 전용 · 필드를 변경하려면 프로젝트 쓰기 권한이 필요합니다."), systemImage: "lock")
                 }
             }
         }
@@ -221,7 +221,7 @@ struct BoardView: View {
         if let gf = store.groupField(project) {
             let cols: [Column] = gf.options.map { o in
                 Column(id: o.id, name: o.name, color: optionColor(o.color), items: items.filter { $0.single[gf.id] == o.id })
-            } + [Column(id: BoardDrag.unassignedID, name: BoardDrag.unassignedName, color: .clear,
+            } + [Column(id: BoardDrag.unassignedID, name: L10n.t(BoardDrag.unassignedName), color: .clear,
                         items: items.filter { $0.single[gf.id] == nil })]
             let dragging = drag != nil && !dragCancelled
             let visible = cols.filter { column in
@@ -274,8 +274,8 @@ struct BoardView: View {
                 .onDisappear { endDragSession() }
             }
         } else {
-            ContentUnavailableView("보드를 그릴 수 없습니다", systemImage: "rectangle.split.3x1",
-                                   description: Text("이 프로젝트에는 단일 선택 필드(예: Status)가 없습니다. 표나 간트 보기를 쓰세요."))
+            ContentUnavailableView(L10n.t("보드를 그릴 수 없습니다"), systemImage: "rectangle.split.3x1",
+                                   description: Text(L10n.t("이 프로젝트에는 단일 선택 필드(예: Status)가 없습니다. 표나 간트 보기를 쓰세요.")))
         }
     }
 
@@ -443,7 +443,7 @@ struct BoardCard: View {
                 if w.kind == .hidden {
                     Label(w.title, systemImage: "lock").font(fonts.callout).foregroundStyle(Theme.fgMuted)
                     if let updated = item.updated {
-                        Text(Fmt.rel(updated) + " 변경").font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                        Text(Fmt.rel(updated) + L10n.t(" 변경")).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                     }
                 } else {
                     BoardCardIdentityRow(work: w)
@@ -524,13 +524,13 @@ struct FlowChips: View {
         WrapLayout(spacing: 6) {
             CIChip(state: work.ci)
             ReviewChip(decision: work.review)
-            if work.state == "MERGED" { Chip(text: "병합됨", tone: .ok) }
-            else if work.state == "CLOSED" { Chip(text: "닫힘") }
+            if work.state == "MERGED" { Chip(text: L10n.t("병합됨"), tone: .ok) }
+            else if work.state == "CLOSED" { Chip(text: L10n.t("닫힘")) }
             if let span {
                 Text("~" + Fmt.md(span.end)).foregroundStyle(late ? Theme.followUpText : Theme.fgMuted).fontWeight(late ? .semibold : .regular)
             }
             if work.assignees.isEmpty {
-                if work.kind == .issue || work.kind == .pr { Chip(text: "담당자 없음", tone: .warn) }
+                if work.kind == .issue || work.kind == .pr { Chip(text: L10n.t("담당자 없음"), tone: .warn) }
             } else {
                 Text(work.assignees.map { "@" + $0 }.joined(separator: " "))
             }
@@ -622,7 +622,7 @@ struct ProjectTableView: View {
 
     var body: some View {
         Table(rows, selection: $selection, sortOrder: $sortOrder) {
-            TableColumn("제목", value: \.title) { r in
+            TableColumn(L10n.t("제목"), value: \.title) { r in
                 HStack(spacing: 6) {
                     Text(r.title).font(fonts.body).lineLimit(1).help(r.title)
                     Chip(text: r.kind).fixedSize()
@@ -630,23 +630,23 @@ struct ProjectTableView: View {
                 .frame(minHeight: fonts.points + 16)
             }
             .width(min: fonts.points * 14, ideal: fonts.points * 17)
-            TableColumn("저장소", value: \.repo) { r in
+            TableColumn(L10n.t("저장소"), value: \.repo) { r in
                 Text(r.repo).font(fonts.callout).lineLimit(1).truncationMode(.middle).help(r.repo)
             }
             .width(min: fonts.points * 7, ideal: fonts.points * 9)
-            TableColumn("상태", value: \.status) { r in
+            TableColumn(L10n.t("상태"), value: \.status) { r in
                 Text(r.status).font(fonts.callout).lineLimit(1).help(r.status)
             }
             .width(min: fonts.points * 5, ideal: fonts.points * 6)
-            TableColumn("담당", value: \.who) { r in
+            TableColumn(L10n.t("담당"), value: \.who) { r in
                 Text(r.who).font(fonts.callout).lineLimit(1).help(r.who)
             }
             .width(min: fonts.points * 4, ideal: fonts.points * 4.5)
-            TableColumn("기간", value: \.periodSort) { r in
+            TableColumn(L10n.t("기간"), value: \.periodSort) { r in
                 Text(r.period).font(fonts.callout).foregroundStyle(r.late ? Theme.followUpText : Theme.fg)
             }
             .width(min: fonts.points * 7, ideal: fonts.points * 7.5)
-            TableColumn("변경", value: \.changedSort) { r in Text(r.changed).font(fonts.callout) }
+            TableColumn(L10n.t("변경"), value: \.changedSort) { r in Text(r.changed).font(fonts.callout) }
             .width(min: fonts.points * 5)
         }
         .contextMenu(forSelectionType: String.self) { ids in
@@ -681,10 +681,10 @@ struct ItemDetailSheet: View {
                     .font(fonts.label).tracking(fonts.captionTracking).foregroundStyle(Theme.fgMuted)
                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 Spacer(minLength: Space.sm)
-                Button { store.open(w.url ?? p.url) } label: { Label("GitHub에서 열기", systemImage: "arrow.up.right.square") }
-                    .buttonStyle(ACENTIconButtonStyle()).help("GitHub에서 열기")
-                Button { dismiss() } label: { Label("닫기", systemImage: "xmark") }
-                    .buttonStyle(ACENTIconButtonStyle()).help("닫기")
+                Button { store.open(w.url ?? p.url) } label: { Label(L10n.t("GitHub에서 열기"), systemImage: "arrow.up.right.square") }
+                    .buttonStyle(ACENTIconButtonStyle()).help(L10n.t("GitHub에서 열기"))
+                Button { dismiss() } label: { Label(L10n.t("닫기"), systemImage: "xmark") }
+                    .buttonStyle(ACENTIconButtonStyle()).help(L10n.t("닫기"))
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.leading, Space.xxl).padding(.trailing, Space.lg).padding(.vertical, Space.md)
@@ -696,14 +696,14 @@ struct ItemDetailSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                     WrapLayout {
-                        if let s = w.state { Tag(text: ["OPEN": "열림", "CLOSED": "닫힘", "MERGED": "병합됨"][s] ?? s, tone: s == "MERGED" ? .accent : (s == "OPEN" ? .outline : .muted), dot: true) }
+                        if let s = w.state { Tag(text: ["OPEN": L10n.t("열림"), "CLOSED": L10n.t("닫힘"), "MERGED": L10n.t("병합됨")][s] ?? s, tone: s == "MERGED" ? .accent : (s == "OPEN" ? .outline : .muted), dot: true) }
                         CIChip(state: w.ci)
                         ReviewChip(decision: w.review)
-                        if p.isLate(x, cfg), let sp = p.dueSpan(x, cfg) { Chip(text: "\(Day.between(sp.end, Day.today))일 지남", tone: .bad) }
+                        if p.isLate(x, cfg), let sp = p.dueSpan(x, cfg) { Chip(text: L10n.daysOverdue(Day.between(sp.end, Day.today)), tone: .bad) }
                     }
                 }
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Eyebrow("속성").padding(.bottom, Space.xs)
+                    Eyebrow(L10n.t("속성")).padding(.bottom, Space.xs)
                     ProjectItemProperties(project: p, item: x, current: current, dismissBeforeNavigate: true)
                 }
                 StatusNotice(project: p)
@@ -711,19 +711,19 @@ struct ItemDetailSheet: View {
             .padding(.horizontal, Space.xxl).padding(.vertical, Space.xl)
             BorderLine()
             HStack(spacing: Space.sm) {
-                Text("\(p.title) · \(Fmt.rel(x.lastChange)) 변경")
+                Text(L10n.projectChanged(title: p.title, relative: Fmt.rel(x.lastChange)))
                     .font(fonts.caption).foregroundStyle(Theme.fgMuted).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: Space.md)
                 if w.kind == .pr {
-                    Button("PR 상세 열기") { store.openPull(w) }.buttonStyle(ACENTButtonStyle(.accent, size: .md))
+                    Button(L10n.t("PR 상세 열기")) { store.openPull(w) }.buttonStyle(ACENTButtonStyle(.accent, size: .md))
                 } else if w.kind == .issue, let repo = w.repo {
-                    Button("이슈 상세 열기") {
+                    Button(L10n.t("이슈 상세 열기")) {
                         dismiss()
                         store.openIssues(repo: repo, issueID: w.id)
                     }
                     .buttonStyle(ACENTButtonStyle(.accent, size: .md))
                 } else {
-                    Button("GitHub에서 열기") { store.open(w.url ?? p.url) }.buttonStyle(ACENTButtonStyle(.ghost, size: .md))
+                    Button(L10n.t("GitHub에서 열기")) { store.open(w.url ?? p.url) }.buttonStyle(ACENTButtonStyle(.ghost, size: .md))
                 }
             }
             .padding(.horizontal, Space.xxl).padding(.vertical, Space.lg)
@@ -770,9 +770,9 @@ struct ProjectFieldsInspector: View {
         let state = store.inspectorState(for: ref)
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: Space.xs) {
-                Eyebrow("프로젝트")
+                Eyebrow(L10n.t("프로젝트"))
                 Text(p.title).font(fonts.headline).foregroundStyle(Theme.fg).lineLimit(2)
-                Text(state.saving ? "저장하는 중" : "필드 변경은 GitHub에 바로 반영됩니다.")
+                Text(state.saving ? L10n.t("저장하는 중") : L10n.t("필드 변경은 GitHub에 바로 반영됩니다."))
                     .font(fonts.caption).foregroundStyle(Theme.fgMuted)
             }
             .padding(.horizontal, Space.lg).padding(.vertical, Space.md)
@@ -788,7 +788,7 @@ struct ProjectFieldsInspector: View {
         .frame(width: 300)
         .background(Theme.bgGrayTint)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("프로젝트 속성")
+        .accessibilityLabel(L10n.t("프로젝트 속성"))
     }
 }
 
@@ -808,8 +808,8 @@ struct ProjectItemProperties: View {
             if isStatus || f.id == p.priorityField?.id {
                 let card = current.flatMap { store.fieldTarget(p, $0, f) }
                 let selected = p.option(f, x)
-                PropertyRow(label: isStatus ? "상태" : "우선순위", icon: isStatus ? "circle.dashed" : "chart.bar") {
-                    InlineMenu(text: selected?.name ?? "미지정", placeholder: selected == nil,
+                PropertyRow(label: isStatus ? L10n.t("상태") : L10n.t("우선순위"), icon: isStatus ? "circle.dashed" : "chart.bar") {
+                    InlineMenu(text: selected?.name ?? L10n.t("미지정"), placeholder: selected == nil,
                                color: selected.map { optionColor($0.color) },
                                editable: store.canEditFields(p) && w.kind != .hidden && card != nil) {
                         ForEach(f.options) { option in
@@ -831,7 +831,7 @@ struct ProjectItemProperties: View {
                 if let target = current.flatMap({ store.fieldTarget(p, $0, f) }) {
                     ProjectDateButton(target: target, name: f.name)
                 } else {
-                    PropertyValueLabel(text: x.dates[f.id] ?? "미지정", placeholder: x.dates[f.id] == nil, editable: false)
+                    PropertyValueLabel(text: x.dates[f.id] ?? L10n.t("미지정"), placeholder: x.dates[f.id] == nil, editable: false)
                 }
             }
         }
@@ -843,21 +843,21 @@ struct ProjectItemProperties: View {
             }
         }
         if w.kind != .hidden {
-            PropertyRow(label: "담당", icon: "person") {
-                PropertyValueLabel(text: w.assignees.isEmpty ? "담당자 없음" : w.assignees.map { "@" + $0 }.joined(separator: ", "),
+            PropertyRow(label: L10n.t("담당"), icon: "person") {
+                PropertyValueLabel(text: w.assignees.isEmpty ? L10n.t("담당자 없음") : w.assignees.map { "@" + $0 }.joined(separator: ", "),
                                    placeholder: w.assignees.isEmpty, editable: false)
             }
         }
         if !w.labels.isEmpty {
-            PropertyRow(label: "라벨", icon: "tag") {
+            PropertyRow(label: L10n.t("라벨"), icon: "tag") {
                 WrapLayout {
                     ForEach(w.labels, id: \.name) { Tag(text: $0.name, tone: .muted) }
                 }
             }
         }
         if w.blockedBy > 0, w.kind == .issue, let repo = w.repo {
-            PropertyRow(label: "선행 이슈", icon: "exclamationmark.octagon") {
-                Button("미완료 \(w.blockedBy)건 보기") {
+            PropertyRow(label: L10n.t("선행 이슈"), icon: "exclamationmark.octagon") {
+                Button(L10n.blockedByOpen(w.blockedBy)) {
                     if dismissBeforeNavigate { dismiss() }
                     store.openIssues(repo: repo, issueID: w.id, showRelations: true)
                 }
@@ -882,7 +882,7 @@ private struct ProjectDateButton: View {
             date = target.original.flatMap(Fmt.day) ?? Day.today
             editing = target
         } label: {
-            PropertyValueLabel(text: target.original ?? "날짜 설정", placeholder: target.original == nil)
+            PropertyValueLabel(text: target.original ?? L10n.t("날짜 설정"), placeholder: target.original == nil)
         }
         .buttonStyle(.plain)
         .fixedSize()
@@ -893,8 +893,8 @@ private struct ProjectDateButton: View {
                     .labelsHidden().datePickerStyle(.graphical)
                 HStack(spacing: Space.sm) {
                     Spacer()
-                    Button("취소") { editing = nil }.buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
-                    Button("저장") {
+                    Button(L10n.t("취소")) { editing = nil }.buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+                    Button(L10n.t("저장")) {
                         guard let editing, editing == target else { return }
                         let day = Fmt.dayString(date)
                         self.editing = nil

@@ -47,8 +47,8 @@ struct GanttView: View {
             if let cfg {
                 chart(cfg)
             } else {
-                ContentUnavailableView("간트를 그릴 날짜가 없습니다", systemImage: "calendar",
-                                       description: Text("프로젝트에 날짜 필드(예: Start date, Target date)나 반복 주기 필드를 GitHub에서 추가하면 여기에 막대로 나옵니다."))
+                ContentUnavailableView(L10n.t("간트를 그릴 날짜가 없습니다"), systemImage: "calendar",
+                                       description: Text(L10n.t("프로젝트에 날짜 필드(예: Start date, Target date)나 반복 주기 필드를 GitHub에서 추가하면 여기에 막대로 나옵니다.")))
             }
         }
         .padding(.horizontal, 18)
@@ -62,8 +62,8 @@ struct GanttView: View {
         let isIter: Bool = { if case .iteration = cfg { return true }; return false }()
         let (a, b): (PField?, PField?) = { if case let .dates(a, b) = cfg { return (a, b) }; return (nil, nil) }()
         return WrapLayout(spacing: 10) {
-            Text("기간 기준").foregroundStyle(Theme.fgMuted)
-            DeskMenu(title: "기간 기준", selection: Binding(
+            Text(L10n.t("기간 기준")).foregroundStyle(Theme.fgMuted)
+            DeskMenu(title: L10n.t("기간 기준"), selection: Binding(
                 get: { isIter ? (cfg?.key ?? "") : "dates" },
                 set: { v in
                     if v == "dates" {
@@ -72,28 +72,28 @@ struct GanttView: View {
                         store.spanPrefs[project.id] = v
                     }
                 }),
-                options: (ds.isEmpty ? [] : [("dates", "날짜 필드")]) + its.map { ("it:" + $0.id, "\($0.name) (반복 주기)") })
+                options: (ds.isEmpty ? [] : [("dates", L10n.t("날짜 필드"))]) + its.map { ("it:" + $0.id, L10n.iterationField($0.name)) })
                 .frame(maxWidth: 240)
             if !isIter, !ds.isEmpty {
-                DeskMenu(title: "시작 필드", selection: Binding(
+                DeskMenu(title: L10n.t("시작 필드"), selection: Binding(
                     get: { a?.id ?? "" },
                     set: { store.spanPrefs[project.id] = SpanConfig.dates(start: project.field($0), end: b).key }),
-                    options: ds.map { ($0.id, "시작: \($0.name)") })
+                    options: ds.map { ($0.id, L10n.startField($0.name)) })
                     .frame(maxWidth: 240)
-                DeskMenu(title: "종료 필드", selection: Binding(
+                DeskMenu(title: L10n.t("종료 필드"), selection: Binding(
                     get: { b?.id ?? "" },
                     set: { store.spanPrefs[project.id] = SpanConfig.dates(start: a, end: project.field($0)).key }),
-                    options: ds.map { ($0.id, "종료: \($0.name)") })
+                    options: ds.map { ($0.id, L10n.endField($0.name)) })
                     .frame(maxWidth: 240)
             }
             HStack(spacing: 4) {
                 RoundedRectangle(cornerRadius: 3).fill(Theme.fgMuted).frame(width: 14, height: 8)
                     .overlay(RoundedRectangle(cornerRadius: 3).stroke(Theme.followUp, lineWidth: 2).padding(-2))
-                Text("기한 지남")
+                Text(L10n.t("기한 지남"))
             }
             HStack(spacing: 4) {
                 Rectangle().fill(Theme.fg.opacity(0.45)).frame(width: 2, height: 12)
-                Text("오늘")
+                Text(L10n.t("오늘"))
             }
         }
         .font(fonts.callout)
@@ -120,7 +120,7 @@ struct GanttView: View {
             let byStart: ([Bar]) -> [Bar] = { list in list.sorted { $0.span.start < $1.span.start } }
             guard let gf else { return [BarGroup(name: "", bars: byStart(bars))] }
             var out = gf.options.map { o in BarGroup(name: o.name, bars: byStart(bars.filter { $0.item.single[gf.id] == o.id })) }
-            out.append(BarGroup(name: "미지정", bars: byStart(bars.filter { $0.item.single[gf.id] == nil })))
+            out.append(BarGroup(name: L10n.t("미지정"), bars: byStart(bars.filter { $0.item.single[gf.id] == nil })))
             return out.filter { !$0.bars.isEmpty }
         }()
 
@@ -190,11 +190,11 @@ struct GanttView: View {
                         undatedRow(x, cfg: cfg, status: gf)
                     }
                     if remainingUndated > 0 {
-                        Button("\(remainingUndated)개 더 보기") { undatedExpanded = true }
+                        Button(L10n.showMore(remainingUndated)) { undatedExpanded = true }
                             .buttonStyle(ACENTLinkButtonStyle())
                             .padding(.vertical, 8)
                     } else if undatedExpanded, !searching, undated.count > GanttUndatedDisplay.previewLimit {
-                        Button("접기") { undatedExpanded = false }
+                        Button(L10n.t("접기")) { undatedExpanded = false }
                             .buttonStyle(ACENTLinkButtonStyle())
                             .padding(.vertical, 8)
                     }
@@ -208,9 +208,9 @@ struct GanttView: View {
 
     private func undatedHeader(total: Int, remaining: Int) -> String {
         if remaining > 0 {
-            return "날짜가 없는 항목 \(total)개 · \(GanttUndatedDisplay.previewLimit)개 표시 · \(remaining)개 남음"
+            return L10n.undatedSummary(total: total, shown: GanttUndatedDisplay.previewLimit, remaining: remaining)
         }
-        return "날짜가 없는 항목 \(total)개"
+        return L10n.undatedCount(total)
     }
 
     private func undatedRow(_ item: PItem, cfg: SpanConfig, status: PField?) -> some View {
@@ -226,7 +226,7 @@ struct GanttView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(block?.help ?? "타임라인으로 끌어 날짜를 지정합니다.")
+        .help(block?.help ?? L10n.t("타임라인으로 끌어 날짜를 지정합니다."))
         .contextMenu {
             ProjectItemContextMenu(project: project, item: item, span: nil, surface: .ganttUndated)
         }
@@ -353,9 +353,9 @@ struct GanttView: View {
         var s = "\(bar.item.work.title)\n\(barLabel(bar))"
         if let block { s += "\n\(block.help)" }
         else if GanttDrag.canResize(cfg) {
-            s += "\n막대를 끌어 날짜를 옮기고, 양 끝을 끌어 기간을 바꿉니다."
+            s += L10n.t("\n막대를 끌어 날짜를 옮기고, 양 끝을 끌어 기간을 바꿉니다.")
         } else {
-            s += "\n막대를 끌어 날짜를 옮깁니다."
+            s += L10n.t("\n막대를 끌어 날짜를 옮깁니다.")
         }
         return s
     }

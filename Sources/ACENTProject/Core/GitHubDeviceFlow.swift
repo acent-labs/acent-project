@@ -5,14 +5,14 @@ enum GitHubLoginError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .notConfigured: return "이 빌드에는 GitHub 로그인이 연결되지 않았습니다. 다른 로그인 방법을 이용해 주세요."
-        case .disabled: return "GitHub 앱 등록에서 기기 로그인을 사용할 수 없습니다. 앱 등록 설정을 확인해 주세요."
-        case .expired: return "인증 코드가 만료됐습니다. 다시 로그인해 주세요."
-        case .denied: return "GitHub에서 로그인을 승인하지 않았습니다."
-        case .invalidResponse: return "GitHub 인증 응답을 확인할 수 없습니다. 다시 시도해 주세요."
-        case .unavailable: return "GitHub에 연결할 수 없습니다. 네트워크를 확인하고 다시 시도해 주세요."
-        case .signInAgain: return "GitHub 로그인이 만료되었거나 취소됐습니다. GitHub로 다시 로그인해 주세요."
-        case .keychain: return "이 Mac의 키체인에 접근할 수 없습니다. 키체인 상태를 확인해 주세요."
+        case .notConfigured: return L10n.t("이 빌드에는 GitHub 로그인이 연결되지 않았습니다. 다른 로그인 방법을 이용해 주세요.")
+        case .disabled: return L10n.t("GitHub 앱 등록에서 기기 로그인을 사용할 수 없습니다. 앱 등록 설정을 확인해 주세요.")
+        case .expired: return L10n.t("인증 코드가 만료됐습니다. 다시 로그인해 주세요.")
+        case .denied: return L10n.t("GitHub에서 로그인을 승인하지 않았습니다.")
+        case .invalidResponse: return L10n.t("GitHub 인증 응답을 확인할 수 없습니다. 다시 시도해 주세요.")
+        case .unavailable: return L10n.t("GitHub에 연결할 수 없습니다. 네트워크를 확인하고 다시 시도해 주세요.")
+        case .signInAgain: return L10n.t("GitHub 로그인이 만료되었거나 취소됐습니다. GitHub로 다시 로그인해 주세요.")
+        case .keychain: return L10n.t("이 Mac의 키체인에 접근할 수 없습니다. 키체인 상태를 확인해 주세요.")
         }
     }
 }

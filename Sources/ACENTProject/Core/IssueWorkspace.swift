@@ -216,7 +216,7 @@ final class IssueWorkspace {
     }
 
     func choices(_ field: IssueField, for issue: DeskIssue) async throws -> IssueChoices {
-        guard active, issue.canEdit(field) else { throw GitHubError.graphQL("수정 권한이 없습니다.") }
+        guard active, issue.canEdit(field) else { throw GitHubError.graphQL(L10n.t("수정 권한이 없습니다.")) }
         let values = try await client.options(field, repositoryID: issue.repository.id)
         guard active else { throw CancellationError() }
         return IssueChoices(field: field, repositoryID: issue.repository.id, values: values)
@@ -235,7 +235,7 @@ final class IssueWorkspace {
         _ = await save(issue.id) {
             var latest = try await client.issue(issue.id)
             guard active else { throw CancellationError() }
-            guard latest.canEdit(field) else { throw GitHubError.graphQL("수정 권한이 없습니다.") }
+            guard latest.canEdit(field) else { throw GitHubError.graphQL(L10n.t("수정 권한이 없습니다.")) }
             for option in latest.values(field) {
                 latest = try await client.changeMembership(latest.id, field: field, option: option.id, remove: true)
                 guard active else { throw CancellationError() }
@@ -252,7 +252,7 @@ final class IssueWorkspace {
         do {
             let changed = try await operation()
             guard active else { return false }
-            guard id == nil || changed.id == id else { throw GitHubError.graphQL("응답의 이슈가 다릅니다.") }
+            guard id == nil || changed.id == id else { throw GitHubError.graphQL(L10n.t("응답의 이슈가 다릅니다.")) }
             let reloadList = loading
             listRequest = UUID()
             loading = false
@@ -274,7 +274,7 @@ final class IssueWorkspace {
             return true
         } catch {
             guard active else { return false }
-            saveError = error.localizedDescription + " GitHub에서 반영 여부를 확인한 뒤 다시 시도하세요."
+            saveError = error.localizedDescription + L10n.t(" GitHub에서 반영 여부를 확인한 뒤 다시 시도하세요.")
             if let id, id == selectedID { await show(id) }
             return false
         }
@@ -286,7 +286,7 @@ final class IssueWorkspace {
         if let parent {
             guard parent.id == selectedID, relations.canEdit(.child),
                   let group = relations.groups[.child], group.items.count < 100 else {
-                saveError = "상위 이슈, 하위 이슈 개수와 변경 권한을 다시 확인하세요."
+                saveError = L10n.t("상위 이슈, 하위 이슈 개수와 변경 권한을 다시 확인하세요.")
                 return false
             }
         }
@@ -307,7 +307,7 @@ final class IssueWorkspace {
                 if parent != nil { throw RelationError.message(RelationError.explain(error)) }
                 throw error
             }
-            guard row.repository.id == repo.id else { throw GitHubError.graphQL("대상 저장소를 확인해 주세요.") }
+            guard row.repository.id == repo.id else { throw GitHubError.graphQL(L10n.t("대상 저장소를 확인해 주세요.")) }
             if let parent {
                 parentConfirmed = row.createdParent?.id == parent.id
                 if active { onIssueSaved?(parent.id) }
@@ -315,7 +315,7 @@ final class IssueWorkspace {
             return row
         }
         if ok { newIssue = IssueText() }
-        if ok && !parentConfirmed { saveError = "이슈가 생성됐지만 상위 연결은 확인되지 않았습니다. 관계 탭을 확인하세요." }
+        if ok && !parentConfirmed { saveError = L10n.t("이슈가 생성됐지만 상위 연결은 확인되지 않았습니다. 관계 탭을 확인하세요.") }
         return ok
     }
 
@@ -324,7 +324,7 @@ final class IssueWorkspace {
         return await save(issue.id) {
             let fresh = try await client.issue(issue.id)
             guard active, fresh.editable, fresh.title == issue.title, fresh.body == issue.body else {
-                throw GitHubError.graphQL("편집 중 원본이 바뀌었습니다. 새 내용을 확인해 주세요.")
+                throw GitHubError.graphQL(L10n.t("편집 중 원본이 바뀌었습니다. 새 내용을 확인해 주세요."))
             }
             return try await client.writeIssue(IssueAPI.update, ["id": issue.id, "title": text.title, "body": text.body])
         }
@@ -335,7 +335,7 @@ final class IssueWorkspace {
         _ = await save(issue.id) {
             let fresh = try await client.issue(issue.id)
             guard active, fresh.open == issue.open else { return fresh }
-            guard fresh.canSetState else { throw GitHubError.graphQL("상태 변경 권한이 없습니다.") }
+            guard fresh.canSetState else { throw GitHubError.graphQL(L10n.t("상태 변경 권한이 없습니다.")) }
             return try await client.writeIssue(IssueAPI.update, ["id": issue.id, "state": issue.open ? "CLOSED" : "OPEN"])
         }
     }
@@ -351,7 +351,7 @@ final class IssueWorkspace {
             _ = await save(issue.id) {
                 let fresh = try await client.issue(issue.id)
                 guard active, fresh.milestone?.id == issue.milestone?.id else {
-                    throw GitHubError.graphQL("마일스톤이 변경되었습니다. 다시 확인해 주세요.")
+                    throw GitHubError.graphQL(L10n.t("마일스톤이 변경되었습니다. 다시 확인해 주세요."))
                 }
                 let value: Any = choice.map { $0.id as Any } ?? NSNull()
                 return try await client.writeIssue(IssueAPI.update, ["id": issue.id, "milestoneId": value])
@@ -377,7 +377,7 @@ final class IssueWorkspace {
             var current = try await client.issue(issue.id)
             guard active else { throw CancellationError() }
             guard current.canEdit(.assignees) else {
-                throw GitHubError.graphQL(IssueAssigneeDrop.dragDeniedReason(current) ?? "담당자를 변경할 권한이 없습니다.")
+                throw GitHubError.graphQL(IssueAssigneeDrop.dragDeniedReason(current) ?? L10n.t("담당자를 변경할 권한이 없습니다."))
             }
             if IssueAssigneeDrop.isUnchanged(current: current.assignees.list, droppingOn: group) { return current }
             let options = try await client.options(.assignees, repositoryID: current.repository.id)
@@ -389,7 +389,7 @@ final class IssueWorkspace {
             var targetPeople: [IssueOption] = []
             for login in target {
                 guard let person = byLogin[login.lowercased()] else {
-                    throw GitHubError.graphQL("\(login)을(를) 이 저장소에 할당할 수 없습니다.")
+                    throw GitHubError.graphQL(L10n.assignFailed(login))
                 }
                 targetPeople.append(person)
             }

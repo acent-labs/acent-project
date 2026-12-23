@@ -118,12 +118,12 @@ enum ProjectMenuWriteBlock: Equatable {
 
     var help: String {
         switch self {
-        case .hidden: return "숨김 항목의 값은 바꿀 수 없습니다."
-        case .closed: return "닫힌 프로젝트의 값은 바꿀 수 없습니다."
-        case .partial: return "부분 조회 중에는 값을 바꿀 수 없습니다."
-        case .projectError: return "프로젝트를 다시 불러온 뒤에 값을 바꿀 수 있습니다."
-        case .noPermission: return "프로젝트 쓰기 권한이 없어 값을 바꿀 수 없습니다."
-        case .saving: return "값을 저장하는 중입니다."
+        case .hidden: return L10n.t("숨김 항목의 값은 바꿀 수 없습니다.")
+        case .closed: return L10n.t("닫힌 프로젝트의 값은 바꿀 수 없습니다.")
+        case .partial: return L10n.t("부분 조회 중에는 값을 바꿀 수 없습니다.")
+        case .projectError: return L10n.t("프로젝트를 다시 불러온 뒤에 값을 바꿀 수 있습니다.")
+        case .noPermission: return L10n.t("프로젝트 쓰기 권한이 없어 값을 바꿀 수 없습니다.")
+        case .saving: return L10n.t("값을 저장하는 중입니다.")
         }
     }
 }
@@ -135,11 +135,11 @@ enum IssueMenuWriteBlock: Equatable {
 
     var help: String {
         switch self {
-        case .archived: return "보관된 저장소의 이슈는 속성을 바꿀 수 없습니다."
-        case .noPermission(.assignees): return "이 이슈의 담당자를 변경할 권한이 없습니다."
-        case .noPermission(.labels): return "이 이슈의 라벨을 변경할 권한이 없습니다."
-        case .noPermission(.milestone): return "이 이슈의 마일스톤을 변경할 권한이 없습니다."
-        case .saving: return "이슈를 저장하는 중입니다."
+        case .archived: return L10n.t("보관된 저장소의 이슈는 속성을 바꿀 수 없습니다.")
+        case .noPermission(.assignees): return L10n.t("이 이슈의 담당자를 변경할 권한이 없습니다.")
+        case .noPermission(.labels): return L10n.t("이 이슈의 라벨을 변경할 권한이 없습니다.")
+        case .noPermission(.milestone): return L10n.t("이 이슈의 마일스톤을 변경할 권한이 없습니다.")
+        case .saving: return L10n.t("이슈를 저장하는 중입니다.")
         }
     }
 }
@@ -150,18 +150,18 @@ enum CIRetryBlock: Equatable {
 
     var help: String {
         switch self {
-        case .unavailable: return "지금은 실패한 작업을 재실행할 수 없습니다."
-        case .busy: return "재실행을 처리하는 중입니다."
+        case .unavailable: return L10n.t("지금은 실패한 작업을 재실행할 수 없습니다.")
+        case .busy: return L10n.t("재실행을 처리하는 중입니다.")
         }
     }
 }
 
 /// 위치·항목 종류·권한에 따른 오른쪽 클릭 메뉴 구성.
 enum ContextMenus {
-    static let unassignedTitle = "미지정"
-    static let clearAssigneesTitle = "담당자 없음"
-    static let clearLabelsTitle = "라벨 모두 해제"
-    static let clearMilestoneTitle = "마일스톤 해제"
+    static var unassignedTitle: String { L10n.t("미지정") }
+    static var clearAssigneesTitle: String { L10n.t("담당자 없음") }
+    static var clearLabelsTitle: String { L10n.t("라벨 모두 해제") }
+    static var clearMilestoneTitle: String { L10n.t("마일스톤 해제") }
 
     static func projectWriteBlock(project: Project, item: PItem, canEditFields: Bool,
                                   saving: Bool, projectError: Bool) -> ProjectMenuWriteBlock? {
@@ -225,85 +225,85 @@ enum ContextMenus {
     }
 
     static func workRow(work: Work, repository: String?) -> [ContextMenuEntry] {
-        var items = [ContextMenuEntry(.open, title: "열기")]
+        var items = [ContextMenuEntry(.open, title: L10n.t("열기"))]
         if work.url != nil {
-            items.append(ContextMenuEntry(.openGitHub, title: "GitHub에서 열기"))
-            items.append(ContextMenuEntry(.copyLink, title: "링크 복사"))
+            items.append(ContextMenuEntry(.openGitHub, title: L10n.t("GitHub에서 열기")))
+            items.append(ContextMenuEntry(.copyLink, title: L10n.t("링크 복사")))
         }
         if let reference = workReference(work, repository: repository) {
-            items.append(ContextMenuEntry(.copyReference, title: "\(reference) 복사"))
+            items.append(ContextMenuEntry(.copyReference, title: L10n.copyReference(reference)))
         }
         return items
     }
 
     static func followRow(ref: FollowRef) -> [ContextMenuEntry] {
-        var items = [ContextMenuEntry(.open, title: "열기")]
+        var items = [ContextMenuEntry(.open, title: L10n.t("열기"))]
         if ref.item.work.url != nil || ref.project.url != nil {
-            items.append(ContextMenuEntry(.openGitHub, title: "GitHub에서 열기"))
-            items.append(ContextMenuEntry(.copyLink, title: "링크 복사"))
+            items.append(ContextMenuEntry(.openGitHub, title: L10n.t("GitHub에서 열기")))
+            items.append(ContextMenuEntry(.copyLink, title: L10n.t("링크 복사")))
         }
         if let reference = workReference(ref.item.work, repository: nil) {
-            items.append(ContextMenuEntry(.copyReference, title: "\(reference) 복사"))
+            items.append(ContextMenuEntry(.copyReference, title: L10n.copyReference(reference)))
         }
         return items
     }
 
     static func issueRow(issue: DeskIssue, saving: Bool) -> [ContextMenuEntry] {
         var items: [ContextMenuEntry] = [
-            ContextMenuEntry(.open, title: "열기"),
-            ContextMenuEntry(.openGitHub, title: "GitHub에서 열기"),
-            ContextMenuEntry(.copyLink, title: "링크 복사"),
-            ContextMenuEntry(.copyReference, title: "\(issue.reference) 복사")
+            ContextMenuEntry(.open, title: L10n.t("열기")),
+            ContextMenuEntry(.openGitHub, title: L10n.t("GitHub에서 열기")),
+            ContextMenuEntry(.copyLink, title: L10n.t("링크 복사")),
+            ContextMenuEntry(.copyReference, title: L10n.copyReference(issue.reference))
         ]
         for field in IssueField.allCases {
             let block = issueWriteBlock(issue, field: field, saving: saving)
-            items.append(ContextMenuEntry(action(for: field), title: field.rawValue,
+            items.append(ContextMenuEntry(action(for: field), title: L10n.t(field.rawValue),
                                           enabled: block == nil, help: block?.help,
                                           dividerBefore: field == .assignees))
         }
-        items.append(ContextMenuEntry(.issueProperties, title: "속성…"))
-        items.append(ContextMenuEntry(.addSubIssue, title: "하위 이슈 추가"))
+        items.append(ContextMenuEntry(.issueProperties, title: L10n.t("속성…")))
+        items.append(ContextMenuEntry(.addSubIssue, title: L10n.t("하위 이슈 추가")))
         let stateEnabled = issue.canSetState && !saving
         let stateHelp: String?
         if saving {
             stateHelp = IssueMenuWriteBlock.saving.help
         } else if !issue.canSetState {
             stateHelp = issue.repository.isArchived
-                ? "보관된 저장소의 이슈는 닫거나 다시 열 수 없습니다."
-                : "이 이슈를 닫거나 다시 열 권한이 없습니다."
+                ? L10n.t("보관된 저장소의 이슈는 닫거나 다시 열 수 없습니다.")
+                : L10n.t("이 이슈를 닫거나 다시 열 권한이 없습니다.")
         } else {
             stateHelp = nil
         }
-        items.append(ContextMenuEntry(.toggleIssueState, title: issue.open ? "닫기" : "다시 열기",
+        items.append(ContextMenuEntry(.toggleIssueState, title: issue.open ? L10n.t("닫기") : L10n.t("다시 열기"),
                                       enabled: stateEnabled, help: stateHelp, dividerBefore: true))
         return items
     }
 
     static func projectItem(surface: ContextMenuSurface, project: Project, item: PItem,
                             canEditFields: Bool, saving: Bool, projectError: Bool) -> [ContextMenuEntry] {
-        var items = [ContextMenuEntry(.open, title: "상세 열기")]
+        var items = [ContextMenuEntry(.open, title: L10n.t("상세 열기"))]
         if item.work.url != nil || project.url != nil {
-            items.append(ContextMenuEntry(.openGitHub, title: "GitHub에서 열기"))
-            items.append(ContextMenuEntry(.copyLink, title: "링크 복사"))
+            items.append(ContextMenuEntry(.openGitHub, title: L10n.t("GitHub에서 열기")))
+            items.append(ContextMenuEntry(.copyLink, title: L10n.t("링크 복사")))
         }
         let block = projectWriteBlock(project: project, item: item, canEditFields: canEditFields,
                                       saving: saving, projectError: projectError)
         let writable = block == nil
         if let status = project.explicitStatus {
-            items.append(ContextMenuEntry(.status, title: "상태 이동", enabled: writable, help: block?.help,
+            items.append(ContextMenuEntry(.status, title: L10n.t("상태 이동"), enabled: writable, help: block?.help,
                                           dividerBefore: true,
                                           children: fieldChoices(field: status, current: item.single[status.id],
                                                                  writable: writable)))
         }
         if let priority = project.priorityField {
-            items.append(ContextMenuEntry(.priority, title: "우선순위", enabled: writable, help: block?.help,
+            items.append(ContextMenuEntry(.priority, title: L10n.t("우선순위"), enabled: writable, help: block?.help,
                                           dividerBefore: project.explicitStatus == nil,
                                           children: fieldChoices(field: priority, current: item.single[priority.id],
                                                                  writable: writable)))
         }
         if item.work.kind != .hidden {
-            items.append(ContextMenuEntry(.editProperties, title: "속성 편집",
-                                          help: "상태·우선순위·날짜는 상세에서 바꿉니다.",
+            items.append(ContextMenuEntry(.editProperties, title: L10n.t("속성 편집"),
+                                          help: L10n.t("상태·우선순위·날짜는 상세에서 바꿉니다."),
                                           dividerBefore: true))
         }
         _ = surface
@@ -312,12 +312,12 @@ enum ContextMenus {
 
     static func ciRun(run: RunNode, canRetry: Bool, busy: Bool) -> [ContextMenuEntry] {
         var items = [
-            ContextMenuEntry(.openGitHub, title: "GitHub에서 열기"),
-            ContextMenuEntry(.copyLink, title: "링크 복사")
+            ContextMenuEntry(.openGitHub, title: L10n.t("GitHub에서 열기")),
+            ContextMenuEntry(.copyLink, title: L10n.t("링크 복사"))
         ]
         if run.canRetry {
             let block: CIRetryBlock? = busy ? .busy : (canRetry ? nil : .unavailable)
-            items.append(ContextMenuEntry(.retryFailedJobs, title: "실패한 작업 재실행",
+            items.append(ContextMenuEntry(.retryFailedJobs, title: L10n.t("실패한 작업 재실행"),
                                           enabled: block == nil, help: block?.help, dividerBefore: true))
         }
         return items
@@ -325,12 +325,12 @@ enum ContextMenus {
 
     static func savedView(index: Int, count: Int) -> [ContextMenuEntry] {
         [
-            ContextMenuEntry(.renameSavedView, title: "이름 바꾸기"),
-            ContextMenuEntry(.moveSavedViewUp, title: "위로", enabled: index > 0,
-                             help: index > 0 ? nil : "이미 맨 위입니다."),
-            ContextMenuEntry(.moveSavedViewDown, title: "아래로", enabled: index + 1 < count,
-                             help: index + 1 < count ? nil : "이미 맨 아래입니다."),
-            ContextMenuEntry(.deleteSavedView, title: "보기 삭제", dividerBefore: true)
+            ContextMenuEntry(.renameSavedView, title: L10n.t("이름 바꾸기")),
+            ContextMenuEntry(.moveSavedViewUp, title: L10n.t("위로"), enabled: index > 0,
+                             help: index > 0 ? nil : L10n.t("이미 맨 위입니다.")),
+            ContextMenuEntry(.moveSavedViewDown, title: L10n.t("아래로"), enabled: index + 1 < count,
+                             help: index + 1 < count ? nil : L10n.t("이미 맨 아래입니다.")),
+            ContextMenuEntry(.deleteSavedView, title: L10n.t("보기 삭제"), dividerBefore: true)
         ]
     }
 
@@ -339,29 +339,29 @@ enum ContextMenus {
                                canRefresh: Bool, refreshHelp: String? = nil,
                                canAddItem: Bool, addItemHelp: String? = nil) -> [ContextMenuEntry] {
         var items = [
-            ContextMenuEntry(.openBoard, title: "보드로 열기"),
-            ContextMenuEntry(.openTable, title: "표로 열기"),
-            ContextMenuEntry(.openGantt, title: "간트로 열기"),
-            ContextMenuEntry(.openInsights, title: "인사이트로 열기")
+            ContextMenuEntry(.openBoard, title: L10n.t("보드로 열기")),
+            ContextMenuEntry(.openTable, title: L10n.t("표로 열기")),
+            ContextMenuEntry(.openGantt, title: L10n.t("간트로 열기")),
+            ContextMenuEntry(.openInsights, title: L10n.t("인사이트로 열기"))
         ]
         if hasURL {
-            items.append(ContextMenuEntry(.openGitHub, title: "GitHub에서 열기", dividerBefore: true))
-            items.append(ContextMenuEntry(.copyLink, title: "링크 복사"))
+            items.append(ContextMenuEntry(.openGitHub, title: L10n.t("GitHub에서 열기"), dividerBefore: true))
+            items.append(ContextMenuEntry(.copyLink, title: L10n.t("링크 복사")))
         }
-        items.append(ContextMenuEntry(.refreshProject, title: "이 프로젝트 새로고침",
+        items.append(ContextMenuEntry(.refreshProject, title: L10n.t("이 프로젝트 새로고침"),
                                       enabled: canRefresh, help: canRefresh ? nil : refreshHelp,
                                       dividerBefore: true))
-        items.append(ContextMenuEntry(.addProjectItem, title: "새 항목 추가",
+        items.append(ContextMenuEntry(.addProjectItem, title: L10n.t("새 항목 추가"),
                                       enabled: canAddItem, help: canAddItem ? nil : addItemHelp))
-        items.append(ContextMenuEntry(.moveSidebarProjectUp, title: "위로 이동", enabled: index > 0,
-                                      help: index > 0 ? nil : "이미 맨 위입니다.", dividerBefore: true))
-        items.append(ContextMenuEntry(.moveSidebarProjectDown, title: "아래로 이동",
+        items.append(ContextMenuEntry(.moveSidebarProjectUp, title: L10n.t("위로 이동"), enabled: index > 0,
+                                      help: index > 0 ? nil : L10n.t("이미 맨 위입니다."), dividerBefore: true))
+        items.append(ContextMenuEntry(.moveSidebarProjectDown, title: L10n.t("아래로 이동"),
                                       enabled: index + 1 < count,
-                                      help: index + 1 < count ? nil : "이미 맨 아래입니다."))
+                                      help: index + 1 < count ? nil : L10n.t("이미 맨 아래입니다.")))
         if hidden {
-            items.append(ContextMenuEntry(.unhideSidebarProject, title: "사이드바에 다시 표시"))
+            items.append(ContextMenuEntry(.unhideSidebarProject, title: L10n.t("사이드바에 다시 표시")))
         } else {
-            items.append(ContextMenuEntry(.hideSidebarProject, title: "사이드바에서 숨기기"))
+            items.append(ContextMenuEntry(.hideSidebarProject, title: L10n.t("사이드바에서 숨기기")))
         }
         return items
     }

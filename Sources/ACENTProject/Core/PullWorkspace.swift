@@ -8,10 +8,10 @@ enum PullAction: Equatable {
 
     func blocked(by pull: PullDetail) -> String? {
         switch self {
-        case .comment: return pull.canComment ? nil : "이 PR에 댓글을 남길 수 없습니다."
+        case .comment: return pull.canComment ? nil : L10n.t("이 PR에 댓글을 남길 수 없습니다.")
         case .approve: return pull.approvalBlock
         case .merge(let method):
-            return pull.mergeBlock ?? (pull.methods.contains(method) ? nil : "허용되지 않은 병합 방식입니다.")
+            return pull.mergeBlock ?? (pull.methods.contains(method) ? nil : L10n.t("허용되지 않은 병합 방식입니다."))
         }
     }
 }
@@ -57,7 +57,7 @@ final class PullWorkspace: Identifiable {
 
     private func readDetail() async throws -> PullDetail {
         do { return try await client.pull(target) }
-        catch { throw GitHubError.graphQL("PR 상세 조회 실패 (PullDetail) · \(error.localizedDescription)") }
+        catch { throw GitHubError.graphQL(L10n.pullDetailFailed(error.localizedDescription)) }
     }
 
     private func reload() async throws {
@@ -68,7 +68,7 @@ final class PullWorkspace: Identifiable {
         comments = []
         let thread: [IssueComment]
         do { thread = pull.comments.totalCount > 0 ? try await client.pullComments(target) : [] }
-        catch { throw GitHubError.graphQL("PR 댓글 조회 실패 (PullComments) · \(error.localizedDescription)") }
+        catch { throw GitHubError.graphQL(L10n.pullCommentsFailed(error.localizedDescription)) }
         guard active else { return }
         comments = thread
         needsRefresh = false
@@ -93,14 +93,14 @@ final class PullWorkspace: Identifiable {
             let path = "repos/\(target.repo)/pulls/\(target.number)/files?per_page=100&page=\(page)"
             let batch: [PullFile], more: Bool
             do { (batch, more) = try await client.getPage(path) }
-            catch { throw GitHubError.graphQL("변경 파일 조회 실패 (GET /repos/\(target.repo)/pulls/\(target.number)/files) · \(error.localizedDescription)") }
+            catch { throw GitHubError.graphQL(L10n.pullFilesFailed(repo: target.repo, number: target.number, error: error.localizedDescription)) }
             guard active else { return }
             let latest = try await readDetail()
             guard active else { return }
             apply(latest)
             guard detail.sameRevision(as: latest) else {
                 needsRefresh = true
-                problem = "커밋이나 대상 브랜치가 바뀌었습니다. 새로고침 후 변경 파일을 다시 확인하세요."
+                problem = L10n.t("커밋이나 대상 브랜치가 바뀌었습니다. 새로고침 후 변경 파일을 다시 확인하세요.")
                 return
             }
             var seen = Set(files.map(\.id))
@@ -130,7 +130,7 @@ final class PullWorkspace: Identifiable {
             apply(fresh)
             if action != .comment && !confirmed.sameRevision(as: fresh) {
                 needsRefresh = true
-                problem = "커밋이나 대상 브랜치가 바뀌어 중단했습니다. 새로고침 후 다시 검토하세요."
+                problem = L10n.t("커밋이나 대상 브랜치가 바뀌어 중단했습니다. 새로고침 후 다시 검토하세요.")
                 return
             }
             if let reason = action.blocked(by: fresh) { problem = reason; return }
@@ -157,31 +157,31 @@ final class PullWorkspace: Identifiable {
             switch action {
             case .comment:
                 if let receipt, comments.contains(where: { $0.id == receipt }) {
-                    notice = "댓글을 등록했습니다."
+                    notice = L10n.t("댓글을 등록했습니다.")
                 } else if problem == nil {
-                    problem = "댓글 요청을 보냈지만 목록에 아직 표시되지 않습니다. 새로고침해 주세요."
+                    problem = L10n.t("댓글 요청을 보냈지만 목록에 아직 표시되지 않습니다. 새로고침해 주세요.")
                 }
             case .approve:
                 if !current.sameRevision(as: confirmed) {
-                    problem = "처리 중 커밋이 바뀌었습니다. 최신 커밋의 승인을 다시 확인하세요."
+                    problem = L10n.t("처리 중 커밋이 바뀌었습니다. 최신 커밋의 승인을 다시 확인하세요.")
                 } else if current.approved && (receipt == nil || current.viewerLatestReview?.id == receipt) {
-                    notice = "커밋 \(current.headRefOid.prefix(8)) 승인을 확인했습니다."
+                    notice = L10n.approvedCommit(String(current.headRefOid.prefix(8)))
                     problem = nil
                 } else if problem == nil {
-                    problem = "GitHub에서 승인을 확인하지 못했습니다. 새로고침해 주세요."
+                    problem = L10n.t("GitHub에서 승인을 확인하지 못했습니다. 새로고침해 주세요.")
                 }
             case .merge:
                 if current.state == "MERGED" {
-                    notice = "\(current.baseRefName) 브랜치에 병합된 것을 확인했습니다."
+                    notice = L10n.mergedInto(current.baseRefName)
                     problem = nil
                 } else if problem == nil {
-                    problem = "병합 상태를 확인하지 못했습니다. 새로고침해 주세요."
+                    problem = L10n.t("병합 상태를 확인하지 못했습니다. 새로고침해 주세요.")
                 }
             }
             if notice == nil { needsRefresh = true }
         } catch {
             if active {
-                problem = [problem, "재조회 실패 · \(error.localizedDescription)", "GitHub에서 결과를 확인한 뒤 새로고침하세요."]
+                problem = [problem, L10n.reloadFailed(error.localizedDescription), L10n.t("GitHub에서 결과를 확인한 뒤 새로고침하세요.")]
                     .compactMap { $0 }.joined(separator: "\n")
             }
         }

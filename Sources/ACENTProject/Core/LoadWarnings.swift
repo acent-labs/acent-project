@@ -33,8 +33,8 @@ struct LoadWarning: Identifiable, Equatable, Sendable {
             if let organization, ignored.contains(organization.lowercased()) { continue }
             let key = organization?.lowercased() ?? message
             guard seen.insert(key).inserted else { continue }
-            let title = organization.map { "\($0) 조직이 ACENT Project 앱 접근을 막아 두었습니다" }
-                ?? "일부 조직이 ACENT Project 앱 접근을 막아 두었습니다"
+            let title = organization.map { L10n.orgBlocked($0) }
+                ?? L10n.t("일부 조직이 ACENT Project 앱 접근을 막아 두었습니다")
             result.append(LoadWarning(id: key, kind: .accessRestriction, organization: organization, title: title, detail: message))
         }
         return result

@@ -56,9 +56,9 @@ extension AppStore {
             projectID: project.id,
             itemID: item.id,
             statusOptionID: status?.id,
-            statusName: status?.name ?? "미지정",
+            statusName: status?.name ?? L10n.t("미지정"),
             priorityOptionID: priority?.id,
-            priorityName: priority?.name ?? "미지정",
+            priorityName: priority?.name ?? L10n.t("미지정"),
             dates: item.dates,
             canEdit: canEditFields(project) && item.work.kind != .hidden,
             saving: isSavingStatus(project.id)

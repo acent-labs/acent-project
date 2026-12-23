@@ -13,6 +13,7 @@ struct ACENTProjectApp: App {
         ACENTProjectUpdater.verifyTestBundle()
         #else
         BrandFont.register()
+        _ = LanguageStore.shared
         _store = State(initialValue: AppStore())
         // swift run 으로 띄울 때도 일반 앱처럼 Dock·메뉴가 보이게 한다.
         NSApplication.shared.setActivationPolicy(.regular)
@@ -33,20 +34,21 @@ struct ACENTProjectApp: App {
         }
         .defaultSize(width: 1280, height: 820)
         .commands {
+            let _ = LanguageStore.shared.language
             #if ACENT_PROJECT_UPDATER
             CommandGroup(after: .appInfo) {
-                Button("업데이트 확인…") { updates.check() }
+                Button(L10n.t("업데이트 확인…")) { updates.check() }
                     .disabled(!updates.canCheck)
             }
             #endif
             CommandGroup(after: .toolbar) {
-                Button("새로고침") { Task { await store.refreshAll() } }
+                Button(L10n.t("새로고침")) { Task { await store.refreshAll() } }
                     .keyboardShortcut("r")
-                Button("명령 팔레트…") { store.toggleCommandPalette() }
+                Button(L10n.t("명령 팔레트…")) { store.toggleCommandPalette() }
                     .keyboardShortcut("k")
                 Divider()
-                Button("현황·팔로업") { store.section = .dashboard }.keyboardShortcut("1")
-                Button("저장소") { store.section = .repos }.keyboardShortcut("2")
+                Button(L10n.t("현황·팔로업")) { store.section = .dashboard }.keyboardShortcut("1")
+                Button(L10n.t("저장소")) { store.section = .repos }.keyboardShortcut("2")
             }
         }
 

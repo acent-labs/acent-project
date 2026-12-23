@@ -8,9 +8,9 @@ enum AuthSource: String, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .github: return "GitHub"
-        case .auto: return "자동 (gh 로그인 우선, 없으면 저장한 토큰)"
-        case .gh: return "gh CLI 로그인만"
-        case .pat: return "저장한 개인 토큰만"
+        case .auto: return L10n.t("자동 (gh 로그인 우선, 없으면 저장한 토큰)")
+        case .gh: return L10n.t("gh CLI 로그인만")
+        case .pat: return L10n.t("저장한 개인 토큰만")
         }
     }
 

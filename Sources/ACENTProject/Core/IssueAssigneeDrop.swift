@@ -42,13 +42,13 @@ enum IssueAssigneeDrop {
     }
 
     static func dragDeniedReason(_ issue: DeskIssue) -> String? {
-        if issue.repository.isArchived { return "보관된 저장소의 이슈는 담당자를 바꿀 수 없습니다." }
-        if !issue.viewerCanAssign { return "이 이슈의 담당자를 변경할 권한이 없습니다." }
+        if issue.repository.isArchived { return L10n.t("보관된 저장소의 이슈는 담당자를 바꿀 수 없습니다.") }
+        if !issue.viewerCanAssign { return L10n.t("이 이슈의 담당자를 변경할 권한이 없습니다.") }
         return nil
     }
 
     static func dragHelp(for issue: DeskIssue, grouping: IssueGrouping) -> String {
         guard grouping == .assignee else { return "" }
-        return dragDeniedReason(issue) ?? "다른 담당자 그룹으로 끌어 담당자를 바꿉니다."
+        return dragDeniedReason(issue) ?? L10n.t("다른 담당자 그룹으로 끌어 담당자를 바꿉니다.")
     }
 }

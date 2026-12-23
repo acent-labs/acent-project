@@ -88,12 +88,12 @@ struct IssueMembershipMenu: View {
                     .disabled(!choice.enabled)
                 }
                 if choices.isEmpty {
-                    Text("선택 가능한 항목이 없습니다.")
+                    Text(L10n.t("선택 가능한 항목이 없습니다."))
                 }
             } else if let problem {
                 Text(problem)
             } else {
-                Text("불러오는 중")
+                Text(L10n.t("불러오는 중"))
             }
         }
         .disabled(!entry.enabled)

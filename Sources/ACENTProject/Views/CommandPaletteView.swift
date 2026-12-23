@@ -77,7 +77,7 @@ struct CommandPaletteOverlay: View {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { store.dismissCommandPalette() }
-                .accessibilityLabel("명령 팔레트 닫기")
+                .accessibilityLabel(L10n.t("명령 팔레트 닫기"))
 
             palette(query: $store.commandPaletteQuery)
                 .padding(.top, 72)
@@ -130,7 +130,7 @@ struct CommandPaletteOverlay: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: fonts.px(14)))
                 .foregroundStyle(Theme.fgMuted)
-            TextField("이슈 번호, 제목, 저장소 검색", text: query)
+            TextField(L10n.t("이슈 번호, 제목, 저장소 검색"), text: query)
                 .textFieldStyle(.plain)
                 .font(fonts.body)
                 .foregroundStyle(Theme.fg)
@@ -165,7 +165,7 @@ struct CommandPaletteOverlay: View {
                 ScrollView {
                     LazyVStack(spacing: 2) {
                         if store.commandPaletteQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text("최근 열린 항목 · 번호나 제목을 입력하면 바로 찾습니다")
+                            Text(L10n.t("최근 열린 항목 · 번호나 제목을 입력하면 바로 찾습니다"))
                                 .font(fonts.caption)
                                 .foregroundStyle(Theme.fgMuted)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -194,11 +194,11 @@ struct CommandPaletteOverlay: View {
 
     private var footer: some View {
         HStack(spacing: Space.md) {
-            hint("↑↓", "이동")
-            hint("↩", "열기")
-            hint("esc", "닫기")
+            hint("↑↓", L10n.t("이동"))
+            hint("↩", L10n.t("열기"))
+            hint("esc", L10n.t("닫기"))
             Spacer()
-            Text("불러온 이슈·PR·프로젝트 항목")
+            Text(L10n.t("불러온 이슈·PR·프로젝트 항목"))
                 .font(fonts.caption)
                 .foregroundStyle(Theme.fgSubtle)
         }
@@ -219,14 +219,14 @@ struct CommandPaletteOverlay: View {
 
     private var emptyTitle: String {
         store.commandPaletteQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "아직 불러온 항목이 없습니다"
-            : "일치하는 항목이 없습니다"
+            ? L10n.t("아직 불러온 항목이 없습니다")
+            : L10n.t("일치하는 항목이 없습니다")
     }
 
     private var emptyDetail: String {
         store.commandPaletteQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "로그인한 뒤 프로젝트와 이슈를 불러오면 여기에서 번호로 찾을 수 있습니다."
-            : "다른 번호나 제목으로 다시 찾아 보세요. 아직 불러오지 않은 항목은 목록에 없습니다."
+            ? L10n.t("로그인한 뒤 프로젝트와 이슈를 불러오면 여기에서 번호로 찾을 수 있습니다.")
+            : L10n.t("다른 번호나 제목으로 다시 찾아 보세요. 아직 불러오지 않은 항목은 목록에 없습니다.")
     }
 
     private func moveSelection(_ delta: Int) {
@@ -296,7 +296,7 @@ private struct CommandPaletteRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityLabel("\(item.numberLabel) \(item.title)")
-        .accessibilityValue("\(item.kind.label) \(item.repoName) \(item.isOpen ? "열림" : "닫힘")")
+        .accessibilityValue("\(item.kind.label) \(item.repoName) \(item.isOpen ? L10n.t("열림") : L10n.t("닫힘"))")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -306,15 +306,15 @@ private struct CommandPaletteRow: View {
         case .pr:
             Image(systemName: item.state == "MERGED" ? "arrow.triangle.merge" : "arrow.triangle.pull")
                 .foregroundStyle(item.isClosed ? Theme.fgMuted : Theme.accent)
-                .help(item.state == "MERGED" ? "병합됨" : (item.isOpen ? "열린 PR" : "닫힌 PR"))
+                .help(item.state == "MERGED" ? L10n.t("병합됨") : (item.isOpen ? L10n.t("열린 PR") : L10n.t("닫힌 PR")))
         case .issue:
             Image(systemName: item.isOpen ? "smallcircle.filled.circle" : "checkmark.circle")
                 .foregroundStyle(item.isOpen ? Theme.success : Theme.fgMuted)
-                .help(item.isOpen ? "열린 이슈" : "닫힌 이슈")
+                .help(item.isOpen ? L10n.t("열린 이슈") : L10n.t("닫힌 이슈"))
         case .draft:
             Image(systemName: "note.text")
                 .foregroundStyle(Theme.fgMuted)
-                .help("메모")
+                .help(L10n.t("메모"))
         case .hidden:
             Image(systemName: "lock")
                 .foregroundStyle(Theme.fgMuted)

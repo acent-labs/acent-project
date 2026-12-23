@@ -10,7 +10,7 @@ enum SidebarVisibility: Equatable, Sendable {
     var toggled: SidebarVisibility { isExpanded ? .collapsed : .expanded }
 
     /// 시스템 토글이 보여 주던 동작 이름. 한국어 macOS에서는 "사이드바 가리기"로 나타난다.
-    var toggleTitle: String { isExpanded ? "사이드바 가리기" : "사이드바 펼치기" }
+    var toggleTitle: String { isExpanded ? L10n.t("사이드바 가리기") : L10n.t("사이드바 펼치기") }
 
     var toggleHelp: String { toggleTitle }
 
