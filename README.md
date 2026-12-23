@@ -108,6 +108,28 @@ Release builds are signed, notarized, and published by GitHub Actions. See [the 
 
 The bundle ID `app.git-desk.mac`, Keychain items, and `~/Library/Application Support/GitDesk` still use the former Git Desk names so existing installs keep their login, settings, and update history.
 
+## FAQ
+
+### Why use this instead of Linear or the GitHub web UI?
+
+Linear is a paid product with a separate data store. If you stop paying or leave, the working history stays in that silo. GitHub already has Issues, pull requests, and Projects, but GitHub Desktop is limited and the website is slow when you move across repositories and boards. ACENT Project is a native Mac app for using GitHub’s own features at Linear-like speed.
+
+### Is there any backend server or separate database? How does authentication work?
+
+No. The app talks to the GitHub API directly. There is no sync server and no separate database. Credentials stay in the macOS Keychain. You can sign in with GitHub OAuth or with the `gh` CLI.
+
+### What happens if I uninstall the app?
+
+Issues, comments, pull requests, and project status and fields stay on GitHub. Uninstalling only removes local view settings and caches from this Mac.
+
+### Why Apple Silicon and macOS 14+ only? Any plans for Intel, Windows, or Linux?
+
+The app is native SwiftUI. The first supported target is Apple Silicon on macOS 14 or later, matching the current team environment. Requests for Intel, Windows, or Linux are welcome on [GitHub Issues](https://github.com/acent-labs/acent-project/issues).
+
+### Is it free and open source?
+
+Yes. The source is MIT licensed. Developer ID–signed and Apple-notarized `.zip` builds are published for free on [GitHub Releases](https://github.com/acent-labs/acent-project/releases).
+
 ## License
 
 [MIT](LICENSE). The default UI font is Apple SD Gothic Neo. Bundled Pretendard remains available as an optional font and is licensed under the [SIL Open Font License 1.1](Sources/ACENTProject/Resources/Fonts/Pretendard-OFL.txt).
