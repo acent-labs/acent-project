@@ -135,6 +135,28 @@ Xcode 로 열려면 `open Package.swift`. 개발 중에는 `swift run ACENTProje
 - `Sources/ACENTProject/Views/Theme.swift`, `DesignSystem.swift`: ACENT 디자인 시스템 색과 컴포넌트
 - `Resources/Brand`: 앱 아이콘과 워드마크 원본
 
+## FAQ
+
+### Linear나 GitHub 웹 대신 이 앱을 쓰는 이유는 무엇인가요?
+
+Linear는 유료이고 데이터가 별도 저장소에 쌓입니다. 구독을 멈추거나 떠나면 작업 이력이 그 안에 남습니다. GitHub에는 이미 Issues, PR, Projects가 있지만 GitHub Desktop은 할 수 있는 일이 제한적이고, 웹은 여러 저장소와 보드를 오갈 때 느립니다. ACENT Project는 GitHub에 있는 기능을 Linear처럼 빠르게 다루는 네이티브 Mac 앱입니다.
+
+### 별도 서버나 데이터베이스가 있나요? 인증은 어떻게 되나요?
+
+없습니다. 앱은 GitHub API와 직접 통신합니다. 동기화 서버나 별도 DB는 없습니다. 인증 정보는 macOS 키체인에 저장합니다. GitHub OAuth 로그인과 `gh` CLI 로그인을 지원합니다.
+
+### 앱을 지우면 데이터는 어떻게 되나요?
+
+이슈, 댓글, PR, 프로젝트 상태와 필드는 모두 GitHub에 그대로 남습니다. 앱을 지우면 이 Mac에 있던 보기 설정과 캐시만 사라집니다.
+
+### 왜 Apple Silicon과 macOS 14 이상만 지원하나요? Intel, Windows, Linux 계획은 있나요?
+
+SwiftUI 네이티브 앱이고, 현재 팀 환경에 맞춰 Apple Silicon / macOS 14 이상부터 지원합니다. Intel, Windows, Linux 요청은 [GitHub Issues](https://github.com/acent-labs/acent-project/issues)로 받습니다.
+
+### 무료이고 오픈소스인가요?
+
+네. MIT 라이선스 오픈소스입니다. Developer ID로 서명하고 Apple 공증을 받은 `.zip` 빌드를 [GitHub Releases](https://github.com/acent-labs/acent-project/releases)에 무료로 공개합니다.
+
 ## 라이선스
 
 [MIT](LICENSE). 기본 UI 글꼴은 Apple SD Gothic Neo입니다. 앱에 함께 들어 있는 Pretendard는 선택 글꼴로 남겨 두며 [SIL Open Font License 1.1](Sources/ACENTProject/Resources/Fonts/Pretendard-OFL.txt)을 따릅니다.
