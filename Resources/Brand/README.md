@@ -43,5 +43,5 @@ python3 scripts/brand/build_brand_assets.py --product-font /path/to/Conthrax-Sem
 - 높이와 기준선: 제품명 대문자 높이는 ACENT의 A 높이와 같고, 윗선과 아랫선을 ACENT에 맞춥니다.
 - 간격: ACENT와 제품명 윤곽 사이를 47.69(ACENT 높이의 약 0.74배)로 둡니다. "ACENT OS"의 한 칸 띄움(자간 포함) 간격이며, 라인업의 모든 제품이 첫 글자와 관계없이 같은 간격을 씁니다.
 - 생성 스크립트의 제품명 배치는 라인업 SVG(`acent-os-light.svg`, `acent-desk-light.svg`, `acent-workspace-light.svg`, `acent-crm-light.svg`)의 OS·DESK·WORKSPACE·CRM을 같은 방법으로 만들었을 때 윤곽 범위와 픽셀이 모두 일치하는 것으로 확인했습니다.
-- 앱 안 크기는 ACENT 글자 높이로 정합니다. 사이드바는 본문 크기의 50%(기본 16pt에서 8pt, 너비 약 131pt)이고, 가장 좁은 사이드바에서도 모든 글자 크기 설정이 들어갑니다. 연결 화면은 12pt(너비 약 197pt)입니다.
+- 앱 안 크기는 ACENT 글자 높이로 정합니다. 사이드바는 본문 크기의 50%(기본 16pt에서 8pt, 너비 약 131pt)이고, 가장 좁은 사이드바에서도 모든 글자 크기 설정이 들어갑니다. 로그인한 뒤에는 조직 전환기 바로 아래에 두고, 연결 화면은 12pt(너비 약 197pt)입니다.
 - 생성 스크립트는 다시 그린 경로를 원본 SVG와 픽셀로 비교하고, 다르면 실패합니다. 원본 SVG를 다시 만들 때 ACENT 경로는 글자 그대로 옮깁니다.
