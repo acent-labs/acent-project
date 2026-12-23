@@ -344,6 +344,9 @@ struct BoardView: View {
 
     private func dragPreview(_ item: PItem, drop: BoardColumnDrop, field: PField) -> some View {
         HStack(spacing: 8) {
+            if !item.work.numberLabel.isEmpty {
+                WorkNumberBadge(text: item.work.numberLabel)
+            }
             Text(item.work.title).lineLimit(1)
             if let name = BoardDrag.targetName(drop, field: field) {
                 Text("→ \(name)")
@@ -443,9 +446,12 @@ struct BoardCard: View {
                         Text(Fmt.rel(updated) + " 변경").font(fonts.caption).foregroundStyle(Theme.fgMuted)
                     }
                 } else {
+                    BoardCardIdentityRow(work: w)
                     Text(w.title).font(fonts.body).multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
-                    FlowChips(work: w, span: span, late: late)
+                    if FlowChips.isVisible(work: w, span: span) {
+                        FlowChips(work: w, span: span, late: late)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -455,9 +461,46 @@ struct BoardCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(item.work.ref.isEmpty ? item.work.title : item.work.ref)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(boardCardAccessibilityLabel)
         .contextMenu {
             ProjectItemContextMenu(project: project, item: item, span: span, surface: .boardCard)
         }
+    }
+
+    private var boardCardAccessibilityLabel: String {
+        let identity = BoardCardIdentity(item.work)
+        if item.work.kind == .hidden { return item.work.title }
+        return [identity.accessibilityLabel, item.work.title].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+}
+
+/// 카드 상단: 상태 아이콘, 번호 배지, 저장소 짧은 이름.
+struct BoardCardIdentityRow: View {
+    @Environment(\.deskFonts) private var fonts
+    let work: Work
+
+    var body: some View {
+        let identity = BoardCardIdentity(work)
+        HStack(spacing: 6) {
+            KindIcon(kind: work.kind).font(fonts.caption)
+            if identity.showsNumber {
+                WorkNumberBadge(text: identity.numberLabel)
+            } else if let draft = identity.draftLabel {
+                Text(draft).font(fonts.label).foregroundStyle(Theme.fgMuted)
+            }
+            if !identity.repoName.isEmpty {
+                Text(identity.repoName)
+                    .font(fonts.caption)
+                    .foregroundStyle(Theme.fgMuted)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(identity.accessibilityLabel)
     }
 }
 
@@ -468,10 +511,17 @@ struct FlowChips: View {
     let span: Span?
     let late: Bool
 
+    static func isVisible(work: Work, span: Span?) -> Bool {
+        if !ciLabel(work.ci).isEmpty { return true }
+        if ["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"].contains(work.review ?? "") { return true }
+        if work.state == "MERGED" || work.state == "CLOSED" { return true }
+        if span != nil { return true }
+        if work.kind == .issue || work.kind == .pr { return true }
+        return !work.assignees.isEmpty
+    }
+
     var body: some View {
         WrapLayout(spacing: 6) {
-            if work.kind != .hidden { KindIcon(kind: work.kind).font(fonts.caption) }
-            if !work.shortRef.isEmpty { Text(work.shortRef) }
             CIChip(state: work.ci)
             ReviewChip(decision: work.review)
             if work.state == "MERGED" { Chip(text: "병합됨", tone: .ok) }

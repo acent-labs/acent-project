@@ -167,6 +167,26 @@ struct ReviewChip: View {
     }
 }
 
+/// 이슈·PR 번호를 카드와 목록에서 바로 읽히게 하는 배지.
+struct WorkNumberBadge: View {
+    @Environment(\.deskFonts) private var fonts
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(fonts.monoNumber)
+            .monospacedDigit()
+            .foregroundStyle(Theme.fg)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Theme.bgGrayTint, in: RoundedRectangle(cornerRadius: Radius.sm))
+            .overlay(RoundedRectangle(cornerRadius: Radius.sm).strokeBorder(Theme.border.opacity(0.85)))
+            .fixedSize()
+            .lineLimit(1)
+            .accessibilityLabel(text)
+    }
+}
+
 struct KindIcon: View {
     let kind: WorkKind
     var body: some View {
@@ -209,8 +229,12 @@ struct WorkRow: View {
                         Text(Fmt.rel(work.updated)).font(fonts.caption).foregroundStyle(Theme.fgMuted).monospacedDigit().fixedSize()
                     }
                     WrapLayout(spacing: 6) {
-                        if showRepo, !work.ref.isEmpty { Text(work.ref).lineLimit(1).truncationMode(.middle) }
-                        else if let n = work.number { Text("#\(n)").lineLimit(1) }
+                        if !work.numberLabel.isEmpty { WorkNumberBadge(text: work.numberLabel) }
+                        if showRepo, !work.repoShortName.isEmpty {
+                            Text(work.repoShortName).lineLimit(1).truncationMode(.middle)
+                        } else if showRepo, !work.ref.isEmpty {
+                            Text(work.ref).lineLimit(1).truncationMode(.middle)
+                        }
                         CIChip(state: work.ci)
                         ReviewChip(decision: work.review)
                         if work.mergeable == "CONFLICTING" { Chip(text: "충돌", tone: .bad) }

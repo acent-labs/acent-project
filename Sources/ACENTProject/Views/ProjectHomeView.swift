@@ -340,8 +340,9 @@ private struct HomeWorkRow: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(card.work.title).lineLimit(1).fontWeight(.semibold)
                     HStack(spacing: 6) {
+                        if !card.work.numberLabel.isEmpty { WorkNumberBadge(text: card.work.numberLabel) }
                         Text(card.ref.project.title).lineLimit(1)
-                        if !card.work.ref.isEmpty { Text(card.work.ref).lineLimit(1) }
+                        if !card.work.repoShortName.isEmpty { Text(card.work.repoShortName).lineLimit(1) }
                         if card.metrics.contains(.blocked) { Chip(text: "막힘", tone: .bad) }
                         if card.metrics.contains(.review) { Chip(text: "리뷰 대기") }
                     }
