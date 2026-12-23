@@ -44,4 +44,23 @@ final class OrganizationSwitcherTests: XCTestCase {
         XCTAssertEqual(OrganizationSwitcher.mark(for: .organization("")), "?")
         XCTAssertEqual(OrganizationSwitcher.mark(for: .organization("   ")), "?")
     }
+
+    func testSwitcherAppearsOnlyAfterLogin() {
+        XCTAssertTrue(OrganizationSwitcher.isVisible(auth: .ready))
+        XCTAssertFalse(OrganizationSwitcher.isVisible(auth: .checking))
+        XCTAssertFalse(OrganizationSwitcher.isVisible(auth: .missing("로그인이 필요합니다")))
+        XCTAssertFalse(OrganizationSwitcher.isVisible(auth: .disconnected("시간 초과")))
+    }
+
+    func testSwitcherStaysOnTheHeaderLeadingSide() {
+        XCTAssertEqual(OrganizationSwitcher.placement, .headerLeading)
+    }
+
+    func testToolbarPillFitsTheHeaderWithoutGrowingWide() {
+        XCTAssertLessThanOrEqual(OrganizationSwitcherToolbarLayout.height, 24)
+        XCTAssertLessThanOrEqual(OrganizationSwitcherToolbarLayout.markSize, OrganizationSwitcherToolbarLayout.height)
+        XCTAssertLessThanOrEqual(OrganizationSwitcherToolbarLayout.maxWidth, 180)
+        XCTAssertGreaterThan(OrganizationSwitcherToolbarLayout.maxWidth, OrganizationSwitcherToolbarLayout.markSize)
+        XCTAssertLessThan(OrganizationSwitcherToolbarLayout.titleSize, 14)
+    }
 }

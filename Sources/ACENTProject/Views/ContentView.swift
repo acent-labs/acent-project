@@ -55,6 +55,12 @@ struct ContentView: View {
                         .accessibilityHidden(true)
                 }
             }
+            // 창 제목 바로 옆, 헤더 왼쪽에 둔다. 사이드바를 접어도 같은 자리에서 조직을 고른다.
+            if OrganizationSwitcher.isVisible(auth: store.auth) {
+                ToolbarItem(placement: .navigation) {
+                    OrganizationSwitcherMenu()
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 SettingsLink { Label("설정", systemImage: "gearshape") }
                     .buttonStyle(.automatic)
@@ -193,21 +199,14 @@ struct Sidebar: View {
         }
     }
 
-    /// 조직 전환기를 맨 위 왼쪽에 두고, 워드마크는 그 아래 줄에 둔다.
-    /// 한 줄에 나란히 두면 가장 좁은 사이드바에서 워드마크와 겹친다.
+    /// 워드마크를 사이드바 맨 위에 둔다. 조직 전환기는 상단 헤더 왼쪽으로 옮겼다.
     /// 접기·펼치기 아이콘은 창 왼쪽 위, 신호등 바로 옆에만 둔다.
     private var header: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
-            if store.auth == .ready {
-                OrganizationSwitcherMenu()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal, Self.logoInset + 6)
-        .padding(.top, 4)
-        .padding(.bottom, Space.lg)
+        ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Self.logoInset + 6)
+            .padding(.top, Space.md)
+            .padding(.bottom, Space.lg)
     }
 
     private func navigation(hot: Int, open: [ProjectSummary]) -> some View {
@@ -412,7 +411,7 @@ private struct SidebarReorderDrop: ViewModifier {
     }
 }
 
-/// Linear 워크스페이스 전환기처럼 현재 조직 이름을 보여 주고, 누르면 조직을 고른다.
+/// 현재 조직 이름을 보여 주고, 누르면 조직을 고른다. 툴바 높이에 맞는 짧은 pill이다.
 private struct OrganizationSwitcherMenu: View {
     @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
@@ -436,29 +435,39 @@ private struct OrganizationSwitcherMenu: View {
             }
             .pickerStyle(.inline)
         } label: {
-            HStack(spacing: Space.sm) {
+            HStack(spacing: Space.xs) {
                 Text(OrganizationSwitcher.mark(for: store.organizationFilter))
-                    .font(fonts.font(11, .semibold))
+                    .font(fonts.font(10, .semibold))
                     .foregroundStyle(Theme.fg)
-                    .frame(width: fonts.px(22), height: fonts.px(22))
+                    .frame(
+                        width: OrganizationSwitcherToolbarLayout.markSize,
+                        height: OrganizationSwitcherToolbarLayout.markSize
+                    )
                     .background(Theme.bgBlueTint, in: RoundedRectangle(cornerRadius: Radius.sm))
                 Text(title)
-                    .font(fonts.font(13, .semibold))
+                    .font(fonts.font(OrganizationSwitcherToolbarLayout.titleSize, .semibold))
                     .foregroundStyle(Theme.fg)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: fonts.px(9), weight: .semibold))
+                    .font(.system(size: OrganizationSwitcherToolbarLayout.chevronSize, weight: .bold))
                     .foregroundStyle(Theme.fgMuted)
+                    .fixedSize()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 5)
+            .padding(.horizontal, OrganizationSwitcherToolbarLayout.horizontalPadding)
+            .padding(.vertical, OrganizationSwitcherToolbarLayout.verticalPadding)
+            .frame(maxWidth: OrganizationSwitcherToolbarLayout.maxWidth, alignment: .leading)
+            .frame(height: OrganizationSwitcherToolbarLayout.height)
+            .fixedSize(horizontal: true, vertical: false)
             .background {
-                RoundedRectangle(cornerRadius: Radius.md)
-                    .fill(hovering ? Theme.hoverFill : .clear)
+                Capsule()
+                    .fill(hovering ? Theme.hoverFill : Theme.bgGrayTint)
             }
-            .contentShape(RoundedRectangle(cornerRadius: Radius.md))
+            .overlay {
+                Capsule()
+                    .strokeBorder(Theme.border)
+            }
+            .contentShape(Capsule())
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
