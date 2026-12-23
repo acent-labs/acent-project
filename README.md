@@ -26,7 +26,8 @@ GitHub의 이슈, 저장소, 프로젝트를 한 창에서 관리하는 macOS �
 
 사이드바에서 **프로젝트 홈**, **현황·팔로업**(처리할 건수 표시), **이슈**, **저장소**, 저장한 보기, 개별 프로젝트로 이동합니다. 저장한 보기와 프로젝트는 끌어서 순서를 바꿀 수 있고, 순서는 이 Mac에만 저장됩니다. 로그인한 뒤에는 상단 헤더 왼쪽, 창 제목 옆에서 현재 조직을 확인하고, 그 이름을 눌러 **모든 조직**, 로그인 계정, 각 조직 가운데 하나를 고릅니다. 사이드바를 접어도 같은 자리에서 조직을 바꿀 수 있습니다. 사이드바 아래에는 연결된 계정과 인증 방식, 조직 수, 마지막 동기화 시각이 보입니다. 새 버전이 있으면 그 위에 업데이트 표시가 나타납니다.
 
-- **⌘R** 새로고침, **⌘1** 현황·팔로업, **⌘2** 저장소, **⌘,** 설정
+- **⌘R** 새로고침, **⌘K** 명령 팔레트, **⌘1** 현황·팔로업, **⌘2** 저장소, **⌘,** 설정
+- **⌘K**를 누르면 명령 팔레트가 열리고 검색창에 바로 입력할 수 있습니다. `426`, `#426`, `acent-os#426`처럼 이슈·PR 번호를 치면 불러온 항목을 실시간으로 걸러 보여 주고, 제목과 저장소 이름으로도 찾습니다. 같은 저장소의 같은 번호는 한 줄로 합칩니다. ↑↓로 고르고 Enter 또는 클릭으로 해당 이슈·PR을 엽니다. Esc 또는 팔레트 바깥을 누르면 닫힙니다.
 - 로그인된 동안 10분마다 자동으로 새로고침합니다.
 - 시트 바깥(부모 창 내용)을 누르면 시트가 닫힙니다. 항목 상세, 관계 연결, 빈 새 이슈·보기 저장 창은 바로 닫힙니다. 작성 중인 이슈·댓글·보기 이름, 저장·조회 중, 확인·경고 창은 바깥을 눌러도 닫히지 않습니다. 팝오버는 기존처럼 바깥을 누르면 닫힙니다. **Esc**와 닫기 버튼은 그대로입니다.
 
@@ -187,8 +188,8 @@ Xcode 로 열려면 `open Package.swift`. 개발 중에는 `swift run ACENTProje
 ## 코드 구조
 
 - `Sources/ACENTProject/App`: 앱 진입점과 메뉴·단축키(`ACENTProjectApp`), 자동 업데이트(`ACENTProjectUpdater`)
-- `Sources/ACENTProject/Core`: 인증(`Auth`, `GitHubLogin`, `GitHubDeviceFlow`), GitHub 클라이언트·쿼리·모델, 상태(`AppStore`), 프로젝트 홈·기한 계산, 이슈·관계·PR 작업(`*Workspace`), Actions 재실행, 마크다운 해석(`Markdown`), 업데이트 정책과 화면 안 업데이트 표시(`UpdateIndicator`)
-- `Sources/ACENTProject/Views`: 화면 (사이드바와 설정은 `ContentView`, 프로젝트 홈, 현황, 이슈 목록·상세·관계, PR 상세, 저장소, 프로젝트 보드·표·간트·인사이트, 마크다운 표시)
+- `Sources/ACENTProject/Core`: 인증(`Auth`, `GitHubLogin`, `GitHubDeviceFlow`), GitHub 클라이언트·쿼리·모델, 상태(`AppStore`), 명령 팔레트 검색(`CommandPalette`), 프로젝트 홈·기한 계산, 이슈·관계·PR 작업(`*Workspace`), Actions 재실행, 마크다운 해석(`Markdown`), 업데이트 정책과 화면 안 업데이트 표시(`UpdateIndicator`)
+- `Sources/ACENTProject/Views`: 화면 (사이드바와 설정은 `ContentView`, 명령 팔레트, 프로젝트 홈, 현황, 이슈 목록·상세·관계, PR 상세, 저장소, 프로젝트 보드·표·간트·인사이트, 마크다운 표시)
 - `Sources/ACENTProject/Views/Theme.swift`, `DesignSystem.swift`: ACENT 디자인 시스템 색과 컴포넌트. 다크·라이트는 시스템 설정을 따르고, 포인트 색 Acent Blue는 follow up 대상과 사이드바 선택 표시에만 씁니다.
 - `Resources/Brand`: 앱 아이콘과 워드마크 원본. `Resources/AppIcon.iconset`과 워드마크 경로는 [생성 스크립트](Resources/Brand/README.md)로 만듭니다.
 

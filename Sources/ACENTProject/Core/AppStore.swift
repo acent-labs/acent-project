@@ -202,6 +202,8 @@ final class AppStore {
 
     var selectedRepo: String?
     var openItem: FollowRef?
+    var commandPalettePresented = false
+    var commandPaletteQuery = ""
 
     // 인증
     var auth: AuthState = .checking
@@ -795,8 +797,89 @@ final class AppStore {
         openItem = nil
         pullProject = nil
         closeProjectIssue()
+        dismissCommandPalette()
         section = .home
         lastRefresh = nil
+    }
+
+    // MARK: 명령 팔레트 (#129)
+
+    var commandPaletteItems: [CommandPaletteItem] {
+        var works: [Work] = []
+        if let dash {
+            works += dash.review.items + dash.mine.items + dash.assigned.items
+        }
+        var projectItems: [(project: Project, item: PItem)] = []
+        for project in projectCache.values {
+            for item in project.items {
+                projectItems.append((project, item))
+            }
+        }
+        return CommandPalette.collect(
+            issues: issues?.rows ?? [],
+            works: works,
+            projectItems: projectItems
+        )
+    }
+
+    var commandPaletteResults: [CommandPaletteItem] {
+        CommandPalette.results(
+            items: commandPaletteItems,
+            query: commandPaletteQuery,
+            organization: organizationFilter.selectedOrganization
+        )
+    }
+
+    func toggleCommandPalette() {
+        if commandPalettePresented {
+            dismissCommandPalette()
+        } else {
+            presentCommandPalette()
+        }
+    }
+
+    func presentCommandPalette() {
+        commandPaletteQuery = ""
+        commandPalettePresented = true
+    }
+
+    func dismissCommandPalette() {
+        commandPalettePresented = false
+        commandPaletteQuery = ""
+    }
+
+    func openCommandPaletteItem(_ item: CommandPaletteItem) {
+        dismissCommandPalette()
+        closePresentedItemsForPalette()
+        if let ref = item.followRef {
+            openProjectItem(ref)
+            return
+        }
+        switch item.kind {
+        case .pr:
+            var work = Work(placeholder: item.workID, title: item.title, kind: .pr)
+            work.repo = item.repo
+            work.number = item.number
+            work.state = item.state
+            openPull(work)
+        case .issue:
+            if let repo = item.repo {
+                openIssues(repo: repo, issueID: item.workID)
+            }
+        case .draft, .hidden:
+            break
+        }
+    }
+
+    /// 팔레트에서 다른 항목을 열 때 이미 떠 있는 상세 시트를 닫아 새 시트가 열리게 한다.
+    private func closePresentedItemsForPalette() {
+        if pull != nil {
+            pull?.invalidate()
+            pull = nil
+            pullProject = nil
+        }
+        if projectIssue != nil { closeProjectIssue() }
+        if openItem != nil { openItem = nil }
     }
 
     // MARK: 참고용 경고

@@ -82,12 +82,18 @@ struct ContentView: View {
         }
         .sheet(item: $store.openItem, onDismiss: store.itemDismissed) { ref in
             ItemDetailSheet(ref: ref)
+                .commandPaletteHost()
+                .environment(store)
         }
         .sheet(item: $store.projectIssue, onDismiss: store.closeProjectIssue) { session in
             ProjectIssueSheet(session: session)
+                .commandPaletteHost()
+                .environment(store)
         }
         .sheet(item: $store.pull, onDismiss: store.pullDismissed) { desk in
             PullDetailView(desk: desk, project: store.pullProject)
+                .commandPaletteHost()
+                .environment(store)
         }
         .task {
             await store.connectOnLaunch()
