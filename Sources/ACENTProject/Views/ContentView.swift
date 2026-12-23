@@ -134,6 +134,8 @@ enum SidebarIcon: String, CaseIterable {
 struct Sidebar: View {
     static let minWidth: CGFloat = 200
     static let logoInset: CGFloat = 16
+    /// #118에서 창 맨 위 사이드바 접기 아이콘이 들어올 자리. 조직 전환기와 겹치지 않게 비워 둔다.
+    static let toggleReserve: CGFloat = 28
 
     static func logoCapHeight(_ bodyPoints: CGFloat) -> CGFloat { min(bodyPoints * 0.625, 10) }
 
@@ -180,11 +182,7 @@ struct Sidebar: View {
         let open = store.orderedSidebarProjects
 
         VStack(spacing: 0) {
-            ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, Self.logoInset + 6)
-                .padding(.top, 4)
-                .padding(.bottom, Space.lg)
+            header
             ScrollView {
                 navigation(hot: hot, open: open)
             }
@@ -204,6 +202,25 @@ struct Sidebar: View {
             }
             Button("취소", role: .cancel) { renamingView = nil }
         }
+    }
+
+    /// 조직 전환기를 맨 위 왼쪽에 두고, 워드마크는 그 아래 줄에 둔다.
+    /// 한 줄에 나란히 두면 가장 좁은 사이드바에서 워드마크와 겹친다.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            if store.auth == .ready {
+                HStack(spacing: Space.sm) {
+                    OrganizationSwitcherMenu()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Spacer(minLength: Self.toggleReserve)
+                }
+            }
+            ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, Self.logoInset + 6)
+        .padding(.top, 4)
+        .padding(.bottom, Space.lg)
     }
 
     private func navigation(hot: Int, open: [ProjectSummary]) -> some View {
@@ -367,14 +384,6 @@ struct Sidebar: View {
             Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
             if store.auth == .ready {
                 Text("\(store.login) · \(store.authLabel)")
-                Picker("조직", selection: Binding(get: { store.organizationFilter }, set: { store.selectOrganization($0) })) {
-                    Text("모든 조직").tag(OrganizationFilter.all)
-                    Text(store.login).tag(OrganizationFilter.organization(store.login))
-                    ForEach(store.orgs) { org in
-                        Text(org.login).tag(OrganizationFilter.organization(org.login))
-                    }
-                }
-                .pickerStyle(.menu)
                 let unknown = store.orgs.isEmpty && (store.projects == nil || store.projectsError != nil)
                 let organizationCount = unknown ? "조직 미확인" : "조직 \(store.orgs.count)곳"
                 Text(organizationCount + " · " + (store.lastRefresh.map { Fmt.rel($0) + " 동기화" } ?? "동기화 중"))
@@ -419,6 +428,65 @@ private struct SidebarReorderDrop: ViewModifier {
                     RoundedRectangle(cornerRadius: Radius.md).stroke(Theme.accent, lineWidth: 1)
                 }
             }
+    }
+}
+
+/// Linear 워크스페이스 전환기처럼 현재 조직 이름을 보여 주고, 누르면 조직을 고른다.
+private struct OrganizationSwitcherMenu: View {
+    @Environment(\.deskFonts) private var fonts
+    @Environment(AppStore.self) private var store
+    @State private var hovering = false
+
+    private var choices: [OrganizationSwitcher.Choice] {
+        OrganizationSwitcher.choices(login: store.login, organizationLogins: store.orgs.map(\.login))
+    }
+
+    private var title: String { OrganizationSwitcher.title(for: store.organizationFilter) }
+
+    var body: some View {
+        Menu {
+            Picker(OrganizationSwitcher.menuTitle, selection: Binding(
+                get: { store.organizationFilter },
+                set: { store.selectOrganization($0) }
+            )) {
+                ForEach(Array(choices.enumerated()), id: \.offset) { _, choice in
+                    Text(choice.title).tag(choice.filter)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: Space.sm) {
+                Text(OrganizationSwitcher.mark(for: store.organizationFilter))
+                    .font(fonts.font(11, .semibold))
+                    .foregroundStyle(Theme.fg)
+                    .frame(width: fonts.px(22), height: fonts.px(22))
+                    .background(Theme.bgBlueTint, in: RoundedRectangle(cornerRadius: Radius.sm))
+                Text(title)
+                    .font(fonts.font(13, .semibold))
+                    .foregroundStyle(Theme.fg)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: fonts.px(9), weight: .semibold))
+                    .foregroundStyle(Theme.fgMuted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .background {
+                RoundedRectangle(cornerRadius: Radius.md)
+                    .fill(hovering ? Theme.hoverFill : .clear)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: Radius.md))
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(Motion.fast, value: hovering)
+        .accessibilityLabel(OrganizationSwitcher.menuTitle)
+        .accessibilityValue(title)
+        .help("조직 선택")
     }
 }
 
