@@ -363,6 +363,7 @@ private struct RelationPicker: View {
             }
         }
         .padding(20).frame(width: 510, height: 390)
+        .dismissSheetOnOutsideClick(enabled: !loading)
     }
 
     private func resolve(_ text: String) {

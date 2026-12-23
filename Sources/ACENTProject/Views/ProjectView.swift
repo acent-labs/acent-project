@@ -11,11 +11,22 @@ struct ProjectView: View {
     @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
     let projectId: String
-    @State private var mode: ProjectMode = .board
     @State private var repoFilter = ""
     @State private var whoFilter = ""
     @State private var search = ""
     @State private var creatingItem = false
+
+    /// 보기 상태를 스토어에 두어 첫 프레임부터 요청한 보드·표·간트를 그린다.
+    private var mode: Binding<ProjectMode> {
+        Binding(
+            get: { ProjectOpen.resolvedMode(stored: store.projectModes[projectId]) },
+            set: { newValue in
+                if store.projectModes[projectId] != newValue {
+                    store.projectModes[projectId] = newValue
+                }
+            }
+        )
+    }
 
     var body: some View {
         Group {
@@ -28,12 +39,7 @@ struct ProjectView: View {
             }
         }
         .task(id: projectId) { await store.loadProject(projectId) }
-        .onAppear {
-            if let saved = store.projectModes[projectId] { mode = saved }
-            presentPendingNewItem()
-        }
-        .onChange(of: store.projectModes[projectId]) { _, saved in if let saved { mode = saved } }
-        .onChange(of: mode) { _, new in store.projectModes[projectId] = new }
+        .onAppear { presentPendingNewItem() }
         .onChange(of: store.pendingNewProjectItem) { _, pending in
             if pending == projectId { presentPendingNewItem() }
         }
@@ -62,7 +68,7 @@ struct ProjectView: View {
         let done = p.items.filter { p.isDone($0) }.count
         VStack(spacing: 0) {
             filterBar(p)
-            if mode == .board || p.cardAccess.isPartial || store.projectErrors[p.id] != nil ||
+            if mode.wrappedValue == .board || p.cardAccess.isPartial || store.projectErrors[p.id] != nil ||
                 store.statusErrors[p.id] != nil || store.isSavingStatus(p.id) {
                 StatusNotice(project: p)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -70,7 +76,7 @@ struct ProjectView: View {
                     .padding(.vertical, 5)
             }
             RuleLine()
-            switch mode {
+            switch mode.wrappedValue {
             case .board: BoardView(project: p, items: items)
             case .table: ProjectTableView(project: p, items: items)
             case .gantt: GanttView(project: p, items: items, searching: ProjectViewFilter.isSearching(search))
@@ -84,7 +90,7 @@ struct ProjectView: View {
     private func filterBar(_ p: Project) -> some View {
         let repos = p.itemRepos, who = p.assignees
         return WrapLayout(spacing: 10) {
-            DeskSegments(title: "보기", selection: $mode, options: ProjectMode.allCases.map { ($0, $0.rawValue) })
+            DeskSegments(title: "보기", selection: mode, options: ProjectMode.allCases.map { ($0, $0.rawValue) })
             DeskMenu(title: "저장소", selection: $repoFilter,
                      options: [("", "모든 저장소 (\(repos.count))")] + repos.map { ($0, $0) } + [(ProjectViewFilter.draftKey, "메모(초안)만")])
                 .frame(maxWidth: 240)
@@ -93,7 +99,7 @@ struct ProjectView: View {
                 .frame(maxWidth: 180)
             SearchField("제목, 저장소, #번호 검색", text: $search)
                 .frame(maxWidth: 240)
-            if mode == .board, p.singleFields.count > 1 {
+            if mode.wrappedValue == .board, p.singleFields.count > 1 {
                 DeskMenu(title: "그룹", selection: Binding(
                     get: { store.groupField(p)?.id ?? "" },
                     set: { store.groupPrefs[p.id] = $0 }),
@@ -675,11 +681,13 @@ struct ItemDetailSheet: View {
         }
         .background(Theme.bgElevated)
         .frame(width: max(480, fonts.points * 32))
+        .dismissSheetOnOutsideClick(enabled: !store.isSavingStatus(ref.project.id))
     }
 }
 
 /// 프로젝트에서 연 이슈 상세. 본문·댓글과 프로젝트 필드를 한 창에서 다룬다.
 struct ProjectIssueSheet: View {
+    @Environment(AppStore.self) private var store
     let session: ProjectIssueSession
 
     var body: some View {
@@ -691,6 +699,10 @@ struct ProjectIssueSheet: View {
         .background(Theme.bgElevated)
         .frame(width: 1080, height: 680)
         .interactiveDismissDisabled(session.desk.saving || session.desk.relations.saving || session.desk.hasUnsavedDrafts)
+        .dismissSheetOnOutsideClick(enabled: ModalOutsideClick.allowsDismiss(
+            unsavedInput: session.desk.hasUnsavedDrafts,
+            busy: session.desk.saving || session.desk.relations.saving
+                || store.isSavingStatus(session.project.project.id)))
         .task { await session.desk.show(session.issueID) }
     }
 }

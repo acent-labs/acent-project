@@ -111,8 +111,8 @@ struct Sidebar: View {
     @State private var renamingView: SavedHomeView?
     @State private var renameText = ""
 
-    private func row(_ title: String, icon: SidebarIcon, count: Int? = nil, tag: Selection) -> some View {
-        SidebarRow(title: title, icon: icon, count: count, selected: selection.wrappedValue == tag) {
+    private func row(_ title: String, icon: SidebarIcon, count: Int? = nil, help: String? = nil, tag: Selection) -> some View {
+        SidebarRow(title: title, icon: icon, count: count, helpText: help, selected: selection.wrappedValue == tag) {
             selection.wrappedValue = tag
         }
     }
@@ -145,8 +145,7 @@ struct Sidebar: View {
     }
 
     var body: some View {
-        let fu = store.followups
-        let hot = (store.dash?.review.count ?? 0) + store.failingRepos.count + fu.late.count
+        let hot = store.sidebarHotCount
         let open = store.orderedSidebarProjects
 
         VStack(spacing: 0) {
@@ -233,8 +232,8 @@ struct Sidebar: View {
                     .font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
             }
             ForEach(Array(open.enumerated()), id: \.element.id) { index, p in
-                row(p.title, icon: .project, tag: .page(.project(p.id)))
-                    .help("\(p.owner) · 항목 \(p.itemCount)")
+                // 메뉴는 안쪽 행에, 드래그는 바깥 컨테이너에 두어 제스처가 서로를 기다리지 않게 한다.
+                row(p.title, icon: .project, help: "\(p.owner) · 항목 \(p.itemCount)", tag: .page(.project(p.id)))
                     .opacity(store.isSidebarProjectHidden(p.id) ? 0.55 : 1)
                     .contextMenu {
                         ForEach(ContextMenus.sidebarProject(
@@ -250,41 +249,41 @@ struct Sidebar: View {
                             if entry.dividerBefore { Divider() }
                             switch entry.action {
                             case .openBoard:
-                                Button(entry.title) { store.openProject(p.id, mode: .board) }
+                                Button(entry.title) { openSidebarProject(p.id, mode: .board) }
                             case .openTable:
-                                Button(entry.title) { store.openProject(p.id, mode: .table) }
+                                Button(entry.title) { openSidebarProject(p.id, mode: .table) }
                             case .openGantt:
-                                Button(entry.title) { store.openProject(p.id, mode: .gantt) }
+                                Button(entry.title) { openSidebarProject(p.id, mode: .gantt) }
                             case .openInsights:
-                                Button(entry.title) { store.openProject(p.id, mode: .insight) }
+                                Button(entry.title) { openSidebarProject(p.id, mode: .insight) }
                             case .openGitHub:
                                 if let url = p.url {
-                                    Button(entry.title) { store.open(url) }
+                                    Button(entry.title) { runAfterMenu { store.open(url) } }
                                 }
                             case .copyLink:
                                 if let url = p.url {
-                                    Button(entry.title) { store.copy(url.absoluteString) }
+                                    Button(entry.title) { runAfterMenu { store.copy(url.absoluteString) } }
                                 }
                             case .refreshProject:
-                                Button(entry.title) { Task { await store.refreshProject(p.id) } }
+                                Button(entry.title) { runAfterMenu { Task { await store.refreshProject(p.id) } } }
                                     .disabled(!entry.enabled)
                                     .help(entry.help ?? "")
                             case .addProjectItem:
-                                Button(entry.title) { store.requestNewProjectItem(p.id) }
+                                Button(entry.title) { runAfterMenu { store.requestNewProjectItem(p.id) } }
                                     .disabled(!entry.enabled)
                                     .help(entry.help ?? "")
                             case .moveSidebarProjectUp:
-                                Button(entry.title) { store.moveSidebarProject(id: p.id, by: -1) }
+                                Button(entry.title) { runAfterMenu { store.moveSidebarProject(id: p.id, by: -1) } }
                                     .disabled(!entry.enabled)
                                     .help(entry.help ?? "")
                             case .moveSidebarProjectDown:
-                                Button(entry.title) { store.moveSidebarProject(id: p.id, by: 1) }
+                                Button(entry.title) { runAfterMenu { store.moveSidebarProject(id: p.id, by: 1) } }
                                     .disabled(!entry.enabled)
                                     .help(entry.help ?? "")
                             case .hideSidebarProject:
-                                Button(entry.title) { store.hideSidebarProject(p.id) }
+                                Button(entry.title) { runAfterMenu { store.hideSidebarProject(p.id) } }
                             case .unhideSidebarProject:
-                                Button(entry.title) { store.unhideSidebarProject(p.id) }
+                                Button(entry.title) { runAfterMenu { store.unhideSidebarProject(p.id) } }
                             default:
                                 EmptyView()
                             }
@@ -320,8 +319,20 @@ struct Sidebar: View {
         .padding(.bottom, Space.lg)
     }
 
+    /// 메뉴가 닫힌 다음 화면을 바꿔, 닫힘 애니메이션과 프로젝트 레이아웃이 겹치지 않게 한다.
+    private func openSidebarProject(_ id: String, mode: ProjectMode) {
+        runAfterMenu { store.openProject(id, mode: mode) }
+    }
+
+    private func runAfterMenu(_ action: @escaping () -> Void) {
+        DispatchQueue.main.async(execute: action)
+    }
+
     private var footer: some View {
         VStack(alignment: .leading, spacing: 2) {
+            #if ACENT_PROJECT_UPDATER
+            UpdateIndicatorButton()
+            #endif
             Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
             if store.auth == .ready {
                 Text("\(store.login) · \(store.authLabel)")
@@ -398,12 +409,13 @@ private struct SidebarRow: View {
     let title: String
     let icon: SidebarIcon
     var count: Int?
+    var helpText: String? = nil
     let selected: Bool
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button(action: action) {
+        let button = Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: icon.rawValue)
                     .symbolRenderingMode(.monochrome)
@@ -434,6 +446,12 @@ private struct SidebarRow: View {
         .onHover { hovering = $0 }
         .animation(Motion.fast, value: hovering)
         .accessibilityAddTraits(selected ? .isSelected : [])
+
+        if let helpText {
+            button.help(helpText)
+        } else {
+            button
+        }
     }
 }
 

@@ -132,8 +132,9 @@ final class AppStore {
     var projectModes: [String: ProjectMode] = [:]
 
     func openProject(_ id: String, mode: ProjectMode) {
-        projectModes[id] = mode
-        section = .project(id)
+        let change = ProjectOpen.apply(id: id, mode: mode, to: .init(section: section, modes: projectModes))
+        if change.modeChanged { projectModes[id] = mode }
+        if change.sectionChanged { section = .project(id) }
     }
 
     /// 저장소 메뉴에서 [새 이슈 만들기]를 눌렀을 때 이슈 화면이 새 이슈 창을 연다.
@@ -153,9 +154,9 @@ final class AppStore {
     func requestNewProjectItem(_ id: String) {
         guard canAddProjectItem else { return }
         if case .project(let current) = section, current == id {
-            section = .project(id)
+            // 이미 그 프로젝트를 보고 있으면 보기와 화면을 다시 쓰지 않는다.
         } else {
-            openProject(id, mode: projectModes[id] ?? .board)
+            openProject(id, mode: ProjectOpen.resolvedMode(stored: projectModes[id]))
         }
         if let issues {
             issues.newRepository = preferredNewIssueRepo(for: id)
@@ -329,6 +330,8 @@ final class AppStore {
 
     @ObservationIgnored private var connectionID = UUID()
     @ObservationIgnored private var client: GitHubClient?
+    @ObservationIgnored private var followupsMemo = MemoizedValue<FollowupsCacheKey, Followups>()
+    @ObservationIgnored private var sidebarProjectsMemo = MemoizedValue<SidebarProjectsCacheKey, [ProjectSummary]>()
     private(set) var home = HomePreferences()
 
     // MARK: 인증
@@ -647,12 +650,14 @@ final class AppStore {
     /// 조직 필터를 적용한 뒤 저장한 사이드바 순서로 열린 프로젝트를 정렬한다.
     /// 숨긴 프로젝트는 기본으로 빼고, [숨긴 프로젝트 보기]를 켜면 같은 순서에 다시 넣는다.
     var orderedSidebarProjects: [ProjectSummary] {
-        let hidden = Set(hiddenSidebarProjectIDs)
-        let visible = visibleProjects.filter { !$0.closed && (showHiddenSidebarProjects || !hidden.contains($0.id)) }
-        let allOpen = (projects ?? []).filter { !$0.closed }.map(\.id)
-        let order = SidebarOrder.restore(saved: sidebarProjectOrder, current: allOpen)
-        let rank = Dictionary(uniqueKeysWithValues: order.enumerated().map { ($1, $0) })
-        return visible.sorted { (rank[$0.id] ?? .max) < (rank[$1.id] ?? .max) }
+        let key = SidebarProjectsCacheKey.make(
+            projects: projects, filter: organizationFilter, order: sidebarProjectOrder,
+            hidden: hiddenSidebarProjectIDs, showHidden: showHiddenSidebarProjects)
+        return sidebarProjectsMemo.value(for: key) {
+            SidebarProjects.orderedOpen(
+                projects: projects ?? [], filter: organizationFilter, savedOrder: sidebarProjectOrder,
+                hiddenIDs: hiddenSidebarProjectIDs, showHidden: showHiddenSidebarProjects)
+        }
     }
 
     var hiddenSidebarProjects: [ProjectSummary] {
@@ -1325,6 +1330,16 @@ final class AppStore {
     }
 
     var followups: Followups {
+        let key = FollowupsCacheKey.make(projects: projects, cache: projectCache, errors: projectErrors, spanPrefs: spanPrefs)
+        return followupsMemo.value(for: key) { computeFollowups() }
+    }
+
+    /// 사이드바 현황 배지. 팔로업 전체를 다시 그리지 않고 늦은 항목 수만 쓴다.
+    var sidebarHotCount: Int {
+        (dash?.review.count ?? 0) + failingRepos.count + followups.late.count
+    }
+
+    private func computeFollowups() -> Followups {
         var f = Followups()
         let today = Day.today, soon = Day.add(today, 7)
         for s in projects ?? [] where !s.closed {

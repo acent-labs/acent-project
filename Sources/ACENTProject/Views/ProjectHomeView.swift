@@ -111,6 +111,7 @@ struct ProjectHomeView: View {
                         .disabled(name.isEmpty || home.views.contains { $0.name == name })
                 }
             }.padding(20).frame(width: 370)
+            .dismissSheetOnOutsideClick(enabled: !ModalOutsideClick.saveViewHasUnsavedInput(viewName))
         }
     }
 
