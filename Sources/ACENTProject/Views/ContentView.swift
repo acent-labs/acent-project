@@ -3,12 +3,22 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(AppStore.self) private var store
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+
+    private var sidebarVisibility: SidebarVisibility {
+        SidebarVisibility.fromSplit(detailOnly: columnVisibility == .detailOnly)
+    }
 
     var body: some View {
         @Bindable var store = store
-        NavigationSplitView {
-            Sidebar()
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            Sidebar(
+                toggleVisibility: sidebarVisibility,
+                onToggleSidebar: toggleSidebar
+            )
                 .navigationSplitViewColumnWidth(min: Sidebar.minWidth, ideal: 230, max: 300)
+                // 시스템 토글은 창이 좁으면 "사이드바 가리기" 문구와 테두리를 함께 보여 준다.
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             ZStack {
                 // 콘텐츠 영역을 가장 밝게: 디자인 시스템 바탕색
@@ -37,6 +47,13 @@ struct ContentView: View {
             }
         }
         .toolbar {
+            // 접힌 뒤에만 창 왼쪽 위에 펼치기 아이콘을 둔다. 펼친 동안의 접기 아이콘은 사이드바 머리글에 있다.
+            if sidebarVisibility.togglePlacement == .windowTopLeading {
+                ToolbarItem(placement: .navigation) {
+                    SidebarToggleButton(visibility: sidebarVisibility, action: toggleSidebar)
+                        .keyboardShortcut("s", modifiers: [.command, .control])
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 SettingsLink { Label("설정", systemImage: "gearshape") }
                     .buttonStyle(.automatic)
@@ -88,6 +105,26 @@ struct ContentView: View {
         case let .project(id): ProjectView(projectId: id).id(id)
         }
     }
+
+    private func toggleSidebar() {
+        columnVisibility = sidebarVisibility.toggled == .collapsed ? .detailOnly : .all
+    }
+}
+
+/// 창 위쪽 사이드바 접기·펼치기. 아이콘만 보이고 테두리는 없다.
+private struct SidebarToggleButton: View {
+    let visibility: SidebarVisibility
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(visibility.toggleTitle, systemImage: visibility.toggleSymbolName)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(ACENTIconButtonStyle(bordered: false))
+        .help(visibility.toggleHelp)
+        .accessibilityLabel(visibility.toggleAccessibilityLabel)
+    }
 }
 
 /// 사이드바 메뉴 아이콘. 모두 SF Symbols 외곽선형(채움 없음)으로 맞춘다.
@@ -103,10 +140,13 @@ enum SidebarIcon: String, CaseIterable {
 struct Sidebar: View {
     static let minWidth: CGFloat = 200
     static let logoInset: CGFloat = 16
-    /// #118에서 창 맨 위 사이드바 접기 아이콘이 들어올 자리. 조직 전환기와 겹치지 않게 비워 둔다.
+    /// 조직 전환기 줄 오른쪽의 사이드바 접기 아이콘 자리. 전환기·워드마크와 겹치지 않게 비워 둔다.
     static let toggleReserve: CGFloat = 28
 
     static func logoCapHeight(_ bodyPoints: CGFloat) -> CGFloat { min(bodyPoints * 0.625, 10) }
+
+    var toggleVisibility: SidebarVisibility = .expanded
+    var onToggleSidebar: () -> Void = {}
 
     @Environment(\.deskFonts) private var fonts
     @Environment(AppStore.self) private var store
@@ -175,13 +215,20 @@ struct Sidebar: View {
 
     /// 조직 전환기를 맨 위 왼쪽에 두고, 워드마크는 그 아래 줄에 둔다.
     /// 한 줄에 나란히 두면 가장 좁은 사이드바에서 워드마크와 겹친다.
+    /// 접기 아이콘은 전환기 줄 오른쪽의 `toggleReserve`에 둔다.
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            if store.auth == .ready {
-                HStack(spacing: Space.sm) {
+            HStack(spacing: Space.sm) {
+                if store.auth == .ready {
                     OrganizationSwitcherMenu()
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Spacer(minLength: Self.toggleReserve)
+                } else {
+                    Spacer(minLength: 0)
+                }
+                if toggleVisibility.togglePlacement == .sidebarHeader {
+                    SidebarToggleButton(visibility: toggleVisibility, action: onToggleSidebar)
+                        .frame(width: Self.toggleReserve, height: Self.toggleReserve)
+                        .keyboardShortcut("s", modifiers: [.command, .control])
                 }
             }
             ACENTProjectWordmark(capHeight: Self.logoCapHeight(fonts.points))
