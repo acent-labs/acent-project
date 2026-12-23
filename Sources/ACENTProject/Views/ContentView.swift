@@ -3,12 +3,19 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(AppStore.self) private var store
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+
+    private var sidebarVisibility: SidebarVisibility {
+        SidebarVisibility.fromSplit(detailOnly: columnVisibility == .detailOnly)
+    }
 
     var body: some View {
         @Bindable var store = store
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: Sidebar.minWidth, ideal: 230, max: 300)
+                // 시스템 토글은 창이 좁으면 "사이드바 가리기" 문구와 테두리를 함께 보여 준다.
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             ZStack {
                 // 콘텐츠 영역을 가장 밝게: 디자인 시스템 바탕색
@@ -37,6 +44,10 @@ struct ContentView: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                SidebarToggleButton(visibility: sidebarVisibility, action: toggleSidebar)
+                    .keyboardShortcut("s", modifiers: [.command, .control])
+            }
             ToolbarItem(placement: .primaryAction) {
                 SettingsLink { Label("설정", systemImage: "gearshape") }
                     .buttonStyle(.automatic)
@@ -87,6 +98,26 @@ struct ContentView: View {
         case .repos: ReposView()
         case let .project(id): ProjectView(projectId: id).id(id)
         }
+    }
+
+    private func toggleSidebar() {
+        columnVisibility = sidebarVisibility.toggled == .collapsed ? .detailOnly : .all
+    }
+}
+
+/// 창 위쪽 사이드바 접기·펼치기. 아이콘만 보이고 테두리는 없다.
+private struct SidebarToggleButton: View {
+    let visibility: SidebarVisibility
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(visibility.toggleTitle, systemImage: visibility.toggleSymbolName)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(ACENTIconButtonStyle(bordered: false))
+        .help(visibility.toggleHelp)
+        .accessibilityLabel(visibility.toggleAccessibilityLabel)
     }
 }
 
