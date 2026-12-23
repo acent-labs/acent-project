@@ -655,11 +655,13 @@ struct ItemDetailSheet: View {
         }
         .background(Theme.bgElevated)
         .frame(width: max(480, fonts.points * 32))
+        .dismissSheetOnOutsideClick(enabled: !store.isSavingStatus(ref.project.id))
     }
 }
 
 /// 프로젝트에서 연 이슈 상세. 본문·댓글과 프로젝트 필드를 한 창에서 다룬다.
 struct ProjectIssueSheet: View {
+    @Environment(AppStore.self) private var store
     let session: ProjectIssueSession
 
     var body: some View {
@@ -671,6 +673,10 @@ struct ProjectIssueSheet: View {
         .background(Theme.bgElevated)
         .frame(width: 1080, height: 680)
         .interactiveDismissDisabled(session.desk.saving || session.desk.relations.saving || session.desk.hasUnsavedDrafts)
+        .dismissSheetOnOutsideClick(enabled: ModalOutsideClick.allowsDismiss(
+            unsavedInput: session.desk.hasUnsavedDrafts,
+            busy: session.desk.saving || session.desk.relations.saving
+                || store.isSavingStatus(session.project.project.id)))
         .task { await session.desk.show(session.issueID) }
     }
 }

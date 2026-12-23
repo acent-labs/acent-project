@@ -319,6 +319,15 @@ struct IssueEditor: View {
     @State private var edit = IssueText()
     @State private var original: DeskIssue?
 
+    private var issueEditorAllowsOutsideDismiss: Bool {
+        let unsaved = issue == nil
+            ? ModalOutsideClick.issueCreateHasUnsavedInput(desk.newIssue)
+            : ModalOutsideClick.issueEditHasUnsavedInput(
+                current: edit,
+                original: original.map { IssueText(title: $0.title, body: $0.body ?? "") })
+        return ModalOutsideClick.allowsDismiss(unsavedInput: unsaved, busy: desk.saving)
+    }
+
     var body: some View {
         let value = issue == nil ? $desk.newIssue : $edit
         let repo = store.repos?.first { $0.nwo == desk.newRepository && $0.canCreateIssue && !$0.isArchived }
@@ -370,6 +379,7 @@ struct IssueEditor: View {
         .padding(22).frame(width: 580, height: 400)
         .disabled(desk.saving)
         .interactiveDismissDisabled()
+        .dismissSheetOnOutsideClick(enabled: issueEditorAllowsOutsideDismiss)
         .onAppear {
             original = issue
             if let issue { edit = IssueText(title: issue.title, body: issue.body ?? "") }
