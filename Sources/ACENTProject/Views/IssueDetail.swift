@@ -257,7 +257,7 @@ private struct FieldPicker: View {
         .frame(width: 270, height: 260, alignment: .leading).padding(14)
         .task(id: issue.repository.id) {
             do { options = try await desk.choices(field, for: issue) }
-            catch { problem = error.localizedDescription }
+            catch { if !LoadCancellation.shouldIgnore(error) { problem = error.localizedDescription } }
         }
     }
 

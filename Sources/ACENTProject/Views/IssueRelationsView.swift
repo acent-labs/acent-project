@@ -280,7 +280,7 @@ private struct ChildBranch: View {
     private func load() async {
         error = nil
         do { children = try await desk.relations.children(child.id) }
-        catch { if !Task.isCancelled { self.error = RelationError.explain(error) } }
+        catch { if !LoadCancellation.shouldIgnore(error) { self.error = RelationError.explain(error) } }
     }
 }
 
@@ -378,7 +378,7 @@ private struct RelationPicker: View {
         Task {
             defer { loading = false }
             do { target = try await desk.relations.find(address, source: source) }
-            catch { self.error = RelationError.explain(error) }
+            catch { if !LoadCancellation.shouldIgnore(error) { self.error = RelationError.explain(error) } }
         }
     }
 }

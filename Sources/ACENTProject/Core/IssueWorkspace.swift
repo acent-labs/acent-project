@@ -139,7 +139,7 @@ final class IssueWorkspace {
                 if !batch.more || !incoming.isEmpty { break }
             }
         } catch {
-            if request == listRequest && !Task.isCancelled {
+            if request == listRequest && !LoadCancellation.shouldIgnore(error) {
                 retryPage = !reset || page > 1
                 self.error = error.localizedDescription
             }
@@ -200,7 +200,7 @@ final class IssueWorkspace {
             }
         } catch {
             guard detailRequest == request else { return }
-            if !Task.isCancelled { detailErrors[id] = error.localizedDescription }
+            if !LoadCancellation.shouldIgnore(error) { detailErrors[id] = error.localizedDescription }
         }
     }
 
@@ -274,6 +274,7 @@ final class IssueWorkspace {
             return true
         } catch {
             guard active else { return false }
+            if LoadCancellation.shouldIgnore(error) { return false }
             saveError = error.localizedDescription + L10n.t(" GitHub에서 반영 여부를 확인한 뒤 다시 시도하세요.")
             if let id, id == selectedID { await show(id) }
             return false
@@ -304,6 +305,7 @@ final class IssueWorkspace {
             do {
                 row = try await client.writeIssue(parent == nil ? IssueAPI.create : IssueAPI.createChild, input)
             } catch {
+                if LoadCancellation.shouldIgnore(error) { throw error }
                 if parent != nil { throw RelationError.message(RelationError.explain(error)) }
                 throw error
             }
