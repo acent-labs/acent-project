@@ -9,8 +9,8 @@
   <key>GitDeskGitHubClientID</key><string>Ov23lixJjJrgBHQMHaCn</string>
   <key>CFBundleExecutable</key><string>ACENTProject</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.7.116</string>
-  <key>CFBundleVersion</key><string>116</string>
+  <key>CFBundleShortVersionString</key><string>0.8.123</string>
+  <key>CFBundleVersion</key><string>123</string>
   <key>CFBundleDevelopmentRegion</key><string>ko</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
