@@ -39,6 +39,9 @@ struct PullDetailView: View {
             ResizeCornerHandle(size: $pullSize, range: (width: 640...1100, height: 480...900), key: "pullDetailSize")
         }
         .interactiveDismissDisabled(desk.working || !desk.draft.isEmpty)
+        .dismissSheetOnOutsideClick(enabled: ModalOutsideClick.allowsDismiss(
+            unsavedInput: ModalOutsideClick.pullHasUnsavedInput(draft: desk.draft),
+            busy: desk.working || (project.map { store.isSavingStatus($0.project.id) } ?? false)))
         .task { await desk.refresh() }
         .onChange(of: filesTab) { _, show in
             if show && desk.files.isEmpty { Task { await desk.loadFiles() } }
