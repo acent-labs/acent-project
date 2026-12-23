@@ -24,12 +24,31 @@ final class SidebarVisibilityTests: XCTestCase {
         XCTAssertFalse(SidebarVisibility.collapsed.isExpanded)
     }
 
-    func testToggleMovesFromSidebarHeaderToWindowCornerWhenCollapsed() {
-        XCTAssertEqual(SidebarVisibility.expanded.togglePlacement, .sidebarHeader)
+    func testToggleStaysAtWindowTopLeadingInBothStates() {
+        XCTAssertEqual(SidebarVisibility.expanded.togglePlacement, .windowTopLeading)
         XCTAssertEqual(SidebarVisibility.collapsed.togglePlacement, .windowTopLeading)
-        XCTAssertNotEqual(
+        XCTAssertEqual(
             SidebarVisibility.expanded.togglePlacement,
             SidebarVisibility.collapsed.togglePlacement
+        )
+    }
+
+    func testToggleLeadingInsetFollowsTrafficLightsOrFullscreenCorner() {
+        XCTAssertEqual(
+            SidebarToggleChromeLayout.leadingX(trafficLightMaxX: 72, trafficLightsVisible: true),
+            82
+        )
+        XCTAssertEqual(
+            SidebarToggleChromeLayout.leadingX(trafficLightMaxX: nil, trafficLightsVisible: true),
+            SidebarToggleChromeLayout.fallbackTrafficLightMaxX + SidebarToggleChromeLayout.gapAfterTrafficLights
+        )
+        XCTAssertEqual(
+            SidebarToggleChromeLayout.leadingX(trafficLightMaxX: 72, trafficLightsVisible: false),
+            SidebarToggleChromeLayout.fullscreenLeading
+        )
+        XCTAssertLessThan(
+            SidebarToggleChromeLayout.fullscreenLeading,
+            SidebarToggleChromeLayout.fallbackTrafficLightMaxX
         )
     }
 
