@@ -256,6 +256,9 @@ struct Sidebar: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 2) {
+            #if ACENT_PROJECT_UPDATER
+            UpdateIndicatorButton()
+            #endif
             Text("\(AppIdentity.name)  \(AppVersion.current)").font(fonts.caption.weight(.semibold)).monospacedDigit()
             if store.auth == .ready {
                 Text("\(store.login) · \(store.authLabel)")
