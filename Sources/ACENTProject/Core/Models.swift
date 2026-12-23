@@ -441,9 +441,19 @@ struct Work: Identifiable, Hashable {
     }
 
     var shortRef: String {
-        guard let repo else { return "" }
-        let name = repo.split(separator: "/").last.map(String.init) ?? repo
-        return number.map { "\(name)#\($0)" } ?? name
+        guard repo != nil else { return "" }
+        return number.map { "\(repoShortName)#\($0)" } ?? repoShortName
+    }
+
+    /// 저장소의 짧은 이름. `acent-labs/acent-os` → `acent-os`.
+    var repoShortName: String {
+        guard let repo, !repo.isEmpty else { return "" }
+        return repo.split(separator: "/").last.map(String.init) ?? repo
+    }
+
+    /// 카드·목록에서 바로 읽는 번호. 번호가 없으면 빈 문자열.
+    var numberLabel: String {
+        number.map { "#\($0)" } ?? ""
     }
 
     var isClosed: Bool { state == "CLOSED" || state == "MERGED" }

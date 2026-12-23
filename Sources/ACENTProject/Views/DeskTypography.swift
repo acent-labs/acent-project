@@ -87,6 +87,8 @@ struct DeskFonts: Equatable {
     var label: Font { font(12, .semibold) }
     var badge: Font { font(12, .semibold) }
     var pill: Font { font(11, .semibold) }
+    /// 이슈·PR 번호처럼 카드에서 바로 스캔해야 하는 고정폭 숫자.
+    var monoNumber: Font { .system(size: px(13), weight: .semibold, design: .monospaced) }
     var eyebrow: Font { font(12, .semibold) }
     var button: Font { font(14, .semibold) }
     var title: Font { font(20, .semibold) }

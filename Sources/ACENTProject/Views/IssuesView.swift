@@ -383,7 +383,9 @@ private struct IssueLine: View {
                             RelationBadges(summary: summary, open: issue.open)
                         }
                         HStack(spacing: 6) {
-                            Text(issue.reference).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                            WorkNumberBadge(text: "#\(issue.number)")
+                            Text(issue.repo.split(separator: "/").last.map(String.init) ?? issue.repo)
+                                .lineLimit(1).truncationMode(.middle).layoutPriority(1)
                             if issue.comments.totalCount > 0 {
                                 Label("\(issue.comments.totalCount)", systemImage: "bubble.left")
                             }
