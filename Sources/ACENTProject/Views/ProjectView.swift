@@ -692,7 +692,7 @@ struct ItemDetailSheet: View {
             VStack(alignment: .leading, spacing: Space.xl) {
                 VStack(alignment: .leading, spacing: Space.md) {
                     Text(w.title).font(fonts.title).foregroundStyle(Theme.fg)
-                        .lineSpacing(BrandFont.lineSpacing(size: fonts.px(20), lineHeight: 1.3))
+                        .lineSpacing(fonts.lineSpacing(size: fonts.px(20), lineHeight: 1.3))
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                     WrapLayout {

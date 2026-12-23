@@ -74,7 +74,7 @@ extension L10n {
         "PR에 댓글 작성": "Comment on this PR",
         "PR을 불러오는 중": "Loading PR",
         "PR을 확인할 수 없습니다.": "Can’t load the PR.",
-        "Pretendard (ACENT 기본)": "Pretendard (ACENT Default)",
+        "Apple SD Gothic Neo (기본)": "Apple SD Gothic Neo (Default)",
         "gh CLI 로그인": "Sign in with gh CLI",
         "gh CLI 로그인만": "gh CLI only",
         "gh CLI가 설치되어 있지 않습니다.": "gh CLI is not installed.",

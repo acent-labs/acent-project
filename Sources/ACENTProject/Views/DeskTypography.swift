@@ -14,6 +14,7 @@ enum DeskTextSize: Int, CaseIterable {
 enum BrandFont {
     static let family = "Pretendard Variable"
     static let file = "PretendardVariable"
+    static let choiceID = family
     static let naturalLineHeight: CGFloat = 1.193
 
     @discardableResult
@@ -35,14 +36,59 @@ enum BrandFont {
     }
 
     static func lineSpacing(size: CGFloat, lineHeight: CGFloat) -> CGFloat {
+        DefaultFont.lineSpacing(size: size, lineHeight: lineHeight, naturalLineHeight: naturalLineHeight)
+    }
+}
+
+/// macOS 기본 한글 글꼴. 공개 패밀리명과 웨이트별 PostScript 이름을 쓴다.
+enum DefaultFont {
+    static let family = "Apple SD Gothic Neo"
+    static let choiceLabel = "Apple SD Gothic Neo (기본)"
+    static let naturalLineHeight: CGFloat = 1.2
+
+    static let regular = "AppleSDGothicNeo-Regular"
+    static let medium = "AppleSDGothicNeo-Medium"
+    static let semibold = "AppleSDGothicNeo-SemiBold"
+    static let bold = "AppleSDGothicNeo-Bold"
+
+    static var isAvailable: Bool {
+        NSFont(name: regular, size: 16)?.familyName == family
+    }
+
+    static func postScriptName(for weight: DeskWeight) -> String {
+        switch weight {
+        case .regular: return regular
+        case .medium: return medium
+        case .semibold: return semibold
+        case .bold: return bold
+        }
+    }
+
+    static func lineSpacing(size: CGFloat, lineHeight: CGFloat, naturalLineHeight: CGFloat = naturalLineHeight) -> CGFloat {
         max(0, size * (lineHeight - naturalLineHeight))
     }
 }
 
 enum DeskWeight {
-    case regular, semibold
+    case regular, medium, semibold, bold
 
-    var font: Font.Weight { self == .regular ? .regular : .semibold }
+    var font: Font.Weight {
+        switch self {
+        case .regular: return .regular
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        }
+    }
+
+    var nsWeight: Int {
+        switch self {
+        case .regular: return 5
+        case .medium: return 6
+        case .semibold: return 8
+        case .bold: return 9
+        }
+    }
 }
 
 struct DeskFonts: Equatable {
@@ -52,12 +98,16 @@ struct DeskFonts: Equatable {
         let manager = NSFontManager.shared
         let required = CharacterSet(charactersIn: "가"..."힣").union(CharacterSet(charactersIn: "Git123"))
         let families = manager.availableFontFamilies.compactMap { family -> (id: String, name: String)? in
-            guard !family.hasPrefix("."), family != BrandFont.family,
+            guard !family.hasPrefix("."), family != BrandFont.family, family != DefaultFont.family,
                   let font = manager.font(withFamily: family, traits: [], weight: 5, size: 16),
                   font.coveredCharacterSet.isSuperset(of: required) else { return nil }
             return (font.fontName, manager.localizedName(forFamily: family, face: nil))
         }
-        return [("", "Pretendard (ACENT 기본)")] + families.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        var options: [(id: String, name: String)] = [("", DefaultFont.choiceLabel)]
+        if BrandFont.isAvailable {
+            options.append((BrandFont.choiceID, BrandFont.family))
+        }
+        return options + families.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }()
 
     let size: DeskTextSize
@@ -75,9 +125,43 @@ struct DeskFonts: Equatable {
 
     func font(_ px: CGFloat, _ weight: DeskWeight = .regular) -> Font {
         let size = self.px(px)
-        if !name.isEmpty { return .custom(name, fixedSize: size).weight(weight.font) }
-        if BrandFont.isAvailable { return .custom(BrandFont.family, fixedSize: size).weight(weight.font) }
+        if name == BrandFont.choiceID {
+            if BrandFont.isAvailable { return .custom(BrandFont.family, fixedSize: size).weight(weight.font) }
+        } else if !name.isEmpty {
+            return .custom(name, fixedSize: size).weight(weight.font)
+        }
+        if DefaultFont.isAvailable {
+            return .custom(DefaultFont.postScriptName(for: weight), fixedSize: size)
+        }
         return .system(size: size, weight: weight.font)
+    }
+
+    func nsFont(_ px: CGFloat, _ weight: DeskWeight = .regular) -> NSFont {
+        let size = self.px(px)
+        if name == BrandFont.choiceID, BrandFont.isAvailable,
+           let font = NSFontManager.shared.font(withFamily: BrandFont.family, traits: [], weight: weight.nsWeight, size: size) {
+            return font
+        }
+        if !name.isEmpty, name != BrandFont.choiceID, let selected = NSFont(name: name, size: size) {
+            if weight == .regular { return selected }
+            if let family = selected.familyName,
+               let weighted = NSFontManager.shared.font(withFamily: family, traits: [], weight: weight.nsWeight, size: size) {
+                return weighted
+            }
+            return selected
+        }
+        if let font = NSFont(name: DefaultFont.postScriptName(for: weight), size: size) {
+            return font
+        }
+        let systemWeight: NSFont.Weight = {
+            switch weight {
+            case .regular: return .regular
+            case .medium: return .medium
+            case .semibold: return .semibold
+            case .bold: return .bold
+            }
+        }()
+        return NSFont.systemFont(ofSize: size, weight: systemWeight)
     }
 
     var body: Font { font(16) }
@@ -94,8 +178,16 @@ struct DeskFonts: Equatable {
     var title: Font { font(20, .semibold) }
     var metric: Font { font(28, .semibold) }
 
-    var bodyLineSpacing: CGFloat { BrandFont.lineSpacing(size: px(16), lineHeight: 1.5) }
-    var denseLineSpacing: CGFloat { BrandFont.lineSpacing(size: px(16), lineHeight: 1.4) }
+    var naturalLineHeight: CGFloat {
+        name == BrandFont.choiceID ? BrandFont.naturalLineHeight : DefaultFont.naturalLineHeight
+    }
+
+    func lineSpacing(size: CGFloat, lineHeight: CGFloat) -> CGFloat {
+        DefaultFont.lineSpacing(size: size, lineHeight: lineHeight, naturalLineHeight: naturalLineHeight)
+    }
+
+    var bodyLineSpacing: CGFloat { lineSpacing(size: px(16), lineHeight: 1.5) }
+    var denseLineSpacing: CGFloat { lineSpacing(size: px(16), lineHeight: 1.4) }
     var captionTracking: CGFloat { px(12) * 0.02 }
     var eyebrowTracking: CGFloat { px(12) * 0.08 }
 }
