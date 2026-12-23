@@ -15,6 +15,7 @@ struct ProjectView: View {
     @State private var repoFilter = ""
     @State private var whoFilter = ""
     @State private var search = ""
+    @State private var creatingItem = false
 
     var body: some View {
         Group {
@@ -27,9 +28,28 @@ struct ProjectView: View {
             }
         }
         .task(id: projectId) { await store.loadProject(projectId) }
-        .onAppear { if let saved = store.projectModes[projectId] { mode = saved } }
+        .onAppear {
+            if let saved = store.projectModes[projectId] { mode = saved }
+            presentPendingNewItem()
+        }
         .onChange(of: store.projectModes[projectId]) { _, saved in if let saved { mode = saved } }
         .onChange(of: mode) { _, new in store.projectModes[projectId] = new }
+        .onChange(of: store.pendingNewProjectItem) { _, pending in
+            if pending == projectId { presentPendingNewItem() }
+        }
+        .sheet(isPresented: $creatingItem, onDismiss: {
+            Task { await store.refreshProject(projectId) }
+        }) {
+            if let issues = store.issues {
+                IssueEditor(desk: issues, issue: nil)
+            }
+        }
+    }
+
+    private func presentPendingNewItem() {
+        guard store.pendingNewProjectItem == projectId, store.issues != nil else { return }
+        creatingItem = true
+        store.pendingNewProjectItem = nil
     }
 
     private func filtered(_ p: Project) -> [PItem] {

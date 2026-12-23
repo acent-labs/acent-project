@@ -11,6 +11,7 @@ enum ContextMenuSurface: String, Equatable, CaseIterable {
     case ganttUndated
     case ciRun
     case savedView
+    case sidebarProject
 }
 
 /// 메뉴 항목 종류. 읽기 동작은 열기 → GitHub에서 열기 → 링크 복사 순서를 지킨다.
@@ -33,6 +34,16 @@ enum ContextMenuAction: Equatable {
     case assignee
     case label
     case milestone
+    case openBoard
+    case openTable
+    case openGantt
+    case openInsights
+    case refreshProject
+    case addProjectItem
+    case moveSidebarProjectUp
+    case moveSidebarProjectDown
+    case hideSidebarProject
+    case unhideSidebarProject
 }
 
 struct ContextMenuEntry: Equatable, Identifiable {
@@ -64,6 +75,16 @@ struct ContextMenuEntry: Equatable, Identifiable {
         case .assignee: return "assignee"
         case .label: return "label"
         case .milestone: return "milestone"
+        case .openBoard: return "openBoard"
+        case .openTable: return "openTable"
+        case .openGantt: return "openGantt"
+        case .openInsights: return "openInsights"
+        case .refreshProject: return "refreshProject"
+        case .addProjectItem: return "addProjectItem"
+        case .moveSidebarProjectUp: return "moveSidebarProjectUp"
+        case .moveSidebarProjectDown: return "moveSidebarProjectDown"
+        case .hideSidebarProject: return "hideSidebarProject"
+        case .unhideSidebarProject: return "unhideSidebarProject"
         }
     }
 
@@ -311,6 +332,38 @@ enum ContextMenus {
                              help: index + 1 < count ? nil : "이미 맨 아래입니다."),
             ContextMenuEntry(.deleteSavedView, title: "보기 삭제", dividerBefore: true)
         ]
+    }
+
+    /// 사이드바 프로젝트 행. 열기 보기 → GitHub에서 열기 → 링크 복사 순서를 유지한다.
+    static func sidebarProject(hasURL: Bool, index: Int, count: Int, hidden: Bool,
+                               canRefresh: Bool, refreshHelp: String? = nil,
+                               canAddItem: Bool, addItemHelp: String? = nil) -> [ContextMenuEntry] {
+        var items = [
+            ContextMenuEntry(.openBoard, title: "보드로 열기"),
+            ContextMenuEntry(.openTable, title: "표로 열기"),
+            ContextMenuEntry(.openGantt, title: "간트로 열기"),
+            ContextMenuEntry(.openInsights, title: "인사이트로 열기")
+        ]
+        if hasURL {
+            items.append(ContextMenuEntry(.openGitHub, title: "GitHub에서 열기", dividerBefore: true))
+            items.append(ContextMenuEntry(.copyLink, title: "링크 복사"))
+        }
+        items.append(ContextMenuEntry(.refreshProject, title: "이 프로젝트 새로고침",
+                                      enabled: canRefresh, help: canRefresh ? nil : refreshHelp,
+                                      dividerBefore: true))
+        items.append(ContextMenuEntry(.addProjectItem, title: "새 항목 추가",
+                                      enabled: canAddItem, help: canAddItem ? nil : addItemHelp))
+        items.append(ContextMenuEntry(.moveSidebarProjectUp, title: "위로 이동", enabled: index > 0,
+                                      help: index > 0 ? nil : "이미 맨 위입니다.", dividerBefore: true))
+        items.append(ContextMenuEntry(.moveSidebarProjectDown, title: "아래로 이동",
+                                      enabled: index + 1 < count,
+                                      help: index + 1 < count ? nil : "이미 맨 아래입니다."))
+        if hidden {
+            items.append(ContextMenuEntry(.unhideSidebarProject, title: "사이드바에 다시 표시"))
+        } else {
+            items.append(ContextMenuEntry(.hideSidebarProject, title: "사이드바에서 숨기기"))
+        }
+        return items
     }
 
     static func workReference(_ work: Work, repository: String?) -> String? {

@@ -181,6 +181,53 @@ final class ContextMenuTests: XCTestCase {
         XCTAssertEqual(ContextMenus.savedView(index: 1, count: 3).first { $0.action == .moveSavedViewUp }?.enabled, true)
     }
 
+    func testSidebarProjectMenuKeepsReadOrderAndLocalActions() {
+        let entries = ContextMenus.sidebarProject(
+            hasURL: true, index: 1, count: 3, hidden: false,
+            canRefresh: true, canAddItem: true)
+        XCTAssertEqual(titles(entries), [
+            "보드로 열기", "표로 열기", "간트로 열기", "인사이트로 열기",
+            "GitHub에서 열기", "링크 복사",
+            "이 프로젝트 새로고침", "새 항목 추가",
+            "위로 이동", "아래로 이동", "사이드바에서 숨기기"
+        ])
+        XCTAssertEqual(entries.first { $0.action == .openGitHub }?.dividerBefore, true)
+        XCTAssertEqual(entries.first { $0.action == .refreshProject }?.dividerBefore, true)
+        XCTAssertEqual(entries.first { $0.action == .moveSidebarProjectUp }?.enabled, true)
+        XCTAssertEqual(entries.first { $0.action == .moveSidebarProjectDown }?.enabled, true)
+        XCTAssertNil(entries.first { $0.action == .hideSidebarProject && $0.title.contains("삭제") })
+        XCTAssertFalse(titles(entries).contains("프로젝트 삭제"))
+        XCTAssertFalse(titles(entries).contains("프로젝트 닫기"))
+    }
+
+    func testSidebarProjectMenuDisablesMoveRefreshAndAddAtBounds() {
+        let top = ContextMenus.sidebarProject(
+            hasURL: false, index: 0, count: 2, hidden: false,
+            canRefresh: false, refreshHelp: "GitHub에 연결된 뒤에 새로고침할 수 있습니다.",
+            canAddItem: false, addItemHelp: "이슈를 만들 수 있는 저장소가 없습니다.")
+        XCTAssertEqual(titles(top), [
+            "보드로 열기", "표로 열기", "간트로 열기", "인사이트로 열기",
+            "이 프로젝트 새로고침", "새 항목 추가",
+            "위로 이동", "아래로 이동", "사이드바에서 숨기기"
+        ])
+        XCTAssertEqual(top.first { $0.action == .moveSidebarProjectUp }?.enabled, false)
+        XCTAssertEqual(top.first { $0.action == .moveSidebarProjectUp }?.help, "이미 맨 위입니다.")
+        XCTAssertEqual(top.first { $0.action == .moveSidebarProjectDown }?.enabled, true)
+        XCTAssertEqual(top.first { $0.action == .refreshProject }?.enabled, false)
+        XCTAssertEqual(top.first { $0.action == .refreshProject }?.help, "GitHub에 연결된 뒤에 새로고침할 수 있습니다.")
+        XCTAssertEqual(top.first { $0.action == .addProjectItem }?.enabled, false)
+        XCTAssertEqual(top.first { $0.action == .addProjectItem }?.help, "이슈를 만들 수 있는 저장소가 없습니다.")
+
+        let bottom = ContextMenus.sidebarProject(
+            hasURL: true, index: 1, count: 2, hidden: true,
+            canRefresh: true, canAddItem: true)
+        XCTAssertEqual(bottom.first { $0.action == .moveSidebarProjectDown }?.enabled, false)
+        XCTAssertEqual(bottom.first { $0.action == .moveSidebarProjectDown }?.help, "이미 맨 아래입니다.")
+        XCTAssertEqual(bottom.last?.action, .unhideSidebarProject)
+        XCTAssertEqual(bottom.last?.title, "사이드바에 다시 표시")
+        XCTAssertNil(bottom.first { $0.action == .hideSidebarProject })
+    }
+
     @MainActor
     func testSavedViewRenameAndStepMoveStayLocal() throws {
         let suite = "SavedViewMenu-" + UUID().uuidString
