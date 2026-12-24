@@ -11,6 +11,7 @@ final class WorkflowActions {
     private(set) var busy = Set<Int>()
     private(set) var messages: [Int: String] = [:]
     private(set) var errors: [Int: String] = [:]
+    private(set) var pending: [Int: [PendingDeployment]] = [:]
 
     init(client: GitHubClient) { self.client = client }
 
@@ -24,6 +25,24 @@ final class WorkflowActions {
         submitted = [:]
         messages = [:]
         errors = [:]
+        pending = [:]
+    }
+
+    func loadPending(_ run: RunNode, repo: String) async {
+        guard active, run.repository.full_name == repo else { return }
+        do {
+            pending[run.id] = try await client.pendingDeployments(repo: repo, runID: run.id)
+        } catch {
+            if active { errors[run.id] = error.localizedDescription }
+        }
+    }
+
+    func review(_ item: PendingApproval, approve: Bool, comment: String) async throws {
+        guard active else { throw CancellationError() }
+        try await client.reviewDeployments(
+            repo: item.repo, runID: item.run.id, environmentIDs: [item.deployment.environment.id],
+            approve: approve, comment: comment)
+        pending[item.run.id] = try await client.pendingDeployments(repo: item.repo, runID: item.run.id)
     }
 
     func current(_ original: RunNode) -> RunNode {

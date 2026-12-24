@@ -15,6 +15,7 @@ struct DashboardView: View {
         }
         .navigationTitle(L10n.t("현황·팔로업"))
         .navigationSubtitle(subtitle)
+        .task { await store.loadPendingApprovals() }
     }
 
     private func dashboard(width: CGFloat) -> some View {
@@ -46,6 +47,7 @@ struct DashboardView: View {
                             ref.span.map { L10n.daysOverdue(Day.between($0.end, Day.today)) } ?? ""
                         }.id(Anchor.late)
                         repoPanel(fails).id(Anchor.fails)
+                        pendingPanel
                         followPanel(L10n.t("7일 안에 마감"), fu.soon, warming: warming, empty: L10n.t("임박한 마감이 없습니다"), hot: false) { ref in
                             ref.span.map { let n = Day.between(Day.today, $0.end); return n == 0 ? L10n.t("오늘") : L10n.daysLeft(n) } ?? ""
                         }.id(Anchor.soon)
@@ -99,6 +101,21 @@ struct DashboardView: View {
                 FollowRow(ref: r, trailing: trailing(r), trailingHot: hot)
             }
             expandButton(title, count: refs.count)
+        }
+    }
+
+    @ViewBuilder
+    private var pendingPanel: some View {
+        Panel(title: L10n.t("배포 승인 대기"), count: "\(store.pendingApprovals.count)", hot: !store.pendingApprovals.isEmpty) {
+            if let problem = store.pendingApprovalError {
+                EmptyLine(text: problem)
+            } else if store.pendingApprovals.isEmpty {
+                EmptyLine(text: L10n.t("승인 대기 중인 배포가 없습니다"))
+            }
+            ForEach(store.pendingApprovals) { item in
+                PanelDivider()
+                DeploymentApprovalRow(item: item)
+            }
         }
     }
 

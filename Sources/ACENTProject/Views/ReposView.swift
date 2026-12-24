@@ -372,6 +372,11 @@ struct RunRow: View {
                 }
                 .buttonStyle(ACENTLinkButtonStyle())
             }
+            if let pending = actions.pending[run.id], !pending.isEmpty {
+                ForEach(pending) { deployment in
+                    DeploymentApprovalRow(item: PendingApproval(repo: repo, run: run, deployment: deployment))
+                }
+            }
             if showingJobs, let jobs {
                 RunJobsView(
                     jobs: jobs.jobs,
@@ -427,6 +432,9 @@ struct RunRow: View {
                          }, secondaryButton: .cancel(Text(L10n.t("취소"))))
         }
         .onDisappear { jobs?.invalidate() }
+        .task(id: "\(run.id)-\(run.run_attempt)-\(store.pendingApprovals.map(\.id).joined())") {
+            await actions.loadPending(run, repo: repo)
+        }
         .task(id: run.run_attempt) {
             guard actions.messages[run.id] != nil, run.status != "completed" else { return }
             for _ in 0..<12 {
