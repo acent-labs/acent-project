@@ -49,7 +49,7 @@ struct LoginNode: Decodable { let login: String }
 struct OptLoginNode: Decodable { let login: String? }
 struct CountNode: Decodable { let totalCount: Int }
 struct NWONode: Decodable { let nameWithOwner: String }
-struct RollupNode: Decodable { let state: String? }
+struct RollupNode: Decodable, Equatable { let state: String? }
 
 struct CommitWrap: Decodable {
     struct Inner: Decodable { let statusCheckRollup: RollupNode? }

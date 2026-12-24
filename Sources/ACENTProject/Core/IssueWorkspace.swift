@@ -36,7 +36,10 @@ final class IssueWorkspace {
     private(set) var selectedID: String?
     private(set) var details: [String: DeskIssue] = [:]
     private(set) var threads: [String: [IssueComment]] = [:]
+    private(set) var linkedPulls: [String: [LinkedPull]] = [:]
+    private(set) var linkedPullErrors: [String: String] = [:]
     private(set) var detailErrors: [String: String] = [:]
+    var openedLinkedPull: PullWorkspace?
     private(set) var busyID: String?
     private(set) var saving = false
     var saveError: String?
@@ -88,9 +91,12 @@ final class IssueWorkspace {
         rows.removeAll()
         details.removeAll()
         threads.removeAll()
+        linkedPulls.removeAll()
+        linkedPullErrors.removeAll()
         drafts.removeAll()
         newIssue = IssueText()
         selectedID = nil
+        closeLinkedPull()
     }
 
     func load(reset: Bool = true) async {
@@ -160,6 +166,18 @@ final class IssueWorkspace {
         selectedID = nil
         busyID = nil
         detailRequest = UUID()
+        closeLinkedPull()
+    }
+
+    func openLinkedPull(_ pull: LinkedPull) {
+        guard let selectedID, linkedPulls[selectedID]?.contains(where: { $0.id == pull.id }) == true else { return }
+        closeLinkedPull()
+        openedLinkedPull = PullWorkspace(target: pull.target, client: client)
+    }
+
+    func closeLinkedPull() {
+        openedLinkedPull?.invalidate()
+        openedLinkedPull = nil
     }
 
     func follow(_ issue: RelatedIssue) async {
@@ -179,6 +197,7 @@ final class IssueWorkspace {
             if !viaRelation { relationHistory = [] }
             showingRelations = viaRelation
             relations.focus(id)
+            closeLinkedPull()
         }
         let request = UUID()
         selectedID = id
@@ -198,9 +217,25 @@ final class IssueWorkspace {
             } else {
                 threads[id] = []
             }
+            await loadLinkedPulls(id, request: request)
         } catch {
             guard detailRequest == request else { return }
             if !Task.isCancelled { detailErrors[id] = error.localizedDescription }
+        }
+    }
+
+    private func loadLinkedPulls(_ id: String, request: UUID) async {
+        linkedPullErrors[id] = nil
+        do {
+            let pulls = try await client.linkedPulls(id)
+            guard detailRequest == request else { return }
+            linkedPulls[id] = pulls
+        } catch {
+            guard detailRequest == request else { return }
+            if !Task.isCancelled {
+                linkedPulls[id] = linkedPulls[id] ?? []
+                linkedPullErrors[id] = error.localizedDescription
+            }
         }
     }
 

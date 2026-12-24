@@ -48,6 +48,8 @@ final class LanguageTests: XCTestCase {
         XCTAssertEqual(L10n.t("설정"), "Settings")
         XCTAssertEqual(L10n.t("프로젝트 홈"), "Project Home")
         XCTAssertEqual(L10n.t("현황·팔로업"), "Status & Follow-up")
+        XCTAssertEqual(L10n.t("연결된 PR"), "Linked Pull Requests")
+        XCTAssertEqual(L10n.linkedPulls(2), "2 linked pull requests")
         XCTAssertEqual(L10n.updateTitle("0.9.132"), "Update 0.9.132")
         LanguageStore.shared.pin(.korean)
     }

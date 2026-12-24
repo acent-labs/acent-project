@@ -70,6 +70,59 @@ struct IssueDetail: View {
         .sheet(isPresented: $editing) {
             if let row { IssueEditor(desk: desk, issue: row) }
         }
+        .sheet(item: $desk.openedLinkedPull, onDismiss: { desk.closeLinkedPull() }) { pullDesk in
+            PullDetailView(desk: pullDesk)
+                .environment(store)
+        }
+    }
+
+    @ViewBuilder
+    private func linkedPulls(_ row: DeskIssue) -> some View {
+        let pulls = desk.linkedPulls[row.id] ?? []
+        if let problem = desk.linkedPullErrors[row.id] {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                Label(L10n.t("연결된 PR"), systemImage: "arrow.triangle.pull")
+                    .font(fonts.headline)
+                HStack {
+                    Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.danger)
+                    Spacer()
+                    Button(L10n.t("연결된 PR 다시 시도")) { Task { await desk.show(row.id) } }
+                }
+                .font(fonts.callout)
+            }
+        } else if !pulls.isEmpty {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                Label(L10n.linkedPulls(pulls.count), systemImage: "arrow.triangle.pull")
+                    .font(fonts.headline)
+                ForEach(pulls) { pull in
+                    Button { desk.openLinkedPull(pull) } label: {
+                        HStack(alignment: .top, spacing: Space.md) {
+                            KindIcon(kind: .pr).font(.system(size: fonts.px(14))).padding(.top, 2)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(pull.title).font(fonts.body).foregroundStyle(Theme.fg).lineLimit(2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                WrapLayout(spacing: 6) {
+                                    WorkNumberBadge(text: "#\(pull.number)")
+                                    Text(pull.repo).lineLimit(1).truncationMode(.middle)
+                                    Tag(text: pull.stateLabel,
+                                        tone: pull.state == "MERGED" ? .accent : (pull.state == "OPEN" && !pull.isDraft ? .outline : .muted),
+                                        dot: true)
+                                    CIChip(state: pull.ci)
+                                    ReviewChip(decision: pull.reviewDecision)
+                                }
+                                .font(fonts.caption)
+                                .foregroundStyle(Theme.fgMuted)
+                            }
+                        }
+                        .padding(.horizontal, Space.md)
+                        .padding(.vertical, Space.sm)
+                    }
+                    .buttonStyle(ACENTRowButtonStyle())
+                    .help(L10n.t("연결된 PR 열기"))
+                    .accessibilityLabel("\(pull.reference) \(pull.title)")
+                }
+            }
+        }
     }
 
     private func discussion(_ row: DeskIssue) -> some View {
@@ -84,6 +137,7 @@ struct IssueDetail: View {
                         .buttonStyle(.plain).help(L10n.t("계층과 의존성 보기"))
                     }
                     IssueProperties(desk: desk, issue: row)
+                    linkedPulls(row)
                     RuleLine()
                     IssueBody(text: row.body ?? "", repository: row.repo)
                     RuleLine()
