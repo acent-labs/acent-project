@@ -14,6 +14,10 @@ final class WorkflowActions {
 
     init(client: GitHubClient) { self.client = client }
 
+    func jobsWorkspace(repo: String, runID: Int) -> RunJobsWorkspace {
+        RunJobsWorkspace(repo: repo, runID: runID, client: client)
+    }
+
     func invalidate() {
         active = false
         latest = [:]

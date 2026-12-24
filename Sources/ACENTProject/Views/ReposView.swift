@@ -332,6 +332,8 @@ struct RunRow: View {
     let original: RunNode
     let actions: WorkflowActions
     @State private var confirmation: RunNode?
+    @State private var jobs: RunJobsWorkspace?
+    @State private var showingJobs = false
 
     var body: some View {
         let run = actions.current(original)
@@ -364,6 +366,32 @@ struct RunRow: View {
                     Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(ACENTIconButtonStyle()).disabled(busy).help(L10n.t("실행 상태 다시 조회"))
+                Button(showingJobs ? L10n.t("작업 단계 숨기기") : L10n.t("작업 단계 보기")) {
+                    showingJobs.toggle()
+                    if showingJobs, jobs == nil { jobs = actions.jobsWorkspace(repo: repo, runID: run.id) }
+                }
+                .buttonStyle(ACENTLinkButtonStyle())
+            }
+            if showingJobs, let jobs {
+                RunJobsView(
+                    jobs: jobs.jobs,
+                    loading: jobs.loading,
+                    problem: jobs.problem,
+                    logs: jobs.logs,
+                    logErrors: jobs.logErrors,
+                    logLoading: jobs.logLoading,
+                    expandedJob: Binding(get: { jobs.expandedJob }, set: { jobs.expandedJob = $0 }),
+                    openLogs: { job in Task { await jobs.loadLogs(for: job) } }
+                )
+                .task(id: showingJobs) {
+                    guard showingJobs else { return }
+                    await jobs.load()
+                    while !Task.isCancelled && jobs.shouldPoll {
+                        do { try await Task.sleep(for: ActionPoll.interval) } catch { return }
+                        guard !Task.isCancelled, showingJobs else { return }
+                        await jobs.load()
+                    }
+                }
             }
             if let message = actions.messages[run.id] {
                 Text(message).font(fonts.caption).foregroundStyle(Theme.fgMuted)
@@ -398,6 +426,7 @@ struct RunRow: View {
                              Task { await actions.retry(snapshot, repo: repo) }
                          }, secondaryButton: .cancel(Text(L10n.t("취소"))))
         }
+        .onDisappear { jobs?.invalidate() }
         .task(id: run.run_attempt) {
             guard actions.messages[run.id] != nil, run.status != "completed" else { return }
             for _ in 0..<12 {

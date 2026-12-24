@@ -235,6 +235,15 @@ struct GitHubClient: Sendable {
         catch { throw GitHubError.decoding(String(describing: error)) }
     }
 
+    /// Actions 로그처럼 JSON이 아닌 본문. 리다이렉트는 URLSession이 따라간다.
+    func getText(_ path: String) async throws -> String {
+        var req = request(path)
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("text/plain", forHTTPHeaderField: "Accept")
+        let (data, _) = try await send(req)
+        return String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+    }
+
     func rerunFailedJobs(repo: String, runID: Int) async throws {
         let path = "repos/\(repo)/actions/runs/\(runID)/rerun-failed-jobs"
         let (_, response) = try await send(request(path, method: "POST"))

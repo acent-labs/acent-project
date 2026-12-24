@@ -206,6 +206,10 @@ extension L10n {
     }
     static func conversation(_ count: Int) -> String { pick("대화 \(count)", "Conversation \(count)") }
     static func changedFiles(_ count: Int) -> String { pick("변경 파일 \(count)", "Files changed \(count)") }
+
+    static func jobProgress(done: Int, total: Int) -> String {
+        pick("완료된 단계 \(done)/\(total)", "\(done)/\(total) steps complete")
+    }
     static func canMerge(_ branch: String) -> String {
         pick("\(branch) 브랜치에 병합할 수 있습니다.", "Ready to merge into \(branch).")
     }
