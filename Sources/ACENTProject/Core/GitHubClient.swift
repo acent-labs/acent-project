@@ -244,6 +244,10 @@ struct GitHubClient: Sendable {
         return String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
     }
 
+    func post(_ path: String, body: Data) async throws {
+        _ = try await send(request(path, method: "POST", body: body))
+    }
+
     func rerunFailedJobs(repo: String, runID: Int) async throws {
         let path = "repos/\(repo)/actions/runs/\(runID)/rerun-failed-jobs"
         let (_, response) = try await send(request(path, method: "POST"))

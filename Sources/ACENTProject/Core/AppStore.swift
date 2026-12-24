@@ -46,6 +46,8 @@ final class AppStore {
     private(set) var issueOrigin: AppSection = .dashboard
     private(set) var issues: IssueWorkspace?
     private(set) var workflows: WorkflowActions?
+    private(set) var pendingApprovals: [PendingApproval] = []
+    private(set) var pendingApprovalError: String?
     var pull: PullWorkspace?
     /// 프로젝트 카드에서 연 PR이면 상세 옆에서 프로젝트 필드를 편집한다.
     var pullProject: FollowRef?
@@ -369,6 +371,8 @@ final class AppStore {
         closeProjectIssue()
         workflows?.invalidate()
         workflows = nil
+        pendingApprovals = []
+        pendingApprovalError = nil
         issues?.invalidate()
         issues = nil
         pendingField = [:]
@@ -1427,6 +1431,41 @@ final class AppStore {
                         issues: r.issues.list.compactMap { Work($0) },
                         prTotal: r.pullRequests.totalCount ?? 0,
                         issueTotal: r.issues.totalCount ?? 0)
+    }
+
+    func loadPendingApprovals(_ connection: UUID? = nil) async {
+        guard let client else { return }
+        let id = connection ?? connectionID
+        var items: [PendingApproval] = []
+        var problem: String?
+        for repo in visibleRepos where !repo.isArchived {
+            do {
+                let runs = try await client.waitingRuns(repo: repo.nwo)
+                for run in runs {
+                    let pending = try await client.pendingDeployments(repo: repo.nwo, runID: run.id)
+                    items += pending.map { PendingApproval(repo: repo.nwo, run: run, deployment: $0) }
+                }
+            } catch {
+                problem = error.localizedDescription
+            }
+            guard id == connectionID, !Task.isCancelled else { return }
+        }
+        pendingApprovals = items
+        pendingApprovalError = items.isEmpty ? problem : nil
+    }
+
+    func reviewPendingApproval(_ item: PendingApproval, approve: Bool, comment: String) async throws {
+        guard let client else { throw GitHubError.graphQL(L10n.t("연결되지 않았습니다")) }
+        do {
+            try await client.reviewDeployments(
+                repo: item.repo, runID: item.run.id, environmentIDs: [item.deployment.environment.id],
+                approve: approve, comment: comment)
+        } catch let GitHubError.http(code, message) where code == 403 || code == 401 {
+            throw GitHubError.http(code, L10n.t("이 배포 환경을 승인하거나 거절할 권한이 없습니다."))
+        } catch {
+            throw error
+        }
+        await loadPendingApprovals()
     }
 
     func loadRuns(_ nwo: String) async throws -> [RunNode] {

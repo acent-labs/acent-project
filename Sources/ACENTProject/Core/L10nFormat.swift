@@ -210,6 +210,13 @@ extension L10n {
     static func jobProgress(done: Int, total: Int) -> String {
         pick("완료된 단계 \(done)/\(total)", "\(done)/\(total) steps complete")
     }
+
+    static func deploymentReviewBody(repo: String, branch: String, sha: String, environment: String) -> String {
+        pick(
+            "저장소 \(repo)\n브랜치 \(branch)\n커밋 \(sha)\n환경 \(environment)\n\n승인 또는 거절은 GitHub에 바로 반영됩니다.",
+            "Repository \(repo)\nBranch \(branch)\nCommit \(sha)\nEnvironment \(environment)\n\nApproving or rejecting is applied on GitHub immediately."
+        )
+    }
     static func canMerge(_ branch: String) -> String {
         pick("\(branch) 브랜치에 병합할 수 있습니다.", "Ready to merge into \(branch).")
     }
