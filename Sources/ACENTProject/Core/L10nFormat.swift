@@ -92,6 +92,10 @@ extension L10n {
 
     static func comments(_ count: Int) -> String { pick("댓글 \(count)", "\(count) comments") }
 
+    static func linkedPulls(_ count: Int) -> String {
+        pick("연결된 PR \(count)", count == 1 ? "1 linked pull request" : "\(count) linked pull requests")
+    }
+
     static func changeField(_ field: String) -> String { pick("\(field) 변경", "Change \(field)") }
 
     static func parentIssue(_ reference: String, _ title: String) -> String {

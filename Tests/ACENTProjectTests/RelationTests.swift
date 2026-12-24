@@ -98,6 +98,12 @@ private actor RelationServer {
         if query == IssueAPI.detail {
             return try reply(["data":["node":row(id)]])
         }
+        if query == LinkedPullAPI.closing {
+            return try reply(["data":["node":["closedByPullRequestsReferences":["nodes":[], "pageInfo":["hasNextPage":false]]]]])
+        }
+        if query == LinkedPullAPI.timeline {
+            return try reply(["data":["node":["timelineItems":["nodes":[], "pageInfo":["hasNextPage":false]]]]])
+        }
         if query == RelationAPI.lookup {
             let n = try XCTUnwrap(variables["number"] as? Int)
             let repo = try XCTUnwrap(variables["repo"] as? String)

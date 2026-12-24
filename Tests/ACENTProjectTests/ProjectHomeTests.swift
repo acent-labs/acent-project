@@ -83,6 +83,10 @@ private actor ProjectServer {
             if mode == .partial { node["items"] = ["nodes":[item,NSNull()] as [Any]] }
             cardLoads += 1
             data = ["node":node]
+        case LinkedPullAPI.closing:
+            data = ["node": ["closedByPullRequestsReferences": ["nodes": [], "pageInfo": ["hasNextPage": false]]]]
+        case LinkedPullAPI.timeline:
+            data = ["node": ["timelineItems": ["nodes": [], "pageInfo": ["hasNextPage": false]]]]
         case IssueAPI.detail, IssueAPI.update:
             if variables["input"] != nil {
                 let input = try XCTUnwrap(variables["input"] as? [String: Any])

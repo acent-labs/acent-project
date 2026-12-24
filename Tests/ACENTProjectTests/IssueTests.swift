@@ -103,6 +103,10 @@ private actor IssueServer {
             if scenario == .slowDetail && id == "A" { await pause() }
             if scenario == .stale { title = "Remote title" }
             return try response(["data": ["node": old]])
+        case LinkedPullAPI.closing:
+            return try response(["data": ["node": ["closedByPullRequestsReferences": ["nodes": [], "pageInfo": ["hasNextPage": false]]]]])
+        case LinkedPullAPI.timeline:
+            return try response(["data": ["node": ["timelineItems": ["nodes": [], "pageInfo": ["hasNextPage": false]]]]])
         case IssueAPI.comments:
             let first = variables["cursor"] is NSNull
             var nodes = first ? [message("other", "Other")] : [message("mine", comment)]
