@@ -47,6 +47,10 @@ final class PullWorkspace: Identifiable {
         files = []
     }
 
+    func makeChecks(headSHA: String) -> PullChecksWorkspace {
+        PullChecksWorkspace(target: target, headSHA: headSHA, client: client)
+    }
+
     private func apply(_ pull: PullDetail) {
         if detail?.sameRevision(as: pull) != true {
             files = []

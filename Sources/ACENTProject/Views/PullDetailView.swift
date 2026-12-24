@@ -6,7 +6,9 @@ struct PullDetailView: View {
     @Environment(AppStore.self) private var store
     @Bindable var desk: PullWorkspace
     var project: FollowRef? = nil
-    @State private var filesTab = false
+    private enum PullPane: Hashable { case conversation, files, checks }
+    @State private var pane: PullPane = .conversation
+    @State private var checks: PullChecksWorkspace?
     @State private var pullSize: CGSize = {
         let saved = UserDefaults.standard.array(forKey: "pullDetailSize") as? [CGFloat]
         return saved?.count == 2 ? CGSize(width: saved![0], height: saved![1]) : CGSize(width: 780, height: 610)
@@ -43,9 +45,16 @@ struct PullDetailView: View {
             unsavedInput: ModalOutsideClick.pullHasUnsavedInput(draft: desk.draft),
             busy: desk.working || (project.map { store.isSavingStatus($0.project.id) } ?? false)))
         .task { await desk.refresh() }
-        .onChange(of: filesTab) { _, show in
-            if show && desk.files.isEmpty { Task { await desk.loadFiles() } }
+        .onChange(of: pane) { _, next in
+            if next == .files && desk.files.isEmpty { Task { await desk.loadFiles() } }
+            if next == .checks { ensureChecks() }
         }
+        .onChange(of: desk.detail?.headRefOid) { _, _ in
+            checks?.invalidate()
+            checks = nil
+            if pane == .checks { ensureChecks() }
+        }
+        .onDisappear { checks?.invalidate() }
         .alert(item: $prompt) { item in
             let p = item.snapshot
             let message = L10n.pullConfirm(reference: p.target.reference, head: p.headRefName, base: p.baseRefName, commit: p.headRefOid)
@@ -67,7 +76,8 @@ struct PullDetailView: View {
                 Button {
                     Task {
                         await desk.refresh()
-                        if filesTab && desk.files.isEmpty && !desk.needsRefresh { await desk.loadFiles() }
+                        if pane == .files && desk.files.isEmpty && !desk.needsRefresh { await desk.loadFiles() }
+                        if pane == .checks { await checks?.load() }
                     }
                 } label: { Label(L10n.t("PR 새로고침"), systemImage: "arrow.clockwise") }.help(L10n.t("PR 새로고침"))
                 if let pull = desk.detail {
@@ -96,10 +106,16 @@ struct PullDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.top, 10)
                 }
                 header(pull)
-                if filesTab {
-                    files(pull)
-                } else {
-                    discussion(pull)
+                switch pane {
+                case .files: files(pull)
+                case .checks:
+                    if let checks {
+                        PullChecksPane(checks: checks)
+                    } else {
+                        ProgressView(L10n.t("작업 단계를 불러오는 중")).controlSize(.small)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                case .conversation: discussion(pull)
                 }
                 BorderLine()
                 controls(pull)
@@ -118,7 +134,9 @@ struct PullDetailView: View {
                 let state = pull.state == "MERGED" ? L10n.t("병합됨") : pull.state == "CLOSED" ? L10n.t("닫힘") : pull.isDraft ? L10n.t("초안") : L10n.t("열림")
                 Tag(text: state, tone: pull.state == "MERGED" ? .accent : (state == L10n.t("열림") ? .outline : .muted), dot: true)
                 Text("@" + (pull.author?.login ?? "ghost")).font(fonts.callout).foregroundStyle(Theme.fgMuted)
-                CIChip(state: pull.statusCheckRollup?.state)
+                Button { pane = .checks } label: { CIChip(state: pull.statusCheckRollup?.state) }
+                    .buttonStyle(.plain)
+                    .help(L10n.t("검사"))
                 ReviewChip(decision: pull.reviewDecision)
                 if pull.approved { Chip(text: L10n.t("내 승인 완료"), tone: .ok) }
                 Spacer()
@@ -131,8 +149,10 @@ struct PullDetailView: View {
                 Text("−\(pull.deletions)").foregroundStyle(Theme.danger).monospacedDigit()
             }
             .font(fonts.caption).foregroundStyle(Theme.fgMuted).textSelection(.enabled)
-            UnderlineTabs(title: L10n.t("내용"), selection: $filesTab, options: [
-                (false, L10n.conversation(pull.comments.totalCount)), (true, L10n.changedFiles(pull.changedFiles))
+            UnderlineTabs(title: L10n.t("내용"), selection: $pane, options: [
+                (.conversation, L10n.conversation(pull.comments.totalCount)),
+                (.files, L10n.changedFiles(pull.changedFiles)),
+                (.checks, L10n.t("검사"))
             ])
             .disabled(desk.working)
         }
@@ -211,6 +231,11 @@ struct PullDetailView: View {
                 if pull.changedFiles == 0 { Text(L10n.t("변경된 파일이 없습니다.")) }
             }.padding(Space.xxl)
         }
+    }
+
+    private func ensureChecks() {
+        guard checks == nil, let sha = desk.detail?.headRefOid else { return }
+        checks = desk.makeChecks(headSHA: sha)
     }
 
     private func controls(_ pull: PullDetail) -> some View {
