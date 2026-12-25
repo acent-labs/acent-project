@@ -15,9 +15,7 @@ struct IssuesTab: View {
                 }
             }
             .navigationTitle(L10n.t("이슈"))
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { OrganizationSwitcherMenu() }
-            }
+            .toolbar { IOSRootToolbar() }
             .navigationDestination(for: IssueRoute.self) { route in
                 switch route {
                 case .issue(let id):
@@ -44,6 +42,7 @@ struct IssueListView: View {
     @Bindable var desk: IssueWorkspace
     @Binding var path: [IssueRoute]
     @State private var search = ""
+
 
     var body: some View {
         List {
@@ -83,6 +82,7 @@ struct IssueListView: View {
         }
         .refreshable { await desk.refresh() }
         .task {
+            search = desk.filter.search
             desk.organization = store.organizationFilter.selectedOrganization
             await desk.loadIfNeeded()
         }
@@ -146,6 +146,7 @@ struct IssueDetailView: View {
         }
         .navigationTitle(desk?.details[issueID]?.reference ?? L10n.t("이슈"))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { IOSRootToolbar() }
         .task { await desk?.show(issueID) }
         .navigationDestination(isPresented: $pullPath) {
             if let pull = desk?.openedLinkedPull {

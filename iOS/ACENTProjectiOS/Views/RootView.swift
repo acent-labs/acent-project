@@ -22,11 +22,11 @@ struct RootView: View {
                     if store.login.isEmpty {
                         SignInView()
                     } else {
-                        MainTabView()
+                        MainShellView()
                     }
                 }
             case .ready:
-                MainTabView()
+                MainShellView()
             }
         }
         .background(IOSTheme.bg)

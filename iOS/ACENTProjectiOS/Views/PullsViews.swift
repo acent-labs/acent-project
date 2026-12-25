@@ -60,9 +60,7 @@ struct PullsTab: View {
             }
             .overlay { if loading && pulls.isEmpty { ProgressView() } }
             .navigationTitle(L10n.t("풀 리퀘스트"))
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { OrganizationSwitcherMenu() }
-            }
+            .toolbar { IOSRootToolbar() }
             .refreshable { await reload() }
             .task { await reload() }
             .onChange(of: store.organizationFilter) { _, _ in
@@ -131,6 +129,7 @@ struct PullDetailHost: View {
     var body: some View {
         if let pull = store.pull {
             PullDetailView(workspace: pull)
+                .toolbar { IOSRootToolbar() }
                 .onDisappear {
                     store.pull?.invalidate()
                     store.pull = nil
@@ -159,6 +158,7 @@ struct PullDetailView: View {
         }
         .navigationTitle(workspace.target.reference)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { IOSRootToolbar() }
         .task { await workspace.refresh() }
         .refreshable { await workspace.refresh() }
         .onChange(of: workspace.detail?.headRefOid) { _, sha in
@@ -256,6 +256,7 @@ struct RepoRunsView: View {
             }
         }
         .navigationTitle(repo)
+        .toolbar { IOSRootToolbar() }
         .navigationDestination(for: PullRoute.self) { route in
             if case .run(let repo, let runID) = route {
                 RunDetailView(repo: repo, runID: runID)
@@ -305,6 +306,7 @@ struct RunDetailView: View {
             }
         }
         .navigationTitle("Actions")
+        .toolbar { IOSRootToolbar() }
         .task {
             if let workflows = store.workflows {
                 workspace = workflows.jobsWorkspace(repo: repo, runID: runID)
