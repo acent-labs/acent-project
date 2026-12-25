@@ -49,6 +49,41 @@ package enum IssueDetailMetadata {
         project.explicitStatus ?? project.statusField
     }
 
+    package static func priorityField(in project: Project) -> PField? {
+        project.priorityField
+    }
+
+    /// Status와 Priority는 상세 상단 그리드에 두고, 나머지 편집 필드는 접는다.
+    package static func isCoreProjectField(_ field: PField, in project: Project) -> Bool {
+        field.id == statusField(in: project)?.id || field.id == priorityField(in: project)?.id
+    }
+
+    package static func coreProjectFields(in project: Project) -> [PField] {
+        editableFields(in: project).filter { isCoreProjectField($0, in: project) }
+    }
+
+    package static func secondaryProjectFields(in project: Project) -> [PField] {
+        editableFields(in: project).filter { !isCoreProjectField($0, in: project) }
+    }
+
+    package static func hasFilledValue(_ item: PItem, field: PField) -> Bool {
+        guard let value = item.displayValue(for: field)?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            return false
+        }
+        return !value.isEmpty
+    }
+
+    /// 접힌 추가 속성 중 값이 있는 개수. 마일스톤과 Status·Priority 이외 프로젝트 필드를 센다.
+    package static func filledSecondaryCount(issue: DeskIssue, links: [IssueProjectLink]) -> Int {
+        var count = issue.milestone == nil ? 0 : 1
+        for link in links {
+            for field in secondaryProjectFields(in: link.project) where hasFilledValue(link.item, field: field) {
+                count += 1
+            }
+        }
+        return count
+    }
+
     package static func membershipDelta(current: [IssueOption], target: [IssueOption]) -> (add: [IssueOption], remove: [IssueOption]) {
         let currentIDs = Set(current.map(\.id))
         let targetIDs = Set(target.map(\.id))

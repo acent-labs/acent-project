@@ -64,7 +64,9 @@ struct ProjectsTab: View {
                 }
             }
         }
+        .iosThemedScrollBackground()
         .navigationTitle(L10n.t("프로젝트"))
+        .iosThemedNavigationBar()
         .toolbar { IOSRootToolbar() }
         .refreshable { await store.refreshAll() }
     }
@@ -97,8 +99,10 @@ struct ProjectBoardView: View {
                 ProgressView()
             }
         }
+        .iosCanvasBackground()
         .navigationTitle(store.displayedProject(projectID)?.title ?? L10n.t("보드"))
         .navigationBarTitleDisplayMode(.inline)
+        .iosThemedNavigationBar()
         .toolbar {
             if showsRootToolbar {
                 IOSRootToolbar()
@@ -147,6 +151,7 @@ struct ProjectBoardView: View {
                     }
                 }
             }
+            .iosThemedScrollBackground()
         }
     }
 

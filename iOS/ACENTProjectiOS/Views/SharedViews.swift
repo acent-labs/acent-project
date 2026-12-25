@@ -107,6 +107,42 @@ struct MetadataChip: View {
     }
 }
 
+struct MetadataGridCell: View {
+    let title: String
+    var value: String
+    var tint: Color = IOSTheme.fg
+    var editable = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(IOSFont.caption)
+                .foregroundStyle(IOSTheme.fgMuted)
+                .lineLimit(1)
+            HStack(spacing: 4) {
+                Text(value)
+                    .font(IOSFont.callout)
+                    .foregroundStyle(tint)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if editable {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(IOSTheme.fgMuted)
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        .background(IOSTheme.bgGrayTint, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(IOSTheme.border.opacity(0.7))
+        )
+    }
+}
+
 struct IOSWrapLayout: Layout {
     var spacing: CGFloat = 6
 
@@ -484,7 +520,9 @@ struct DeploymentReviewSheet: View {
                         .disabled(working || !item.canApprove)
                 }
             }
+            .iosThemedScrollBackground()
             .navigationTitle(L10n.t("배포 승인 대기"))
+            .iosThemedNavigationBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.t("취소")) { dismiss() }

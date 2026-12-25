@@ -15,6 +15,7 @@ struct IssuesTab: View {
                 }
             }
             .navigationTitle(L10n.t("이슈"))
+            .iosThemedNavigationBar()
             .toolbar { IOSRootToolbar() }
             .navigationDestination(for: IssueRoute.self) { route in
                 switch route {
@@ -76,6 +77,7 @@ struct IssueListView: View {
                 Button(L10n.t("더 보기")) { Task { await desk.load(reset: false) } }
             }
         }
+        .iosThemedScrollBackground()
         .overlay {
             if desk.loading && desk.rows.isEmpty { ProgressView() }
         }
@@ -144,8 +146,10 @@ struct IssueDetailView: View {
                 ProgressView()
             }
         }
+        .iosCanvasBackground()
         .navigationTitle(desk?.details[issueID]?.reference ?? L10n.t("이슈"))
         .navigationBarTitleDisplayMode(.inline)
+        .iosThemedNavigationBar()
         .task { await desk?.show(issueID) }
         .navigationDestination(isPresented: $pullPath) {
             if let pull = desk?.openedLinkedPull {
@@ -157,7 +161,7 @@ struct IssueDetailView: View {
     private func detail(_ issue: DeskIssue, desk: IssueWorkspace) -> some View {
         List {
             Section {
-                Text(issue.title).font(IOSFont.title)
+                Text(issue.title).font(IOSFont.title).foregroundStyle(IOSTheme.fg)
                 Text(issue.repo).font(IOSFont.caption).foregroundStyle(IOSTheme.fgMuted)
                 IssueMetadataEditor(desk: desk, issue: issue, projectID: projectID)
             }
@@ -196,5 +200,6 @@ struct IssueDetailView: View {
                 }
             }
         }
+        .iosThemedScrollBackground()
     }
 }

@@ -79,6 +79,7 @@ struct SignInView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+            .tint(IOSTheme.interactiveFill)
             .disabled(!store.canSignInWithGitHub || store.auth == .checking)
 
             if !store.canSignInWithGitHub {
@@ -132,6 +133,7 @@ struct SignInView: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(IOSTheme.interactiveFill)
             }
 
             if let copied = store.deviceCodeCopied {

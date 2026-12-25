@@ -58,8 +58,10 @@ struct PullsTab: View {
                     }
                 }
             }
+            .iosThemedScrollBackground()
             .overlay { if loading && pulls.isEmpty { ProgressView() } }
             .navigationTitle(L10n.t("풀 리퀘스트"))
+            .iosThemedNavigationBar()
             .toolbar { IOSRootToolbar() }
             .refreshable { await reload() }
             .task { await reload() }
@@ -155,8 +157,10 @@ struct PullDetailView: View {
                 ProgressView()
             }
         }
+        .iosCanvasBackground()
         .navigationTitle(workspace.target.reference)
         .navigationBarTitleDisplayMode(.inline)
+        .iosThemedNavigationBar()
         .task { await workspace.refresh() }
         .refreshable { await workspace.refresh() }
         .onChange(of: workspace.detail?.headRefOid) { _, sha in
@@ -169,7 +173,7 @@ struct PullDetailView: View {
     private func content(_ detail: PullDetail) -> some View {
         List {
             Section {
-                Text(detail.title).font(IOSFont.title)
+                Text(detail.title).font(IOSFont.title).foregroundStyle(IOSTheme.fg)
                 HStack {
                     TagChip(text: detail.state)
                     CIChip(state: detail.statusCheckRollup?.state)
@@ -229,6 +233,7 @@ struct PullDetailView: View {
                 Section { Text(problem).foregroundStyle(IOSTheme.danger) }
             }
         }
+        .iosThemedScrollBackground()
     }
 }
 
@@ -253,7 +258,9 @@ struct RepoRunsView: View {
                 }
             }
         }
+        .iosThemedScrollBackground()
         .navigationTitle(repo)
+        .iosThemedNavigationBar()
         .navigationDestination(for: PullRoute.self) { route in
             if case .run(let repo, let runID) = route {
                 RunDetailView(repo: repo, runID: runID)
@@ -302,7 +309,9 @@ struct RunDetailView: View {
                 ProgressView()
             }
         }
+        .iosThemedScrollBackground()
         .navigationTitle("Actions")
+        .iosThemedNavigationBar()
         .task {
             if let workflows = store.workflows {
                 workspace = workflows.jobsWorkspace(repo: repo, runID: runID)
