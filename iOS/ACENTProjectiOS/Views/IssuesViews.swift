@@ -15,9 +15,7 @@ struct IssuesTab: View {
                 }
             }
             .navigationTitle(L10n.t("이슈"))
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { OrganizationSwitcherMenu() }
-            }
+            .toolbar { IOSRootToolbar() }
             .navigationDestination(for: IssueRoute.self) { route in
                 switch route {
                 case .issue(let id):
@@ -83,6 +81,7 @@ struct IssueListView: View {
         }
         .refreshable { await desk.refresh() }
         .task {
+            search = desk.filter.search
             desk.organization = store.organizationFilter.selectedOrganization
             await desk.loadIfNeeded()
         }

@@ -52,9 +52,7 @@ struct SettingsTab: View {
                 }
             }
             .navigationTitle(L10n.t("설정"))
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { OrganizationSwitcherMenu() }
-            }
+            .toolbar { IOSRootToolbar() }
         }
     }
 }

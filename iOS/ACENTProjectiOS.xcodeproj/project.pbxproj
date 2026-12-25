@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		226E791E36D99492E79B70D9 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356C3A3322E02CECC4F04D56 /* RootView.swift */; };
+		43FE03F50840B95EFA33B306 /* IOSSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 917097C55C874EE327A272F3 /* IOSSidebar.swift */; };
 		5224AC5D8206D026F9EFA99A /* IssuesViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4207F9B24A35CD367E6F5EB9 /* IssuesViews.swift */; };
 		5CD7AE0321C0BB559089A7AB /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA8704A80123367C30454371 /* SettingsViews.swift */; };
 		677FB977902919A1EA2F3D9E /* ACENTProjectCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF3DF4FA9DFB31E6CE479366 /* ACENTProjectCore */; };
@@ -31,6 +32,7 @@
 		47C288C217F61C9F6BA1CC29 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		4C0197F439ADFCE941CE2C52 /* IOSTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSTheme.swift; sourceTree = "<group>"; };
 		5BFC9DA8C72DFED1CEA0F712 /* acent-project */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "acent-project"; path = ..; sourceTree = SOURCE_ROOT; };
+		917097C55C874EE327A272F3 /* IOSSidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSSidebar.swift; sourceTree = "<group>"; };
 		A3B6E9276C6DEF63C35C0E7B /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		DA8704A80123367C30454371 /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -67,6 +69,7 @@
 		287B62F4E8BAF78A2541AC10 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				917097C55C874EE327A272F3 /* IOSSidebar.swift */,
 				4207F9B24A35CD367E6F5EB9 /* IssuesViews.swift */,
 				A3B6E9276C6DEF63C35C0E7B /* MainTabView.swift */,
 				4709ADE8DBB6AB4CC2E35F55 /* PullsViews.swift */,
@@ -182,6 +185,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DB753C377D8C9E3B09F5B74B /* ACENTProjectiOSApp.swift in Sources */,
+				43FE03F50840B95EFA33B306 /* IOSSidebar.swift in Sources */,
 				F77CE8B58201E6E7479CE613 /* IOSTheme.swift in Sources */,
 				5224AC5D8206D026F9EFA99A /* IssuesViews.swift in Sources */,
 				9B0F7EE92B8A9AE13988A57C /* MainTabView.swift in Sources */,

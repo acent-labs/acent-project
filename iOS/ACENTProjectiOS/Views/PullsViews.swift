@@ -60,9 +60,7 @@ struct PullsTab: View {
             }
             .overlay { if loading && pulls.isEmpty { ProgressView() } }
             .navigationTitle(L10n.t("풀 리퀘스트"))
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) { OrganizationSwitcherMenu() }
-            }
+            .toolbar { IOSRootToolbar() }
             .refreshable { await reload() }
             .task { await reload() }
             .onChange(of: store.organizationFilter) { _, _ in
