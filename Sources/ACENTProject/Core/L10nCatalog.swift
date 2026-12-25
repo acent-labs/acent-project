@@ -332,6 +332,8 @@ package extension L10n {
         "설치하는 중": "Installing",
         "소유자": "Owner",
         "속성": "Properties",
+        "속성 더보기": "More properties",
+        "속성 접기": "Hide properties",
         "속성 편집": "Edit Properties",
         "속성…": "Properties…",
         "수": "Count",

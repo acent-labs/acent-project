@@ -125,7 +125,7 @@ struct MainShellView: View {
     @ViewBuilder
     private func compactOverlay(width: CGFloat) -> some View {
         if compactSidebarOpen {
-            Color.black.opacity(0.35)
+            IOSTheme.acentDark.opacity(0.35)
                 .ignoresSafeArea()
                 .onTapGesture(perform: closeCompactSidebar)
                 .accessibilityLabel(L10n.t("사이드바 닫기"))

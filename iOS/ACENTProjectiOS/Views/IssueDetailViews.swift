@@ -12,18 +12,16 @@ struct IssueMetadataEditor: View {
     @State private var textDraft = ""
     @State private var dateDraft = Date()
     @State private var fieldProblem: String?
+    @State private var showMoreProperties = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            IOSWrapLayout(spacing: 6) {
-                stateChip
-                ForEach(store.projectLinks(forIssue: issue.id, preferredProjectID: projectID)) { link in
-                    projectChips(link)
-                }
-                metadataButton(field: .assignees, value: assigneeText)
-                metadataButton(field: .milestone, value: issue.milestone?.name ?? L10n.t("없음"))
-            }
+        VStack(alignment: .leading, spacing: 10) {
+            coreGrid
             labelsRow
+            morePropertiesToggle
+            if showMoreProperties {
+                secondaryGrid
+            }
             if desk.saving {
                 ProgressView(L10n.t("이슈 속성을 저장하는 중"))
                     .font(IOSFont.caption)
@@ -34,7 +32,7 @@ struct IssueMetadataEditor: View {
             if let fieldProblem {
                 Text(fieldProblem).font(IOSFont.caption).foregroundStyle(IOSTheme.danger)
             }
-            ForEach(store.projectLinks(forIssue: issue.id, preferredProjectID: projectID)) { link in
+            ForEach(projectLinks) { link in
                 if let error = store.statusErrors[link.project.id] {
                     Text(error).font(IOSFont.caption).foregroundStyle(IOSTheme.danger)
                 }
@@ -51,6 +49,75 @@ struct IssueMetadataEditor: View {
         }
     }
 
+    private var projectLinks: [IssueProjectLink] {
+        store.projectLinks(forIssue: issue.id, preferredProjectID: projectID)
+    }
+
+    private var filledSecondaryCount: Int {
+        IssueDetailMetadata.filledSecondaryCount(issue: currentIssue, links: projectLinks)
+    }
+
+    private var coreGrid: some View {
+        LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 8) {
+            stateCell
+            ForEach(projectLinks) { link in
+                if let status = IssueDetailMetadata.statusField(in: link.project) {
+                    projectCell(link, field: status, title: coreTitle(L10n.t("진행 현황"), link: link))
+                }
+            }
+            metadataCell(field: .assignees, title: L10n.t("담당자"), value: assigneeText)
+            ForEach(projectLinks) { link in
+                if let priority = IssueDetailMetadata.priorityField(in: link.project) {
+                    projectCell(link, field: priority, title: coreTitle(L10n.t("우선순위"), link: link))
+                }
+            }
+        }
+    }
+
+    private var secondaryGrid: some View {
+        LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 8) {
+            metadataCell(
+                field: .milestone,
+                title: L10n.t("마일스톤"),
+                value: currentIssue.milestone?.name ?? L10n.t("없음")
+            )
+            ForEach(projectLinks) { link in
+                ForEach(IssueDetailMetadata.secondaryProjectFields(in: link.project)) { field in
+                    projectCell(link, field: field, title: coreTitle(field.name, link: link))
+                }
+            }
+        }
+    }
+
+    private var gridColumns: [GridItem] {
+        [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
+    }
+
+    private var morePropertiesToggle: some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                showMoreProperties.toggle()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(L10n.moreProperties(filled: filledSecondaryCount, expanded: showMoreProperties))
+                    .font(IOSFont.caption.weight(.semibold))
+                    .foregroundStyle(IOSTheme.interactive)
+                Spacer()
+                Image(systemName: showMoreProperties ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(IOSTheme.fgMuted)
+            }
+            .padding(.vertical, 4)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.moreProperties(filled: filledSecondaryCount, expanded: showMoreProperties))
+    }
+
+    private func coreTitle(_ title: String, link: IssueProjectLink) -> String {
+        projectLinks.count > 1 ? "\(title) · \(link.project.title)" : title
+    }
+
     private var currentIssue: DeskIssue {
         desk.details[issue.id] ?? issue
     }
@@ -60,11 +127,11 @@ struct IssueMetadataEditor: View {
         return names.isEmpty ? L10n.t("없음") : names.map { "@" + $0 }.joined(separator: ", ")
     }
 
-    private var stateChip: some View {
+    private var stateCell: some View {
         Button {
             Task { await desk.toggleState(currentIssue) }
         } label: {
-            MetadataChip(
+            MetadataGridCell(
                 title: L10n.t("상태"),
                 value: currentIssue.open ? L10n.t("열림") : L10n.t("닫힘"),
                 tint: currentIssue.open ? IOSTheme.success : IOSTheme.fgMuted,
@@ -101,12 +168,12 @@ struct IssueMetadataEditor: View {
         .accessibilityLabel(L10n.t("라벨 편집"))
     }
 
-    private func metadataButton(field: IssueField, value: String) -> some View {
+    private func metadataCell(field: IssueField, title: String, value: String) -> some View {
         Button {
             picker = field
         } label: {
-            MetadataChip(
-                title: L10n.t(field.rawValue),
+            MetadataGridCell(
+                title: title,
                 value: value,
                 editable: currentIssue.canEdit(field) && !desk.saving
             )
@@ -115,24 +182,7 @@ struct IssueMetadataEditor: View {
         .disabled(!currentIssue.canEdit(field) || desk.saving)
     }
 
-    @ViewBuilder
-    private func projectChips(_ link: IssueProjectLink) -> some View {
-        let fields = IssueDetailMetadata.editableFields(in: link.project)
-        let status = IssueDetailMetadata.statusField(in: link.project)
-        if let status {
-            projectChip(link, field: status, title: L10n.t("진행 현황"))
-        }
-        ForEach(fields.filter { $0.id != status?.id }) { field in
-            projectChip(link, field: field, title: field.name)
-        }
-        if store.projectLinks(forIssue: issue.id, preferredProjectID: projectID).count > 1 {
-            Text(link.project.title)
-                .font(IOSFont.caption)
-                .foregroundStyle(IOSTheme.fgMuted)
-        }
-    }
-
-    private func projectChip(_ link: IssueProjectLink, field: PField, title: String) -> some View {
+    private func projectCell(_ link: IssueProjectLink, field: PField, title: String) -> some View {
         let value = link.item.displayValue(for: field) ?? L10n.t("미지정")
         let editable = store.issueProjectFieldTarget(link.project, link.item, field) != nil
         return Button {
@@ -144,7 +194,7 @@ struct IssueMetadataEditor: View {
                 dateDraft = Date()
             }
         } label: {
-            MetadataChip(title: title, value: value, editable: editable)
+            MetadataGridCell(title: title, value: value, editable: editable)
         }
         .buttonStyle(.plain)
         .disabled(!editable)
@@ -171,6 +221,7 @@ struct IssueMetadataEditor: View {
                             Task { await saveProject(pick, raw: nil) }
                         }
                     }
+                    .iosThemedScrollBackground()
                 default:
                     Form {
                         TextField(field.dataType == "NUMBER" ? L10n.t("숫자") : L10n.t("텍스트"), text: $textDraft)
@@ -182,10 +233,13 @@ struct IssueMetadataEditor: View {
                             Task { await saveProject(pick, raw: nil) }
                         }
                     }
+                    .iosThemedScrollBackground()
                 }
             }
+            .iosCanvasBackground()
             .navigationTitle(field.name)
             .navigationBarTitleDisplayMode(.inline)
+            .iosThemedNavigationBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.t("취소")) { projectPicker = nil }
@@ -214,6 +268,7 @@ struct IssueMetadataEditor: View {
                 }
             }
         }
+        .iosThemedScrollBackground()
     }
 
     private func saveProject(_ pick: ProjectFieldPick, raw: String?) async {
@@ -291,14 +346,17 @@ struct IssueFieldPickerSheet: View {
                             Text(L10n.t("선택 가능한 항목이 없습니다.")).foregroundStyle(IOSTheme.fgMuted)
                         }
                     }
+                    .iosThemedScrollBackground()
                 } else if let problem {
                     ContentUnavailableView(problem, systemImage: "exclamationmark.triangle")
                 } else {
                     ProgressView()
                 }
             }
+            .iosCanvasBackground()
             .navigationTitle(L10n.t(field.rawValue))
             .navigationBarTitleDisplayMode(.inline)
+            .iosThemedNavigationBar()
             .searchable(text: $search, prompt: L10n.t("찾기"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

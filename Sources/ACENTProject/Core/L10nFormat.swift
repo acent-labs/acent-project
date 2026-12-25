@@ -92,6 +92,14 @@ package extension L10n {
 
     package static func comments(_ count: Int) -> String { pick("댓글 \(count)", "\(count) comments") }
 
+    package static func moreProperties(filled: Int, expanded: Bool) -> String {
+        if expanded { return t("속성 접기") }
+        if filled > 0 {
+            return pick("속성 더보기 · 입력됨 \(filled)", "More properties · \(filled) set")
+        }
+        return t("속성 더보기")
+    }
+
     package static func linkedPulls(_ count: Int) -> String {
         pick("연결된 PR \(count)", count == 1 ? "1 linked pull request" : "\(count) linked pull requests")
     }

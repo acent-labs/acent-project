@@ -44,6 +44,60 @@ final class IssueDetailMetadataTests: XCTestCase {
                        ["status", "priority", "notes", "points", "due", "sprint"])
     }
 
+    func testCoreAndSecondaryProjectFieldsSplitStatusAndPriority() throws {
+        let project = try project(
+            id: "p1", title: "Alpha", issueID: "issue-1", itemID: "item-1",
+            fields: [
+                PField(id: "status", name: "Status", dataType: "SINGLE_SELECT", options: []),
+                PField(id: "priority", name: "Priority", dataType: "SINGLE_SELECT", options: []),
+                PField(id: "notes", name: "Notes", dataType: "TEXT", options: []),
+                PField(id: "due", name: "Due", dataType: "DATE", options: []),
+                PField(id: "sprint", name: "Sprint", dataType: "ITERATION", options: [])
+            ]
+        )
+        XCTAssertEqual(IssueDetailMetadata.coreProjectFields(in: project).map(\.id), ["status", "priority"])
+        XCTAssertEqual(IssueDetailMetadata.secondaryProjectFields(in: project).map(\.id), ["notes", "due", "sprint"])
+        XCTAssertTrue(IssueDetailMetadata.isCoreProjectField(project.fields[0], in: project))
+        XCTAssertFalse(IssueDetailMetadata.isCoreProjectField(project.fields[2], in: project))
+    }
+
+    func testFilledSecondaryCountIncludesMilestoneAndValuedCustomFields() throws {
+        let issue = try decodeIssue()
+        let json: [String: Any] = [
+            "id": "item-1", "type": "ISSUE", "isArchived": false,
+            "content": ["id": "issue-1", "title": "카드", "kind": "Issue", "state": "OPEN",
+                        "repository": ["nameWithOwner": "demo/app"], "number": 1],
+            "fieldValues": ["nodes": [
+                ["field": ["id": "notes"], "text": "hello"],
+                ["field": ["id": "due"], "date": "2026-12-25"],
+                ["field": ["id": "status"], "optionId": "todo"],
+                ["field": ["id": "priority"], "optionId": "p0"]
+            ]]
+        ]
+        let item = PItem(try JSONDecoder().decode(ItemNode.self, from: JSONSerialization.data(withJSONObject: json)))
+        let project = Project(
+            id: "p1", number: 1, title: "Alpha", desc: "", url: nil, closed: false, owner: "demo",
+            repos: ["demo/app"],
+            fields: [
+                PField(id: "status", name: "Status", dataType: "SINGLE_SELECT", options: [
+                    OptionNode(id: "todo", name: "Todo", color: nil)
+                ]),
+                PField(id: "priority", name: "Priority", dataType: "SINGLE_SELECT", options: [
+                    OptionNode(id: "p0", name: "P0", color: nil)
+                ]),
+                PField(id: "notes", name: "Notes", dataType: "TEXT", options: []),
+                PField(id: "due", name: "Due", dataType: "DATE", options: []),
+                PField(id: "sprint", name: "Sprint", dataType: "ITERATION", options: [])
+            ],
+            items: [item], viewerCanUpdate: true, loadedAt: Date()
+        )
+        let links = [IssueProjectLink(project: project, item: item)]
+        XCTAssertEqual(IssueDetailMetadata.filledSecondaryCount(issue: issue, links: links), 3)
+        let cleared = issue.updating(milestone: .some(nil))
+        XCTAssertEqual(IssueDetailMetadata.filledSecondaryCount(issue: cleared, links: links), 2)
+        XCTAssertEqual(IssueDetailMetadata.filledSecondaryCount(issue: cleared, links: []), 0)
+    }
+
     func testParsesTextNumberAndIterationFieldValues() throws {
         let json: [String: Any] = [
             "id": "item-1", "type": "ISSUE", "isArchived": false,

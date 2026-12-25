@@ -51,7 +51,9 @@ struct SettingsTab: View {
                     }
                 }
             }
+            .iosThemedScrollBackground()
             .navigationTitle(L10n.t("설정"))
+            .iosThemedNavigationBar()
             .toolbar { IOSRootToolbar() }
         }
     }

@@ -14,7 +14,9 @@ struct ACENTProjectiOSApp: App {
                 .environment(\.locale, language.language.locale)
                 .environment(\.appLanguage, language.language)
                 .font(IOSFont.body)
+                .foregroundStyle(IOSTheme.fg)
                 .tint(IOSTheme.interactive)
+                .background(IOSTheme.bg)
                 .task { await store.connectOnLaunch() }
         }
     }
