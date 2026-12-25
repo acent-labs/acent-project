@@ -30,6 +30,10 @@ To connect with the GitHub CLI (`gh auth login`) or a personal access token inst
 
 The app checks for a new version every 6 hours while it is running. Use **Check for Updates…** in the app menu to check immediately. When a new version is available, **Update \<version\>** appears at the bottom of the sidebar. Click it to install. The app verifies the signature, replaces itself, and reopens. It does not download or install updates without that click.
 
+## iOS (TestFlight)
+
+ACENT Project for iOS 17 or later is distributed through TestFlight. The public invite link will be added here once the first TestFlight build is approved. Setup and upload steps are in [iOS TestFlight](docs/ios-testflight.md).
+
 ## Features
 
 Screenshots use public `acent-labs/acent-project` issue titles and demo account data.

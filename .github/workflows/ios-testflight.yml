@@ -1,0 +1,172 @@
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      marketing_version:
+        description: CFBundleShortVersionString. Leave empty to use Resources/Info.plist.
+        required: false
+        type: string
+      build_number:
+        description: CFBundleVersion. Leave empty to use github.run_number.
+        required: false
+        type: string
+  push:
+    tags:
+      - "ios-v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acent-project-ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Archive and upload to TestFlight
+    runs-on: macos-15
+    environment: acent-project-ios-testflight
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Resolve version
+        shell: bash
+        env:
+          INPUT_MARKETING_VERSION: ${{ inputs.marketing_version }}
+          INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          marketing="${INPUT_MARKETING_VERSION:-}"
+          build="${INPUT_BUILD_NUMBER:-}"
+          if [[ -z "$marketing" ]]; then
+            marketing="$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
+          fi
+          if [[ -z "$build" ]]; then
+            build="${GITHUB_RUN_NUMBER}"
+          fi
+          if [[ ! "$marketing" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
+            echo "Invalid marketing_version. Use a dotted numeric version such as 0.11.152."
+            exit 1
+          fi
+          if [[ ! "$build" =~ ^[0-9]+$ ]]; then
+            echo "Invalid build_number. Use a positive integer."
+            exit 1
+          fi
+          {
+            echo "MARKETING_VERSION=$marketing"
+            echo "BUILD_NUMBER=$build"
+          } >> "$GITHUB_ENV"
+          echo "Archiving ACENTProjectiOS $marketing ($build) for com.acent.project.ios"
+
+      - name: Check App Store Connect secrets
+        shell: bash
+        env:
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+        run: |
+          set +x
+          set -euo pipefail
+          missing=0
+          if [[ -z "${APP_STORE_CONNECT_API_KEY_P8:-}" ]]; then
+            echo "Missing required secret: APP_STORE_CONNECT_API_KEY_P8"
+            missing=1
+          fi
+          if [[ -z "${APP_STORE_CONNECT_API_KEY_ID:-}" ]]; then
+            echo "Missing required secret: APP_STORE_CONNECT_API_KEY_ID"
+            missing=1
+          fi
+          if [[ -z "${APP_STORE_CONNECT_API_ISSUER_ID:-}" ]]; then
+            echo "Missing required secret: APP_STORE_CONNECT_API_ISSUER_ID"
+            missing=1
+          fi
+          if [[ "$missing" -ne 0 ]]; then
+            echo "Add the three App Store Connect API key secrets to the acent-project-ios-testflight environment. See docs/ios-testflight.md."
+            exit 1
+          fi
+
+      - name: Write App Store Connect API key
+        shell: bash
+        env:
+          APP_STORE_CONNECT_API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          key_path="$RUNNER_TEMP/app-store-connect.p8"
+          key_material="$APP_STORE_CONNECT_API_KEY_P8"
+          if [[ "$key_material" != *"BEGIN PRIVATE KEY"* ]]; then
+            if ! key_material="$(printf '%s' "$key_material" | base64 --decode 2>/dev/null)"; then
+              echo "APP_STORE_CONNECT_API_KEY_P8 is not a PEM .p8 key or base64-encoded .p8 key."
+              exit 1
+            fi
+          fi
+          if [[ "$key_material" != *$'\n'* && "$key_material" == *'\n'* ]]; then
+            key_material="${key_material//\\n/$'\n'}"
+          fi
+          printf '%s\n' "$key_material" > "$key_path"
+          chmod 600 "$key_path"
+          if ! grep -q "BEGIN PRIVATE KEY" "$key_path"; then
+            echo "APP_STORE_CONNECT_API_KEY_P8 is not a valid .p8 private key."
+            rm -f "$key_path"
+            exit 1
+          fi
+          echo "ASC_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+
+      - name: Archive ACENTProjectiOS
+        shell: bash
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+        run: |
+          set +x
+          set -euo pipefail
+          archive_path="$RUNNER_TEMP/ACENTProjectiOS.xcarchive"
+          echo "ARCHIVE_PATH=$archive_path" >> "$GITHUB_ENV"
+          xcodebuild archive \
+            -project iOS/ACENTProjectiOS.xcodeproj \
+            -scheme ACENTProjectiOS \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$archive_path" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            DEVELOPMENT_TEAM=88UAF8RKTZ \
+            CODE_SIGN_STYLE=Automatic \
+            PRODUCT_BUNDLE_IDENTIFIER=com.acent.project.ios
+
+      - name: Export and upload to App Store Connect
+        shell: bash
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+        run: |
+          set +x
+          set -euo pipefail
+          plutil -lint iOS/ExportOptions.plist
+          xcodebuild -exportArchive \
+            -archivePath "$ARCHIVE_PATH" \
+            -exportPath "$RUNNER_TEMP/ios-export" \
+            -exportOptionsPlist iOS/ExportOptions.plist \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APP_STORE_CONNECT_API_ISSUER_ID"
+
+      - name: Remove App Store Connect API key
+        if: always()
+        shell: bash
+        run: |
+          set +x
+          rm -f "$RUNNER_TEMP/app-store-connect.p8"
+          if [[ -n "${ASC_KEY_PATH:-}" ]]; then
+            rm -f "$ASC_KEY_PATH"
+          fi
