@@ -1,67 +1,124 @@
 import Foundation
 
-struct ChildProgress: Decodable, Equatable {
-    let completed: Int
-    let total: Int
-    let percentCompleted: Int
-}
+package struct ChildProgress: Decodable, Equatable {
 
-struct DependencyCounts: Decodable {
-    let blockedBy: Int
-    let blocking: Int
-    let totalBlockedBy: Int
-    let totalBlocking: Int
-}
+    package init(completed: Int, total: Int, percentCompleted: Int) {
+        self.completed = completed
 
-struct RelationSummary: Decodable {
-    struct Parent: Decodable {
-        let number: Int
-        let repository: NWONode
+        self.total = total
+
+        self.percentCompleted = percentCompleted
+
     }
-    let id: String
-    let parent: Parent?
-    let subIssuesSummary: ChildProgress
-    let issueDependenciesSummary: DependencyCounts
 
-    var hasLinks: Bool {
+    package let completed: Int
+    package let total: Int
+    package let percentCompleted: Int
+}
+
+package struct DependencyCounts: Decodable {
+
+    package init(blockedBy: Int, blocking: Int, totalBlockedBy: Int, totalBlocking: Int) {
+        self.blockedBy = blockedBy
+
+        self.blocking = blocking
+
+        self.totalBlockedBy = totalBlockedBy
+
+        self.totalBlocking = totalBlocking
+
+    }
+
+    package let blockedBy: Int
+    package let blocking: Int
+    package let totalBlockedBy: Int
+    package let totalBlocking: Int
+}
+
+package struct RelationSummary: Decodable {
+
+    package init(id: String, parent: Parent?, subIssuesSummary: ChildProgress, issueDependenciesSummary: DependencyCounts) {
+        self.id = id
+
+        self.parent = parent
+
+        self.subIssuesSummary = subIssuesSummary
+
+        self.issueDependenciesSummary = issueDependenciesSummary
+
+    }
+
+    package struct Parent: Decodable {
+        package init(number: Int, repository: NWONode) {
+            self.number = number
+            self.repository = repository
+        }
+
+        package let number: Int
+        package let repository: NWONode
+    }
+    package let id: String
+    package let parent: Parent?
+    package let subIssuesSummary: ChildProgress
+    package let issueDependenciesSummary: DependencyCounts
+
+    package var hasLinks: Bool {
         parent != nil || subIssuesSummary.total > 0 || issueDependenciesSummary.totalBlockedBy > 0 ||
             issueDependenciesSummary.totalBlocking > 0
     }
 }
 
-struct RelatedIssue: Decodable, Identifiable {
-    let id: String
-    let number: Int
-    let title: String
-    let state: String
-    let repository: DeskIssue.Repository
-    let viewerCanUpdateMetadata: Bool?
-    let subIssuesSummary: ChildProgress?
+package struct RelatedIssue: Decodable, Identifiable {
 
-    var reference: String { "\(repository.nameWithOwner)#\(number)" }
-    var open: Bool { state == "OPEN" }
-    var canManage: Bool {
+    package init(id: String, number: Int, title: String, state: String, repository: DeskIssue.Repository, viewerCanUpdateMetadata: Bool?, subIssuesSummary: ChildProgress?) {
+        self.id = id
+
+        self.number = number
+
+        self.title = title
+
+        self.state = state
+
+        self.repository = repository
+
+        self.viewerCanUpdateMetadata = viewerCanUpdateMetadata
+
+        self.subIssuesSummary = subIssuesSummary
+
+    }
+
+    package let id: String
+    package let number: Int
+    package let title: String
+    package let state: String
+    package let repository: DeskIssue.Repository
+    package let viewerCanUpdateMetadata: Bool?
+    package let subIssuesSummary: ChildProgress?
+
+    package var reference: String { "\(repository.nameWithOwner)#\(number)" }
+    package var open: Bool { state == "OPEN" }
+    package var canManage: Bool {
         !repository.isArchived && (viewerCanUpdateMetadata ??
             ["ADMIN", "MAINTAIN", "WRITE", "TRIAGE"].contains(repository.viewerPermission ?? ""))
     }
 
-    func sameIssue(as other: RelatedIssue) -> Bool {
+    package func sameIssue(as other: RelatedIssue) -> Bool {
         id == other.id && repository.id == other.repository.id && number == other.number &&
             repository.nameWithOwner.lowercased() == other.repository.nameWithOwner.lowercased()
     }
 }
 
-enum RelationKind: String, CaseIterable, Identifiable {
+package enum RelationKind: String, CaseIterable, Identifiable {
     case parent = "상위 이슈"
     case child = "하위 이슈"
     case blockedBy = "선행 이슈"
     case blocking = "이 이슈가 막는 작업"
 
-    var id: Self { self }
-    var section: Self { self == .parent ? .child : self }
-    var hierarchy: Bool { section == .child }
-    var reversed: Bool { self == .parent || self == .blocking }
-    var empty: String {
+    package var id: Self { self }
+    package var section: Self { self == .parent ? .child : self }
+    package var hierarchy: Bool { section == .child }
+    package var reversed: Bool { self == .parent || self == .blocking }
+    package var empty: String {
         switch self {
         case .parent: return L10n.t("조회 가능한 상위 이슈가 없습니다.")
         case .child: return L10n.t("하위 이슈가 없습니다.")
@@ -71,24 +128,38 @@ enum RelationKind: String, CaseIterable, Identifiable {
     }
 }
 
-struct RelationGroup {
-    let issue: RelatedIssue
-    let parent: RelatedIssue?
-    let items: [RelatedIssue]
-    let dependencies: DependencyCounts?
-    let warning: String?
+package struct RelationGroup {
 
-    func links(_ kind: RelationKind) -> [RelatedIssue] {
+    package init(issue: RelatedIssue, parent: RelatedIssue?, items: [RelatedIssue], dependencies: DependencyCounts?, warning: String?) {
+        self.issue = issue
+
+        self.parent = parent
+
+        self.items = items
+
+        self.dependencies = dependencies
+
+        self.warning = warning
+
+    }
+
+    package let issue: RelatedIssue
+    package let parent: RelatedIssue?
+    package let items: [RelatedIssue]
+    package let dependencies: DependencyCounts?
+    package let warning: String?
+
+    package func links(_ kind: RelationKind) -> [RelatedIssue] {
         kind == .parent ? parent.map { [$0] } ?? [] : items
     }
 }
 
-struct IssueAddress: Equatable {
-    let owner: String
-    let repo: String
-    let number: Int
+package struct IssueAddress: Equatable {
+    package let owner: String
+    package let repo: String
+    package let number: Int
 
-    init?(_ text: String, defaultRepo: String) {
+    package init?(_ text: String, defaultRepo: String) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let path: [String]
         let digits: String
@@ -116,34 +187,41 @@ struct IssueAddress: Equatable {
     }
 }
 
-enum RelationAction: Equatable {
+package enum RelationAction: Equatable {
     case add
     case remove
     case before(String)
     case after(String)
 }
 
-struct RelationChange: Identifiable {
-    enum Operation: String {
+package struct RelationChange: Identifiable {
+    package enum Operation: String {
         case addSubIssue, removeSubIssue, reprioritizeSubIssue
         case addBlockedBy, removeBlockedBy
     }
 
-    let id = UUID()
-    let source: RelatedIssue
-    let target: RelatedIssue
-    let kind: RelationKind
-    let action: RelationAction
+    package let id = UUID()
+    package let source: RelatedIssue
+    package let target: RelatedIssue
+    package let kind: RelationKind
+    package let action: RelationAction
 
-    var primary: RelatedIssue { kind.reversed ? target : source }
-    var secondary: RelatedIssue { kind.reversed ? source : target }
+    package init(source: RelatedIssue, target: RelatedIssue, kind: RelationKind, action: RelationAction) {
+        self.source = source
+        self.target = target
+        self.kind = kind
+        self.action = action
+    }
 
-    var description: String {
+    package var primary: RelatedIssue { kind.reversed ? target : source }
+    package var secondary: RelatedIssue { kind.reversed ? source : target }
+
+    package var description: String {
         if kind.hierarchy { return L10n.hierarchyLink(parent: primary.reference, child: secondary.reference) }
         return L10n.dependencyLink(blocker: secondary.reference, blocked: primary.reference)
     }
 
-    var operation: Operation {
+    package var operation: Operation {
         switch action {
         case .add: return kind.hierarchy ? .addSubIssue : .addBlockedBy
         case .remove: return kind.hierarchy ? .removeSubIssue : .removeBlockedBy
@@ -151,7 +229,7 @@ struct RelationChange: Identifiable {
         }
     }
 
-    var input: [String: Any] {
+    package var input: [String: Any] {
         var values: [String: Any] = [
             "issueId": primary.id, kind.hierarchy ? "subIssueId" : "blockingIssueId": secondary.id
         ]
@@ -164,7 +242,7 @@ struct RelationChange: Identifiable {
         return values
     }
 
-    func matches(_ group: RelationGroup) -> Bool {
+    package func matches(_ group: RelationGroup) -> Bool {
         guard group.issue.id == source.id, group.warning == nil else { return false }
         let ids = group.links(kind).map(\.id)
         switch action {
@@ -180,14 +258,14 @@ struct RelationChange: Identifiable {
     }
 }
 
-enum RelationError: LocalizedError {
+package enum RelationError: LocalizedError {
     case message(String)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self { case .message(let text): return text }
     }
 
-    static func explain(_ error: Error) -> String {
+    package static func explain(_ error: Error) -> String {
         if let problem = error as? RelationError { return problem.localizedDescription }
         if let github = error as? GitHubError {
             switch github {
@@ -213,32 +291,32 @@ enum RelationError: LocalizedError {
     }
 }
 
-enum RelationAPI {
-    static let fields = """
+package enum RelationAPI {
+    package static let fields = """
     id title number state viewerCanUpdateMetadata
     repository { id nameWithOwner isArchived viewerPermission }
     """
-    static let progress = "subIssuesSummary { completed total percentCompleted }"
-    static let counts = "issueDependenciesSummary { blockedBy blocking totalBlockedBy totalBlocking }"
-    static let summaries = """
+    package static let progress = "subIssuesSummary { completed total percentCompleted }"
+    package static let counts = "issueDependenciesSummary { blockedBy blocking totalBlockedBy totalBlocking }"
+    package static let summaries = """
     query RelationSummaries($ids: [ID!]!) {
       nodes(ids: $ids) { ... on Issue { id parent { number repository { nameWithOwner } } \(progress) \(counts) } }
     }
     """
-    static let lookup = """
+    package static let lookup = """
     query ResolveIssue($owner: String!, $repo: String!, $number: Int!) {
       repository(owner: $owner, name: $repo) {
         issue(number: $number) { \(fields) }
       }
     }
     """
-    static let ancestor = """
+    package static let ancestor = """
     query CheckAncestor($id: ID!) {
       node(id: $id) { ... on Issue { id parent { id } } }
     }
     """
 
-    static func page(_ kind: RelationKind) -> String {
+    package static func page(_ kind: RelationKind) -> String {
         let connection = kind.hierarchy ? "subIssues" : kind == .blockedBy ? "blockedBy" : "blocking"
         let extra = kind.hierarchy ? "\(progress) parent { \(fields) }" : counts
         return """
@@ -254,7 +332,7 @@ enum RelationAPI {
         """
     }
 
-    static func write(_ operation: RelationChange.Operation) -> String {
+    package static func write(_ operation: RelationChange.Operation) -> String {
         let name = operation.rawValue
         let type = name.prefix(1).uppercased() + name.dropFirst() + "Input!"
         let other: String
@@ -271,8 +349,8 @@ enum RelationAPI {
     }
 }
 
-extension GitHubClient {
-    func checkAncestry(parent: RelationGroup, childID: String?) async throws {
+package extension GitHubClient {
+    package func checkAncestry(parent: RelationGroup, childID: String?) async throws {
         struct Ancestor: Decodable {
             let id: String
             let parent: DeskIssue.ParentID?
@@ -293,15 +371,19 @@ extension GitHubClient {
         }
     }
 
-    func relationSummaries(_ ids: [String]) async throws -> ([RelationSummary], [String]) {
-        struct Data: Decodable { let nodes: [RelationSummary?] }
+    package func relationSummaries(_ ids: [String]) async throws -> ([RelationSummary], [String]) {
+        struct Data: Decodable {
+            let nodes: [RelationSummary?]
+        }
         let (result, warnings): (Data, [String]) = try await graphQL(RelationAPI.summaries, ["ids": ids])
         return (result.nodes.compactMap { $0 }, warnings)
     }
 
-    func resolveIssue(_ address: IssueAddress) async throws -> RelatedIssue {
+    package func resolveIssue(_ address: IssueAddress) async throws -> RelatedIssue {
         struct Data: Decodable {
-            struct Repo: Decodable { let issue: RelatedIssue? }
+            struct Repo: Decodable {
+                let issue: RelatedIssue?
+            }
             let repository: Repo?
         }
         let variables: [String: Any] = ["owner": address.owner, "repo": address.repo, "number": address.number]
@@ -314,7 +396,7 @@ extension GitHubClient {
         return target
     }
 
-    func relations(for id: String, kind: RelationKind) async throws -> RelationGroup {
+    package func relations(for id: String, kind: RelationKind) async throws -> RelationGroup {
         struct Node: Decodable {
             let issue: RelatedIssue
             let parent: RelatedIssue?
@@ -376,10 +458,15 @@ extension GitHubClient {
                              dependencies: result.counts, warning: warning)
     }
 
-    func writeRelation(_ change: RelationChange) async throws {
+    package func writeRelation(_ change: RelationChange) async throws {
         struct Response: Decodable {
-            struct Receipt: Decodable { let issue: ID?; let other: ID? }
-            struct ID: Decodable { let id: String }
+            struct Receipt: Decodable {
+                let issue: ID?
+                let other: ID?
+            }
+            struct ID: Decodable {
+                let id: String
+            }
             let result: Receipt?
         }
         let (data, errors): (Response, [String]) = try await graphQL(RelationAPI.write(change.operation), ["input":change.input])

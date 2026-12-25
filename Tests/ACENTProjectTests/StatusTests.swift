@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 actor StatusFixture {
     enum Mode { case success, rejected, lostResponse, offline, delayed, readOnly, noAccess, priorityOnly }

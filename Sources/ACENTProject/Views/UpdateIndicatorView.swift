@@ -1,3 +1,4 @@
+import ACENTProjectCore
 import SwiftUI
 
 #if ACENT_PROJECT_UPDATER

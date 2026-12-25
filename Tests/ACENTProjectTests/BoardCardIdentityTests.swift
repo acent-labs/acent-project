@@ -1,6 +1,7 @@
 import SwiftUI
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 final class BoardCardIdentityTests: XCTestCase {
     func testIssueAndPullNumbersAreSplitFromRepository() {

@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 private actor SidebarProjectServer {
     let login: String

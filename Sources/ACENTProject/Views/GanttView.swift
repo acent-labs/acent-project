@@ -1,3 +1,4 @@
+import ACENTProjectCore
 import SwiftUI
 
 /// 4. 간트: 날짜 필드(시작·종료) 또는 반복 주기 필드 기준 막대

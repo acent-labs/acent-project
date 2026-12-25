@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 private actor RelationServer {
     enum Mode { case normal, empty, readOnly, archived, unsupported, denied, partial, repeated, lost, noChange, unavailable, full, deep }

@@ -1,9 +1,9 @@
 import Foundation
 
-enum GitHubLoginError: LocalizedError, Equatable {
+package enum GitHubLoginError: LocalizedError, Equatable {
     case notConfigured, disabled, expired, denied, invalidResponse, unavailable, signInAgain, keychain
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .notConfigured: return L10n.t("이 빌드에는 GitHub 로그인이 연결되지 않았습니다. 다른 로그인 방법을 이용해 주세요.")
         case .disabled: return L10n.t("GitHub 앱 등록에서 기기 로그인을 사용할 수 없습니다. 앱 등록 설정을 확인해 주세요.")
@@ -17,25 +17,50 @@ enum GitHubLoginError: LocalizedError, Equatable {
     }
 }
 
-struct GitHubCredential: Codable, Sendable {
-    let access: String
-    var refresh: String? = nil
-    var accessExpiresAt: Date? = nil
-    var refreshExpiresAt: Date? = nil
+package struct GitHubCredential: Codable, Sendable {
+
+    package init(access: String, refresh: String? = nil, accessExpiresAt: Date? = nil, refreshExpiresAt: Date? = nil) {
+        self.access = access
+
+        self.refresh = refresh
+
+        self.accessExpiresAt = accessExpiresAt
+
+        self.refreshExpiresAt = refreshExpiresAt
+
+    }
+
+    package let access: String
+    package var refresh: String? = nil
+    package var accessExpiresAt: Date? = nil
+    package var refreshExpiresAt: Date? = nil
 }
 
 private final class NoLoginRedirect: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask,
+    package func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
     }
 }
 
-struct GitHubDeviceFlow: Sendable {
-    typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
-    static let verificationURL = URL(string: "https://github.com/login/device")!
-    static let scopes = "repo read:org project"
+package struct GitHubDeviceFlow: Sendable {
+
+    package init(
+        clientID: String,
+        transport: @escaping Transport = live,
+        now: @escaping @Sendable () -> Date = { Date() },
+        sleep: @escaping @Sendable (Int) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+    ) {
+        self.clientID = clientID
+        self.transport = transport
+        self.now = now
+        self.sleep = sleep
+    }
+
+    package typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    package static let verificationURL = URL(string: "https://github.com/login/device")!
+    package static let scopes = "repo read:org project"
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
@@ -45,32 +70,40 @@ struct GitHubDeviceFlow: Sendable {
         return URLSession(configuration: config, delegate: NoLoginRedirect(), delegateQueue: nil)
     }()
 
-    static let live: Transport = { try await session.data(for: $0) }
+    package static let live: Transport = { try await session.data(for: $0) }
 
-    struct Prompt: Equatable, Sendable {
-        let code: String
-        let expires: Date
+    package struct Prompt: Equatable, Sendable {
+
+        package init(code: String, expires: Date) {
+            self.code = code
+
+            self.expires = expires
+
+        }
+
+        package let code: String
+        package let expires: Date
     }
 
     private struct Response: Decodable {
-        let deviceCode: String?
-        let userCode: String?
-        let verificationUri: String?
-        let interval: Int?
-        let expiresIn: Int?
-        let accessToken: String?
-        let tokenType: String?
-        let refreshToken: String?
-        let refreshTokenExpiresIn: Int?
-        let error: String?
+        package let deviceCode: String?
+        package let userCode: String?
+        package let verificationUri: String?
+        package let interval: Int?
+        package let expiresIn: Int?
+        package let accessToken: String?
+        package let tokenType: String?
+        package let refreshToken: String?
+        package let refreshTokenExpiresIn: Int?
+        package let error: String?
     }
 
-    let clientID: String
-    var transport: Transport = live
-    var now: @Sendable () -> Date = { Date() }
-    var sleep: @Sendable (Int) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+    package let clientID: String
+    package var transport: Transport = live
+    package var now: @Sendable () -> Date = { Date() }
+    package var sleep: @Sendable (Int) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
 
-    static func configured(_ id: String?) -> GitHubDeviceFlow? {
+    package static func configured(_ id: String?) -> GitHubDeviceFlow? {
         guard let id, id.range(of: #"^[A-Za-z0-9._-]{1,80}$"#, options: .regularExpression) != nil,
               !id.contains(where: \.isWhitespace) else { return nil }
         return GitHubDeviceFlow(clientID: id)
@@ -134,14 +167,14 @@ struct GitHubDeviceFlow: Sendable {
 
     /// 만료된 액세스 토큰을 refresh_token으로 갱신한다. 갱신하면 새 토큰 쌍이 오고
     /// 옛 액세스 토큰과 refresh_token은 모두 무효가 된다. Device Flow로 받은 토큰은 client_secret이 필요 없다.
-    func refresh(refreshToken: String) async throws -> GitHubCredential {
+    package func refresh(refreshToken: String) async throws -> GitHubCredential {
         let reply = try await post("oauth/access_token", [
             "grant_type": "refresh_token", "refresh_token": refreshToken
         ])
         return try credential(reply, previousRefresh: refreshToken)
     }
 
-    func authorize(show: @MainActor (Prompt) -> Void) async throws -> GitHubCredential {
+    package func authorize(show: @MainActor (Prompt) -> Void) async throws -> GitHubCredential {
         let start = now()
         let reply = try await post("device/code", ["scope": Self.scopes])
         guard reply.error == nil, reply.verificationUri == Self.verificationURL.absoluteString,

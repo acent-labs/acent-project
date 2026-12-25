@@ -2,6 +2,7 @@
 import Sparkle
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 @MainActor
 final class SparkleIntegrationTests: XCTestCase {

@@ -1,20 +1,40 @@
 import Foundation
 
-struct MarkdownTable: Equatable {
-    enum Alignment: Equatable { case leading, center, trailing }
+package struct MarkdownTable: Equatable {
 
-    var alignments: [Alignment]
-    var header: [AttributedString]
-    var rows: [[AttributedString]]
+    package init(alignments: [Alignment], header: [AttributedString], rows: [[AttributedString]]) {
+        self.alignments = alignments
+
+        self.header = header
+
+        self.rows = rows
+
+    }
+
+    package enum Alignment: Equatable { case leading, center, trailing }
+
+    package var alignments: [Alignment]
+    package var header: [AttributedString]
+    package var rows: [[AttributedString]]
 }
 
-struct MarkdownListItem: Equatable {
-    var number: Int?
-    var checked: Bool?
-    var blocks: [MarkdownBlock]
+package struct MarkdownListItem: Equatable {
+
+    package init(number: Int?, checked: Bool?, blocks: [MarkdownBlock]) {
+        self.number = number
+
+        self.checked = checked
+
+        self.blocks = blocks
+
+    }
+
+    package var number: Int?
+    package var checked: Bool?
+    package var blocks: [MarkdownBlock]
 }
 
-enum MarkdownBlock: Equatable {
+package enum MarkdownBlock: Equatable {
     case paragraph(AttributedString)
     case heading(Int, AttributedString)
     case list(ordered: Bool, items: [MarkdownListItem])
@@ -24,7 +44,7 @@ enum MarkdownBlock: Equatable {
     case rule
     case details(summary: AttributedString, open: Bool, blocks: [MarkdownBlock])
 
-    static func parse(_ text: String, repository: String? = nil) -> [MarkdownBlock] {
+    package static func parse(_ text: String, repository: String? = nil) -> [MarkdownBlock] {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
         guard let parsed = try? AttributedString(markdown: text, options: options) else {
             let plain = AttributedString(text.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -60,19 +80,19 @@ enum MarkdownBlock: Equatable {
 }
 
 private final class MarkdownNode {
-    let kind: PresentationIntent.Kind?
-    let identity: Int?
-    let html: Bool
-    var children: [MarkdownNode] = []
-    var text = AttributedString()
+    package let kind: PresentationIntent.Kind?
+    package let identity: Int?
+    package let html: Bool
+    package var children: [MarkdownNode] = []
+    package var text = AttributedString()
 
-    init(_ component: PresentationIntent.IntentType?, html: Bool = false) {
+    package init(_ component: PresentationIntent.IntentType?, html: Bool = false) {
         kind = component?.kind
         identity = component?.identity
         self.html = html
     }
 
-    func content(repository: String? = nil) -> [MarkdownBlock] {
+    package func content(repository: String? = nil) -> [MarkdownBlock] {
         var folder = MarkdownFolder(repository: repository)
         folder.emit(MarkdownInline.paragraph(text, repository: repository))
         for child in children {
@@ -165,24 +185,24 @@ private final class MarkdownNode {
 }
 
 private struct MarkdownFolder {
-    let repository: String?
+    package let repository: String?
     private var output: [MarkdownBlock] = []
     private var sections: [(summary: AttributedString, open: Bool, blocks: [MarkdownBlock])] = []
     private var line = AttributedString()
     private var summary: AttributedString?
     private var styles = MarkdownStyles()
 
-    init(repository: String? = nil) {
+    package init(repository: String? = nil) {
         self.repository = repository
     }
 
-    mutating func emit(_ blocks: [MarkdownBlock]) {
+    package mutating func emit(_ blocks: [MarkdownBlock]) {
         guard !blocks.isEmpty else { return }
         flush()
         blocks.forEach { append($0) }
     }
 
-    mutating func html(_ source: String) {
+    package mutating func html(_ source: String) {
         for token in MarkdownHTML.tokens(source) {
             switch token {
             case .open("details", let attributes):
@@ -220,7 +240,7 @@ private struct MarkdownFolder {
         }
     }
 
-    mutating func finish() -> [MarkdownBlock] {
+    package mutating func finish() -> [MarkdownBlock] {
         flush()
         if let text = summary.map(MarkdownInline.trimmed), !text.characters.isEmpty { append(.paragraph(text)) }
         summary = nil
@@ -273,12 +293,12 @@ private struct MarkdownFolder {
 }
 
 private enum MarkdownInline {
-    static func paragraph(_ source: AttributedString, repository: String? = nil) -> [MarkdownBlock] {
+    package static func paragraph(_ source: AttributedString, repository: String? = nil) -> [MarkdownBlock] {
         let text = convert(source, repository: repository)
         return text.characters.isEmpty ? [] : [.paragraph(text)]
     }
 
-    static func convert(_ source: AttributedString, repository: String? = nil) -> AttributedString {
+    package static func convert(_ source: AttributedString, repository: String? = nil) -> AttributedString {
         var styles = MarkdownStyles()
         var result = AttributedString()
         for run in source.runs {
@@ -320,7 +340,7 @@ private enum MarkdownInline {
 
     /// 평문 실행(코드·기존 링크·이미지가 아닌 것)에서 `#번호`, `owner/repo#번호`, `@계정`을 링크로 바꾼다.
     /// 링크는 GitHub 주소로 만들며, 현재 렌더러의 `openURL` 환경이 브라우저에서 연다.
-    static func linkReferences(_ piece: AttributedString, repository: String? = nil) -> AttributedString {
+    package static func linkReferences(_ piece: AttributedString, repository: String? = nil) -> AttributedString {
         let intent = piece.inlinePresentationIntent ?? []
         guard piece.link == nil, piece.imageURL == nil, !intent.contains(.code) else { return piece }
         let text = String(piece.characters)
@@ -347,8 +367,8 @@ private enum MarkdownInline {
     }
 
     private struct Reference: Equatable {
-        let range: Range<String.Index>
-        let url: URL
+        package let range: Range<String.Index>
+        package let url: URL
     }
 
     private static func references(in text: String, repository: String?) -> [Reference] {
@@ -431,7 +451,7 @@ private enum MarkdownInline {
         character.isLetter || character.isNumber
     }
 
-    static func task(_ text: AttributedString) -> (checked: Bool, rest: AttributedString)? {
+    package static func task(_ text: AttributedString) -> (checked: Bool, rest: AttributedString)? {
         let head = Array(text.characters.prefix(4))
         guard head.count >= 3, head[0] == "[", head[2] == "]", head.count == 3 || head[3].isWhitespace else { return nil }
         let checked: Bool
@@ -445,11 +465,11 @@ private enum MarkdownInline {
         return (checked, trimmed(rest))
     }
 
-    static func image(_ attributes: [String: String]) -> AttributedString? {
+    package static func image(_ attributes: [String: String]) -> AttributedString? {
         image(alt: attributes["alt"] ?? "", url: attributes["src"].flatMap { URL(string: $0) })
     }
 
-    static func image(alt: String, url: URL?) -> AttributedString? {
+    package static func image(alt: String, url: URL?) -> AttributedString? {
         let name = alt.replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url else { return name.isEmpty ? nil : AttributedString(name) }
         let label = name.isEmpty ? (url.lastPathComponent.isEmpty ? url.absoluteString : url.lastPathComponent) : name
@@ -459,7 +479,7 @@ private enum MarkdownInline {
         return piece
     }
 
-    static func trimmed(_ text: AttributedString) -> AttributedString {
+    package static func trimmed(_ text: AttributedString) -> AttributedString {
         var text = text
         while let first = text.characters.first, first.isWhitespace { text.characters.removeFirst() }
         while let last = text.characters.last, last.isWhitespace { text.characters.removeLast() }
@@ -470,7 +490,7 @@ private enum MarkdownInline {
 private struct MarkdownStyles {
     private var stack: [(name: String, intent: InlinePresentationIntent, link: URL?)] = []
 
-    mutating func push(_ name: String, _ attributes: [String: String]) {
+    package mutating func push(_ name: String, _ attributes: [String: String]) {
         switch name {
         case "b", "strong": stack.append((name, .stronglyEmphasized, nil))
         case "i", "em": stack.append((name, .emphasized, nil))
@@ -481,11 +501,11 @@ private struct MarkdownStyles {
         }
     }
 
-    mutating func pop(_ name: String) {
+    package mutating func pop(_ name: String) {
         if let index = stack.lastIndex(where: { $0.name == name }) { stack.remove(at: index) }
     }
 
-    func apply(_ piece: inout AttributedString) {
+    package func apply(_ piece: inout AttributedString) {
         guard !stack.isEmpty else { return }
         let extra = stack.reduce(into: InlinePresentationIntent()) { $0.formUnion($1.intent) }
         if !extra.isEmpty { piece.inlinePresentationIntent = (piece.inlinePresentationIntent ?? []).union(extra) }
@@ -493,20 +513,20 @@ private struct MarkdownStyles {
     }
 }
 
-enum MarkdownHTML {
-    enum Token: Equatable {
+package enum MarkdownHTML {
+    package enum Token: Equatable {
         case text(String)
         case open(String, [String: String])
         case close(String)
     }
 
-    static let blockTags: Set<String> = [
+    package static let blockTags: Set<String> = [
         "p", "div", "pre", "blockquote", "ul", "ol", "li", "dl", "dt", "dd", "table", "thead", "tbody", "tfoot",
         "tr", "th", "td", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "header", "footer", "figure",
         "figcaption", "center", "picture"
     ]
 
-    static func tokens(_ html: String) -> [Token] {
+    package static func tokens(_ html: String) -> [Token] {
         var tokens: [Token] = []
         var text = ""
         var index = html.startIndex
@@ -583,7 +603,7 @@ enum MarkdownHTML {
         return nil
     }
 
-    static func decode(_ text: String) -> String {
+    package static func decode(_ text: String) -> String {
         guard text.contains("&") else { return text }
         var result = ""
         var index = text.startIndex

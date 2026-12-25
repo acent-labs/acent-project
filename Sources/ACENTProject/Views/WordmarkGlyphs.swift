@@ -1,3 +1,4 @@
+import ACENTProjectCore
 // 자동 생성 파일: scripts/brand/build_brand_assets.py 로 다시 만든다. 직접 고치지 않는다.
 // 원본: Resources/Brand/wordmark/acent-project-light.svg
 import CoreGraphics

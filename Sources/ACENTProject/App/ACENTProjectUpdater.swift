@@ -1,3 +1,4 @@
+import ACENTProjectCore
 #if ACENT_PROJECT_UPDATER
 import Combine
 import Sparkle

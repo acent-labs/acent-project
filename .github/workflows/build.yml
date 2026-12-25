@@ -17,6 +17,8 @@ jobs:
         run: swift --version
       - name: Test
         run: swift test
+      - name: Build shared core for iOS Simulator
+        run: xcodebuild -scheme ACENTProjectCore -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios-core build CODE_SIGNING_ALLOWED=NO
       - name: Test update policy and feed structure offline
         run: bash scripts/test-update.sh
       - name: Test signing keychain with temporary credentials

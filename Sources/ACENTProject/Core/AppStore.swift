@@ -1,8 +1,12 @@
 import Foundation
 import Observation
+#if os(macOS)
 import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 
-enum AppSection: Hashable {
+package enum AppSection: Hashable {
     case home
     case dashboard
     case issues
@@ -10,7 +14,7 @@ enum AppSection: Hashable {
     case project(String)
 }
 
-enum AuthState: Equatable {
+package enum AuthState: Equatable {
     case checking
     case missing(String)
     /// 저장된 로그인은 있지만 GitHub에 닿지 못했다(네트워크·5xx·타임아웃).
@@ -19,14 +23,14 @@ enum AuthState: Equatable {
     case ready
 }
 
-enum SignInState: Equatable {
+package enum SignInState: Equatable {
     case idle
     case requesting
     case waiting(GitHubDeviceFlow.Prompt)
     case verifying
     case failed(String)
 
-    var busy: Bool {
+    package var busy: Bool {
         switch self {
         case .requesting, .waiting, .verifying: return true
         case .idle, .failed: return false
@@ -36,28 +40,28 @@ enum SignInState: Equatable {
 
 @MainActor
 @Observable
-final class AppStore {
+package final class AppStore {
     // 화면 이동
-    var section: AppSection? = .home {
+    package var section: AppSection? = .home {
         didSet {
             if section == .issues, oldValue != .issues { issueOrigin = oldValue ?? .dashboard }
         }
     }
-    private(set) var issueOrigin: AppSection = .dashboard
-    private(set) var issues: IssueWorkspace?
-    private(set) var workflows: WorkflowActions?
-    private(set) var pendingApprovals: [PendingApproval] = []
-    private(set) var pendingApprovalError: String?
-    var pull: PullWorkspace?
+    package private(set) var issueOrigin: AppSection = .dashboard
+    package private(set) var issues: IssueWorkspace?
+    package private(set) var workflows: WorkflowActions?
+    package private(set) var pendingApprovals: [PendingApproval] = []
+    package private(set) var pendingApprovalError: String?
+    package var pull: PullWorkspace?
     /// 프로젝트 카드에서 연 PR이면 상세 옆에서 프로젝트 필드를 편집한다.
-    var pullProject: FollowRef?
-    var projectIssue: ProjectIssueSession?
+    package var pullProject: FollowRef?
+    package var projectIssue: ProjectIssueSession?
     private var queuedPull: PullTarget?
     private var queuedPullProject: FollowRef?
-    private(set) var pullRevision = 0
+    package private(set) var pullRevision = 0
 
     /// 보드·표·간트 카드. 이슈·PR은 상세를 바로 열고, 초안은 속성 시트를 연다.
-    func openProjectItem(_ ref: FollowRef) {
+    package func openProjectItem(_ ref: FollowRef) {
         switch ProjectCardOpen.destination(ref.item.work) {
         case .issue(let issueID):
             presentProjectIssue(ref, issueID: issueID)
@@ -68,7 +72,7 @@ final class AppStore {
         }
     }
 
-    func openPull(_ work: Work, repository: String? = nil, project: FollowRef? = nil) {
+    package func openPull(_ work: Work, repository: String? = nil, project: FollowRef? = nil) {
         guard work.kind == .pr, let repo = work.repo ?? repository, let number = work.number else { return }
         let target = PullTarget(id: work.id, repo: repo, number: number)
         if openItem != nil {
@@ -80,7 +84,7 @@ final class AppStore {
         }
     }
 
-    func itemDismissed() {
+    package func itemDismissed() {
         if let target = queuedPull {
             queuedPull = nil
             let project = queuedPullProject
@@ -89,11 +93,11 @@ final class AppStore {
         }
     }
 
-    func pullDismissed() {
+    package func pullDismissed() {
         pullProject = nil
     }
 
-    func closeProjectIssue() {
+    package func closeProjectIssue() {
         projectIssue?.desk.invalidate()
         projectIssue = nil
     }
@@ -122,7 +126,7 @@ final class AppStore {
         }
     }
 
-    func openIssues(repo: String, issueID: String? = nil, showRelations: Bool = false) {
+    package func openIssues(repo: String, issueID: String? = nil, showRelations: Bool = false) {
         guard let issues else { return }
         issues.filter = IssueFilter(repo: repo)
         issues.closeDetail()
@@ -131,18 +135,18 @@ final class AppStore {
     }
 
     /// 프로젝트별로 마지막으로 본 보기(보드·표·간트·인사이트)를 기억한다.
-    var projectModes: [String: ProjectMode] = [:]
+    package var projectModes: [String: ProjectMode] = [:]
 
-    func openProject(_ id: String, mode: ProjectMode) {
+    package func openProject(_ id: String, mode: ProjectMode) {
         let change = ProjectOpen.apply(id: id, mode: mode, to: .init(section: section, modes: projectModes))
         if change.modeChanged { projectModes[id] = mode }
         if change.sectionChanged { section = .project(id) }
     }
 
     /// 저장소 메뉴에서 [새 이슈 만들기]를 눌렀을 때 이슈 화면이 새 이슈 창을 연다.
-    var pendingNewIssueRepo: String?
+    package var pendingNewIssueRepo: String?
 
-    func requestNewIssue(repo: String) {
+    package func requestNewIssue(repo: String) {
         guard let issues else { return }
         issues.newRepository = repo
         section = .issues
@@ -151,9 +155,9 @@ final class AppStore {
 
     /// 사이드바 [새 항목 추가]가 프로젝트 화면에서 기존 새 이슈 창을 연다.
     /// 프로젝트 초안 작성 UI는 아직 없고, 만든 이슈는 GitHub 프로젝트에 자동으로 들어가지 않는다.
-    var pendingNewProjectItem: String?
+    package var pendingNewProjectItem: String?
 
-    func requestNewProjectItem(_ id: String) {
+    package func requestNewProjectItem(_ id: String) {
         guard canAddProjectItem else { return }
         if case .project(let current) = section, current == id {
             // 이미 그 프로젝트를 보고 있으면 보기와 화면을 다시 쓰지 않는다.
@@ -167,11 +171,11 @@ final class AppStore {
         pendingNewProjectItem = id
     }
 
-    var canAddProjectItem: Bool {
+    package var canAddProjectItem: Bool {
         auth == .ready && issues != nil && (repos ?? []).contains { $0.canCreateIssue && !$0.isArchived }
     }
 
-    var addProjectItemHelp: String? {
+    package var addProjectItemHelp: String? {
         if auth != .ready { return L10n.t("GitHub에 연결된 뒤에 항목을 추가할 수 있습니다.") }
         if issues == nil { return L10n.t("이슈 화면을 준비한 뒤에 항목을 추가할 수 있습니다.") }
         if !(repos ?? []).contains(where: { $0.canCreateIssue && !$0.isArchived }) {
@@ -180,7 +184,7 @@ final class AppStore {
         return nil
     }
 
-    func preferredNewIssueRepo(for projectID: String) -> String {
+    package func preferredNewIssueRepo(for projectID: String) -> String {
         let linked = displayedProject(projectID)?.repos
             ?? projects?.first { $0.id == projectID }?.repos
             ?? []
@@ -191,64 +195,64 @@ final class AppStore {
         return writable.first?.nwo ?? ""
     }
 
-    func refreshProject(_ id: String) async {
+    package func refreshProject(_ id: String) async {
         guard auth == .ready else { return }
         _ = await loadProject(id, force: true)
     }
 
-    var canRefreshProject: Bool { auth == .ready }
+    package var canRefreshProject: Bool { auth == .ready }
 
-    var refreshProjectHelp: String? {
+    package var refreshProjectHelp: String? {
         auth == .ready ? nil : L10n.t("GitHub에 연결된 뒤에 새로고침할 수 있습니다.")
     }
 
-    var selectedRepo: String?
-    var openItem: FollowRef?
-    var commandPalettePresented = false
-    var commandPaletteQuery = ""
+    package var selectedRepo: String?
+    package var openItem: FollowRef?
+    package var commandPalettePresented = false
+    package var commandPaletteQuery = ""
 
     // 인증
-    var auth: AuthState = .checking
-    var authLabel = ""
-    var scopes: [String]?
-    var login = ""
-    var displayName: String?
-    var avatarURL: URL?
-    var organizationFilter: OrganizationFilter = .all
-    var orgs: [OrgNode] = []
+    package var auth: AuthState = .checking
+    package var authLabel = ""
+    package var scopes: [String]?
+    package var login = ""
+    package var displayName: String?
+    package var avatarURL: URL?
+    package var organizationFilter: OrganizationFilter = .all
+    package var orgs: [OrgNode] = []
     /// 사이드바 프로젝트 순서. 계정별 UserDefaults에 저장한다.
-    private(set) var sidebarProjectOrder: [String] = []
+    package private(set) var sidebarProjectOrder: [String] = []
     /// 사이드바에서 숨긴 프로젝트 ID. 계정별 UserDefaults에 저장한다.
-    private(set) var hiddenSidebarProjectIDs: [String] = []
+    package private(set) var hiddenSidebarProjectIDs: [String] = []
     /// 숨긴 프로젝트를 사이드바에 잠시 다시 보여 준다. 앱을 다시 열면 꺼진다.
-    var showHiddenSidebarProjects = false
+    package var showHiddenSidebarProjects = false
 
     // 데이터
-    var repos: [Repo]?
-    var reposError: String?
-    private(set) var repoNotices: [String] = []
-    var dash: Dashboard?
-    var dashError: String?
-    var projects: [ProjectSummary]?
-    var projectsError: String?
-    var projectMessages: [String] = []
-    var referenceWarnings: [LoadWarning] = []
-    private(set) var ignoredWarningOrganizations: Set<String> = []
+    package var repos: [Repo]?
+    package var reposError: String?
+    package private(set) var repoNotices: [String] = []
+    package var dash: Dashboard?
+    package var dashError: String?
+    package var projects: [ProjectSummary]?
+    package var projectsError: String?
+    package var projectMessages: [String] = []
+    package var referenceWarnings: [LoadWarning] = []
+    package private(set) var ignoredWarningOrganizations: Set<String> = []
     private var restrictionMessages: [String] = []
-    var projectCache: [String: Project] = [:]
-    var projectErrors: [String: String] = [:]
+    package var projectCache: [String: Project] = [:]
+    package var projectErrors: [String: String] = [:]
     @ObservationIgnored private var projectLoads: [String: UUID] = [:]
     private var pendingField: [String: (card: StatusCard, value: String?, date: Bool)] = [:]
     /// 간트에서 시작·종료를 한꺼번에 바꿀 때 쓰는 낙관적 날짜. 재조회는 한 번만 한다.
     private var pendingDates: [String: (session: UUID, itemID: String, values: [String: String])] = [:]
-    private(set) var statusErrors: [String: String] = [:]
-    var warnings: [String] = []
-    var isRefreshing = false
-    var lastRefresh: Date?
-    var snapshots: [String: [Snapshot]]
+    package private(set) var statusErrors: [String: String] = [:]
+    package var warnings: [String] = []
+    package var isRefreshing = false
+    package var lastRefresh: Date?
+    package var snapshots: [String: [Snapshot]]
     private let snapshotURL: URL
 
-    init(snapshotURL: URL = SnapshotStore.url, authDefaults: UserDefaults = .standard,
+    package init(snapshotURL: URL = SnapshotStore.url, authDefaults: UserDefaults = .standard,
          githubLogin: GitHubLogin? = GitHubLogin.configured(), deviceClipboard: DeviceCodeClipboard? = nil) {
         self.snapshotURL = snapshotURL
         self.authDefaults = authDefaults
@@ -262,8 +266,8 @@ final class AppStore {
     // 사용자 설정 (이 Mac 에만 저장)
     private let authDefaults: UserDefaults
     private let githubLogin: GitHubLogin?
-    private(set) var authSource: AuthSource
-    private(set) var signIn: SignInState = .idle {
+    package private(set) var authSource: AuthSource
+    package private(set) var signIn: SignInState = .idle {
         didSet {
             if case .waiting = oldValue {
                 copyNoticeTask?.cancel()
@@ -272,11 +276,11 @@ final class AppStore {
             }
         }
     }
-    private(set) var deviceCodeCopied: Bool?
+    package private(set) var deviceCodeCopied: Bool?
     @ObservationIgnored private var deviceClipboard: DeviceCodeClipboard?
     @ObservationIgnored private var copyNoticeTask: Task<Void, Never>?
-    var canSignInWithGitHub: Bool { githubLogin != nil }
-    var canRetryConnection: Bool {
+    package var canSignInWithGitHub: Bool { githubLogin != nil }
+    package var canRetryConnection: Bool {
         guard case .missing(let reason) = auth, !reason.isEmpty else { return false }
         return authSource != .github || canSignInWithGitHub
     }
@@ -285,21 +289,21 @@ final class AppStore {
     @ObservationIgnored private var attempt = UUID()
 
     // 연결 띠 (#91): 쓰는 중 토큰 거부·키체인 저장 실패 알림과 연결 안 됨 자동 재시도
-    private(set) var authNotices: Set<AuthEvent> = []
-    private(set) var reconnectAt: Date?
-    private(set) var reconnecting = false
+    package private(set) var authNotices: Set<AuthEvent> = []
+    package private(set) var reconnectAt: Date?
+    package private(set) var reconnecting = false
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectAttempts = 0
-    @ObservationIgnored var reconnectSleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    @ObservationIgnored package var reconnectSleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
     /// 5초부터 두 배씩 늘려 최대 1분마다 다시 연결한다.
-    nonisolated static func reconnectDelay(after attempts: Int) -> Duration {
+    package nonisolated static func reconnectDelay(after attempts: Int) -> Duration {
         .seconds(min(60, 5 << min(max(attempts, 0), 4)))
     }
 
     /// 로그인 화면으로 가야 하는 실패인지. 토큰 거부(401, 갱신·재확인 뒤에도 401)와
     /// 로그인 자체가 불가능한 경우(키체인·빌드 설정)만 해당하고, 나머지는 기다리면 풀리는 연결 문제로 본다.
-    nonisolated static func rejectsToken(_ error: Error) -> Bool {
+    package nonisolated static func rejectsToken(_ error: Error) -> Bool {
         if let login = error as? GitHubLoginError {
             switch login {
             case .signInAgain, .keychain, .notConfigured, .disabled, .denied, .expired: return true
@@ -312,23 +316,23 @@ final class AppStore {
 
     /// 같은 계정으로 다시 로그인할 때 되돌릴 화면 (#91).
     private struct Screen {
-        let section: AppSection?
-        let origin: AppSection
-        let repo: String?
-        let issueFilter: IssueFilter?
-        let issueID: String?
-        let pull: PullTarget?
+        package let section: AppSection?
+        package let origin: AppSection
+        package let repo: String?
+        package let issueFilter: IssueFilter?
+        package let issueID: String?
+        package let pull: PullTarget?
     }
 
     private var savedFavorites: Set<String>
-    var favorites: Set<String> {
+    package var favorites: Set<String> {
         guard let rename = home.repositoryRename else { return savedFavorites }
         return Set(savedFavorites.map(rename.resolve))
     }
-    var spanPrefs: [String: String] = (UserDefaults.standard.dictionary(forKey: "spanPrefs") as? [String: String]) ?? [:] {
+    package var spanPrefs: [String: String] = (UserDefaults.standard.dictionary(forKey: "spanPrefs") as? [String: String]) ?? [:] {
         didSet { UserDefaults.standard.set(spanPrefs, forKey: "spanPrefs") }
     }
-    var groupPrefs: [String: String] = (UserDefaults.standard.dictionary(forKey: "groupPrefs") as? [String: String]) ?? [:] {
+    package var groupPrefs: [String: String] = (UserDefaults.standard.dictionary(forKey: "groupPrefs") as? [String: String]) ?? [:] {
         didSet { UserDefaults.standard.set(groupPrefs, forKey: "groupPrefs") }
     }
 
@@ -340,16 +344,16 @@ final class AppStore {
     @ObservationIgnored private var client: GitHubClient?
     @ObservationIgnored private var followupsMemo = MemoizedValue<FollowupsCacheKey, Followups>()
     @ObservationIgnored private var sidebarProjectsMemo = MemoizedValue<SidebarProjectsCacheKey, [ProjectSummary]>()
-    private(set) var home = HomePreferences()
+    package private(set) var home = HomePreferences()
 
     // MARK: 인증
 
-    var hasProjectScope: Bool {
+    package var hasProjectScope: Bool {
         guard let scopes else { return true } // fine-grained 토큰: 헤더가 없어 알 수 없음
         return scopes.contains { $0 == "project" || $0 == "read:project" }
     }
 
-    func connectOnLaunch() async {
+    package func connectOnLaunch() async {
         guard !started else { return }
         started = true
         await connect()
@@ -401,7 +405,7 @@ final class AppStore {
         }
     }
 
-    func dismissAuthNotice(_ event: AuthEvent) {
+    package func dismissAuthNotice(_ event: AuthEvent) {
         authNotices.remove(event)
     }
 
@@ -460,7 +464,7 @@ final class AppStore {
         return await Task.detached { Auth.resolve(source) }.value.map { (GitHubClient(token: $0.token), $0.label) }
     }
 
-    func connect(resolve: ((AuthSource) async -> (GitHubClient, String)?)? = nil) async {
+    package func connect(resolve: ((AuthSource) async -> (GitHubClient, String)?)? = nil) async {
         guard !signIn.busy else { return }
         signIn = .idle
         if authDefaults.bool(forKey: "authSignedOut") {
@@ -528,7 +532,7 @@ final class AppStore {
         }
     }
 
-    func startGitHubLogin() {
+    package func startGitHubLogin() {
         guard !signIn.busy, auth != .checking else { return }
         guard let githubLogin else {
             signIn = .failed(GitHubLoginError.notConfigured.localizedDescription)
@@ -560,7 +564,7 @@ final class AppStore {
         }
     }
 
-    func openGitHubVerification(for prompt: GitHubDeviceFlow.Prompt, open: (URL) -> Void) {
+    package func openGitHubVerification(for prompt: GitHubDeviceFlow.Prompt, open: (URL) -> Void) {
         guard case .waiting(let active) = signIn, active == prompt else { return }
         guard active.expires > Date() else {
             cancelGitHubLogin()
@@ -574,7 +578,7 @@ final class AppStore {
     /// 기기 코드를 클립보드에 복사한다. 일시·민감 표시와 이 Mac 전용으로 복사하고,
     /// 앱을 끝낼 때 지운다. 코드가 표시될 때 자동으로 복사하지는 않는다.
     @discardableResult
-    func copyDeviceCode(_ prompt: GitHubDeviceFlow.Prompt) -> Bool {
+    package func copyDeviceCode(_ prompt: GitHubDeviceFlow.Prompt) -> Bool {
         let clipboard = deviceClipboard ?? DeviceCodeClipboard(board: .general)
         deviceClipboard = clipboard
         copyNoticeTask?.cancel()
@@ -591,7 +595,7 @@ final class AppStore {
 
     /// 이 Mac의 연결을 끊는다. GitHub 로그인은 키체인 토큰을 지우고, PAT는 `deletePATToken`일 때만 지운다.
     /// gh CLI 로그인은 터미널의 로그인을 건드리지 않는다. 계정별 로컬 설정은 그대로 둔다.
-    func logout(deletePATToken: Bool = false) async {
+    package func logout(deletePATToken: Bool = false) async {
         signInTask?.cancel()
         signInTask = nil
         attempt = UUID()
@@ -605,12 +609,12 @@ final class AppStore {
     }
 
     /// 현재 로그인을 지우고 GitHub 웹 로그인으로 다른 계정에 로그인한다.
-    func switchGitHubAccount() async {
+    package func switchGitHubAccount() async {
         await logout(deletePATToken: true)
         startGitHubLogin()
     }
 
-    func cancelGitHubLogin() {
+    package func cancelGitHubLogin() {
         guard let signInTask, signIn != .verifying else { return }
         attempt = UUID()
         signInTask.cancel()
@@ -629,7 +633,7 @@ final class AppStore {
         await activate(client, label: label, who: who, restoring: screen)
     }
 
-    func useAlternative(_ source: AuthSource, newPAT: String? = nil,
+    package func useAlternative(_ source: AuthSource, newPAT: String? = nil,
                         resolveToken: @escaping @Sendable (AuthSource) -> ResolvedToken? = { Auth.resolve($0) },
                         makeClient: (String) -> GitHubClient = { GitHubClient(token: $0) },
                         persist: @escaping @Sendable (String) -> Bool = { Auth.savePAT($0) }) async {
@@ -664,13 +668,13 @@ final class AppStore {
     }
 
     /// 계정이 바뀌면 앞 계정의 데이터와 화면 선택을 모두 비운다.
-    var visibleProjects: [ProjectSummary] {
+    package var visibleProjects: [ProjectSummary] {
         (projects ?? []).filter { OrganizationFilter.matches(organizationFilter, owner: $0.owner) }
     }
 
     /// 조직 필터를 적용한 뒤 저장한 사이드바 순서로 열린 프로젝트를 정렬한다.
     /// 숨긴 프로젝트는 기본으로 빼고, [숨긴 프로젝트 보기]를 켜면 같은 순서에 다시 넣는다.
-    var orderedSidebarProjects: [ProjectSummary] {
+    package var orderedSidebarProjects: [ProjectSummary] {
         let key = SidebarProjectsCacheKey.make(
             projects: projects, filter: organizationFilter, order: sidebarProjectOrder,
             hidden: hiddenSidebarProjectIDs, showHidden: showHiddenSidebarProjects)
@@ -681,18 +685,18 @@ final class AppStore {
         }
     }
 
-    var hiddenSidebarProjects: [ProjectSummary] {
+    package var hiddenSidebarProjects: [ProjectSummary] {
         let hidden = Set(hiddenSidebarProjectIDs)
         return visibleProjects.filter { !$0.closed && hidden.contains($0.id) }
     }
 
-    var hiddenSidebarProjectCount: Int { hiddenSidebarProjects.count }
+    package var hiddenSidebarProjectCount: Int { hiddenSidebarProjects.count }
 
-    func isSidebarProjectHidden(_ id: String) -> Bool {
+    package func isSidebarProjectHidden(_ id: String) -> Bool {
         hiddenSidebarProjectIDs.contains(id)
     }
 
-    func moveSidebarProject(id: String, onto destinationID: String) {
+    package func moveSidebarProject(id: String, onto destinationID: String) {
         let visible = orderedSidebarProjects.map(\.id)
         guard let from = visible.firstIndex(of: id), let to = visible.firstIndex(of: destinationID) else { return }
         let reordered = SidebarOrder.move(visible, from: from, to: to)
@@ -702,7 +706,7 @@ final class AppStore {
         saveSidebarProjectOrder()
     }
 
-    func moveSidebarProject(id: String, by delta: Int) {
+    package func moveSidebarProject(id: String, by delta: Int) {
         let visible = orderedSidebarProjects.map(\.id)
         guard let from = visible.firstIndex(of: id) else { return }
         let to = from + delta
@@ -710,25 +714,25 @@ final class AppStore {
         moveSidebarProject(id: id, onto: visible[to])
     }
 
-    func hideSidebarProject(_ id: String) {
+    package func hideSidebarProject(_ id: String) {
         guard !hiddenSidebarProjectIDs.contains(id) else { return }
         hiddenSidebarProjectIDs.append(id)
         saveHiddenSidebarProjects()
     }
 
-    func unhideSidebarProject(_ id: String) {
+    package func unhideSidebarProject(_ id: String) {
         hiddenSidebarProjectIDs.removeAll { $0 == id }
         if hiddenSidebarProjectIDs.isEmpty { showHiddenSidebarProjects = false }
         saveHiddenSidebarProjects()
     }
 
-    func unhideAllSidebarProjects() {
+    package func unhideAllSidebarProjects() {
         hiddenSidebarProjectIDs = []
         showHiddenSidebarProjects = false
         saveHiddenSidebarProjects()
     }
 
-    func reconcileSidebarProjectOrder() {
+    package func reconcileSidebarProjectOrder() {
         guard let projects else { return }
         let closed = Set(projects.filter(\.closed).map(\.id))
         let openIDs = projects.filter { !$0.closed }.map(\.id)
@@ -754,7 +758,7 @@ final class AppStore {
         SidebarHiddenStore.saveProjects(hiddenSidebarProjectIDs, account: login, defaults: authDefaults)
     }
 
-    var visibleRepos: [Repo] {
+    package var visibleRepos: [Repo] {
         (repos ?? []).filter { OrganizationFilter.matches(organizationFilter, owner: $0.owner) }
     }
 
@@ -774,7 +778,7 @@ final class AppStore {
         }
     }
 
-    func selectOrganization(_ filter: OrganizationFilter) {
+    package func selectOrganization(_ filter: OrganizationFilter) {
         guard filter != organizationFilter else { return }
         organizationFilter = filter
         saveOrganizationFilter()
@@ -823,7 +827,7 @@ final class AppStore {
 
     // MARK: 명령 팔레트 (#129)
 
-    var commandPaletteItems: [CommandPaletteItem] {
+    package var commandPaletteItems: [CommandPaletteItem] {
         var works: [Work] = []
         if let dash {
             works += dash.review.items + dash.mine.items + dash.assigned.items
@@ -841,7 +845,7 @@ final class AppStore {
         )
     }
 
-    var commandPaletteResults: [CommandPaletteItem] {
+    package var commandPaletteResults: [CommandPaletteItem] {
         CommandPalette.results(
             items: commandPaletteItems,
             query: commandPaletteQuery,
@@ -849,7 +853,7 @@ final class AppStore {
         )
     }
 
-    func toggleCommandPalette() {
+    package func toggleCommandPalette() {
         if commandPalettePresented {
             dismissCommandPalette()
         } else {
@@ -857,17 +861,17 @@ final class AppStore {
         }
     }
 
-    func presentCommandPalette() {
+    package func presentCommandPalette() {
         commandPaletteQuery = ""
         commandPalettePresented = true
     }
 
-    func dismissCommandPalette() {
+    package func dismissCommandPalette() {
         commandPalettePresented = false
         commandPaletteQuery = ""
     }
 
-    func openCommandPaletteItem(_ item: CommandPaletteItem) {
+    package func openCommandPaletteItem(_ item: CommandPaletteItem) {
         dismissCommandPalette()
         closePresentedItemsForPalette()
         if let ref = item.followRef {
@@ -903,7 +907,7 @@ final class AppStore {
 
     // MARK: 참고용 경고
 
-    var githubClientID: String? {
+    package var githubClientID: String? {
         Bundle.main.object(forInfoDictionaryKey: "GitDeskGitHubClientID") as? String
     }
 
@@ -939,19 +943,19 @@ final class AppStore {
         referenceWarnings = LoadWarning.make(from: restrictionMessages, ignoredOrganizations: ignoredWarningOrganizations)
     }
 
-    func ignoreOrganization(_ name: String) {
+    package func ignoreOrganization(_ name: String) {
         ignoredWarningOrganizations.insert(name)
         saveIgnoredWarningOrganizations()
         refreshReferenceWarnings()
     }
 
-    func restoreIgnoredOrganization(_ name: String) {
+    package func restoreIgnoredOrganization(_ name: String) {
         ignoredWarningOrganizations.remove(name)
         saveIgnoredWarningOrganizations()
         refreshReferenceWarnings()
     }
 
-    func restoreIgnoredOrganizations() {
+    package func restoreIgnoredOrganizations() {
         ignoredWarningOrganizations = []
         saveIgnoredWarningOrganizations()
         refreshReferenceWarnings()
@@ -959,7 +963,7 @@ final class AppStore {
 
     // MARK: 불러오기
 
-    func refreshAll() async {
+    package func refreshAll() async {
         guard let c = client, !isRefreshing else { return }
         isRefreshing = true
         let id = connectionID
@@ -1176,7 +1180,7 @@ final class AppStore {
     }
 
     @discardableResult
-    func loadProject(_ id: String, force: Bool = false) async -> Project? {
+    package func loadProject(_ id: String, force: Bool = false) async -> Project? {
         if pendingField[id] != nil || pendingDates[id] != nil || projectLoads[id] != nil { return projectCache[id] }
         if !force, let p = projectCache[id] { return p }
         return await reloadProject(id)
@@ -1248,18 +1252,18 @@ final class AppStore {
         }
     }
 
-    func canEditFields(_ project: Project) -> Bool {
+    package func canEditFields(_ project: Project) -> Bool {
         auth == .ready && !project.closed && !project.cardAccess.isPartial && project.viewerCanUpdate &&
             (scopes?.contains("project") ?? true)
     }
 
-    func canEditStatus(_ project: Project) -> Bool {
+    package func canEditStatus(_ project: Project) -> Bool {
         canEditFields(project) && project.explicitStatus != nil
     }
 
-    func isSavingStatus(_ id: String) -> Bool { pendingField[id] != nil || pendingDates[id] != nil }
+    package func isSavingStatus(_ id: String) -> Bool { pendingField[id] != nil || pendingDates[id] != nil }
 
-    func displayedProject(_ id: String) -> Project? {
+    package func displayedProject(_ id: String) -> Project? {
         guard var project = projectCache[id] else { return nil }
         if let pending = pendingField[id],
            let index = project.items.firstIndex(where: { $0.id == pending.card.itemID }) {
@@ -1275,12 +1279,12 @@ final class AppStore {
         return project
     }
 
-    func statusCard(_ project: Project, _ item: PItem) -> StatusCard? {
+    package func statusCard(_ project: Project, _ item: PItem) -> StatusCard? {
         guard let status = project.explicitStatus else { return nil }
         return fieldTarget(project, item, status)
     }
 
-    func fieldTarget(_ project: Project, _ item: PItem, _ field: PField) -> StatusCard? {
+    package func fieldTarget(_ project: Project, _ item: PItem, _ field: PField) -> StatusCard? {
         guard canEditFields(project), !isSavingStatus(project.id), projectErrors[project.id] == nil,
               item.work.kind != .hidden, project.field(field.id) == field,
               field.id == project.explicitStatus?.id || field.id == project.priorityField?.id || field.dataType == "DATE"
@@ -1290,17 +1294,17 @@ final class AppStore {
                           fieldID: field.id, original: value)
     }
 
-    func changeStatus(_ card: StatusCard, to option: String) async {
+    package func changeStatus(_ card: StatusCard, to option: String) async {
         guard projectCache[card.projectID]?.explicitStatus?.id == card.fieldID else { return }
         await changeField(card, to: option)
     }
 
-    func changeField(_ card: StatusCard, to value: String) async {
+    package func changeField(_ card: StatusCard, to value: String) async {
         await writeField(card, value: value)
     }
 
     /// Status·우선순위 값을 비운다. 보드 "미지정" 열에 놓을 때 쓴다.
-    func clearField(_ card: StatusCard) async {
+    package func clearField(_ card: StatusCard) async {
         await writeField(card, value: nil)
     }
 
@@ -1354,7 +1358,7 @@ final class AppStore {
     }
 
     /// 간트 드래그: 시작·종료 날짜를 차례로 저장하고 GitHub는 한 번만 다시 읽는다.
-    func changeDates(_ project: Project, item: PItem, writes: [GanttDateWrite]) async {
+    package func changeDates(_ project: Project, item: PItem, writes: [GanttDateWrite]) async {
         let id = project.id
         guard let client, !writes.isEmpty, canEditFields(project), !isSavingStatus(id),
               projectErrors[id] == nil, item.work.kind != .hidden,
@@ -1415,7 +1419,7 @@ final class AppStore {
         }
     }
 
-    func loadRepoWork(_ nwo: String) async throws -> RepoWork {
+    package func loadRepoWork(_ nwo: String) async throws -> RepoWork {
         guard let c = client else { throw GitHubError.graphQL(L10n.t("연결되지 않았습니다")) }
         let connection = connectionID
         let parts = nwo.split(separator: "/").map(String.init)
@@ -1433,7 +1437,7 @@ final class AppStore {
                         issueTotal: r.issues.totalCount ?? 0)
     }
 
-    func loadPendingApprovals(_ connection: UUID? = nil) async {
+    package func loadPendingApprovals(_ connection: UUID? = nil) async {
         guard let client else { return }
         let id = connection ?? connectionID
         var items: [PendingApproval] = []
@@ -1454,7 +1458,7 @@ final class AppStore {
         pendingApprovalError = items.isEmpty ? problem : nil
     }
 
-    func reviewPendingApproval(_ item: PendingApproval, approve: Bool, comment: String) async throws {
+    package func reviewPendingApproval(_ item: PendingApproval, approve: Bool, comment: String) async throws {
         guard let client else { throw GitHubError.graphQL(L10n.t("연결되지 않았습니다")) }
         do {
             try await client.reviewDeployments(
@@ -1468,7 +1472,7 @@ final class AppStore {
         await loadPendingApprovals()
     }
 
-    func loadRuns(_ nwo: String) async throws -> [RunNode] {
+    package func loadRuns(_ nwo: String) async throws -> [RunNode] {
         guard let c = client else { throw GitHubError.graphQL(L10n.t("연결되지 않았습니다")) }
         let connection = connectionID
         let r: RunsResponse = try await c.get("repos/\(nwo)/actions/runs?per_page=20")
@@ -1480,19 +1484,19 @@ final class AppStore {
 
     // MARK: 파생 값
 
-    func spanConfig(_ p: Project) -> SpanConfig? { p.spanConfig(spanPrefs[p.id]) }
+    package func spanConfig(_ p: Project) -> SpanConfig? { p.spanConfig(spanPrefs[p.id]) }
 
-    func groupField(_ p: Project) -> PField? {
+    package func groupField(_ p: Project) -> PField? {
         p.singleFields.first { $0.id == groupPrefs[p.id] } ?? p.statusField
     }
 
-    var followups: Followups {
+    package var followups: Followups {
         let key = FollowupsCacheKey.make(projects: projects, cache: projectCache, errors: projectErrors, spanPrefs: spanPrefs)
         return followupsMemo.value(for: key) { computeFollowups() }
     }
 
     /// 사이드바 현황 배지. 팔로업 전체를 다시 그리지 않고 늦은 항목 수만 쓴다.
-    var sidebarHotCount: Int {
+    package var sidebarHotCount: Int {
         (dash?.review.count ?? 0) + failingRepos.count + followups.late.count
     }
 
@@ -1518,14 +1522,14 @@ final class AppStore {
         return f
     }
 
-    var projectsWarming: Bool {
+    package var projectsWarming: Bool {
         guard let projects else { return true }
         return projects.filter { !$0.closed }.contains { projectCache[$0.id] == nil && projectErrors[$0.id] == nil }
     }
 
-    var failingRepos: [Repo] { (repos ?? []).filter { !$0.isArchived && $0.ciFailing } }
+    package var failingRepos: [Repo] { (repos ?? []).filter { !$0.isArchived && $0.ciFailing } }
 
-    func toggleFavorite(_ nwo: String) {
+    package func toggleFavorite(_ nwo: String) {
         let rename = home.repositoryRename
         let current = rename?.resolve(nwo) ?? nwo
         if favorites.contains(current) {
@@ -1536,13 +1540,22 @@ final class AppStore {
         authDefaults.set(Array(savedFavorites).sorted(), forKey: "favorites")
     }
 
-    func open(_ url: URL?) {
-        if let url { NSWorkspace.shared.open(url) }
+    package func open(_ url: URL?) {
+        guard let url else { return }
+        #if os(macOS)
+        NSWorkspace.shared.open(url)
+        #elseif os(iOS)
+        UIApplication.shared.open(url)
+        #endif
     }
 
-    func copy(_ s: String) {
+    package func copy(_ s: String) {
+        #if os(macOS)
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(s, forType: .string)
+        #elseif os(iOS)
+        UIPasteboard.general.string = s
+        #endif
     }
 
     // MARK: 스냅샷
@@ -1563,19 +1576,19 @@ final class AppStore {
 }
 
 /// ~/Library/Application Support/GitDesk/snapshots.json
-enum SnapshotStore {
-    static var url: URL {
+package enum SnapshotStore {
+    package static var url: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support")
         return base.appendingPathComponent("GitDesk/snapshots.json")
     }
 
-    static func load(from url: URL) -> [String: [Snapshot]] {
+    package static func load(from url: URL) -> [String: [Snapshot]] {
         guard let data = try? Data(contentsOf: url) else { return [:] }
         return (try? JSONDecoder().decode([String: [Snapshot]].self, from: data)) ?? [:]
     }
 
-    static func save(_ s: [String: [Snapshot]], to url: URL) {
+    package static func save(_ s: [String: [Snapshot]], to url: URL) {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(s) { try? data.write(to: url, options: .atomic) }
     }

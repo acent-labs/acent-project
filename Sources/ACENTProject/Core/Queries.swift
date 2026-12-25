@@ -1,7 +1,7 @@
 import Foundation
 
-enum Q {
-    static let viewer = """
+package enum Q {
+    package static let viewer = """
     query { viewer { id login organizations(first: 100) { nodes { id login } } } }
     """
 
@@ -17,7 +17,7 @@ enum Q {
     }
     """
 
-    static let viewerRepos = """
+    package static let viewerRepos = """
     query($after: String) {
       viewer {
         repositories(first: 100, after: $after, ownerAffiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], orderBy: {field: PUSHED_AT, direction: DESC}) {
@@ -28,7 +28,7 @@ enum Q {
     }
     """ + repoFragment
 
-    static let orgRepos = """
+    package static let orgRepos = """
     query($o: String!, $after: String) {
       organization(login: $o) {
         repositories(first: 100, after: $after, orderBy: {field: PUSHED_AT, direction: DESC}) {
@@ -46,7 +46,7 @@ enum Q {
     }
     """
 
-    static let dashboard = """
+    package static let dashboard = """
     query($a: String!, $b: String!, $c: String!) {
       review: search(query: $a, type: ISSUE, first: 100) { pageInfo { hasNextPage endCursor } issueCount \(searchNodes) }
       mine: search(query: $b, type: ISSUE, first: 100) { pageInfo { hasNextPage endCursor } issueCount \(searchNodes) }
@@ -54,7 +54,7 @@ enum Q {
     }
     """
 
-    static let moreSearch = """
+    package static let moreSearch = """
     query($query: String!, $after: String!) {
       search(query: $query, type: ISSUE, first: 100, after: $after) {
         pageInfo { hasNextPage endCursor } issueCount \(searchNodes)
@@ -62,7 +62,7 @@ enum Q {
     }
     """
 
-    static let repoWork = """
+    package static let repoWork = """
     query($o: String!, $n: String!) {
       repository(owner: $o, name: $n) {
         issues(first: 30, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) {
@@ -85,7 +85,7 @@ enum Q {
     }
     """
 
-    static let projects = """
+    package static let projects = """
     query($after: String, $orgAfter: String) {
       viewer {
         projectsV2(first: 50, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
@@ -103,7 +103,7 @@ enum Q {
     }
     """ + projectFragment
 
-    static let orgProjects = """
+    package static let orgProjects = """
     query($login: String!) {
       organization(login: $login) {
         id login
@@ -114,7 +114,7 @@ enum Q {
     }
     """ + projectFragment
 
-    static let moreOrgProjects = """
+    package static let moreOrgProjects = """
     query($id: ID!, $after: String!) {
       node(id: $id) {
         ... on Organization {
@@ -126,19 +126,19 @@ enum Q {
     }
     """ + projectFragment
 
-    static let updateStatus = """
+    package static let updateStatus = """
     mutation UpdateStatus($input: UpdateProjectV2ItemFieldValueInput!) {
       updateProjectV2ItemFieldValue(input: $input) { projectV2Item { id } }
     }
     """
 
-    static let clearField = """
+    package static let clearField = """
     mutation ClearField($input: ClearProjectV2ItemFieldValueInput!) {
       clearProjectV2ItemFieldValue(input: $input) { projectV2Item { id } }
     }
     """
 
-    static let projectDetail = """
+    package static let projectDetail = """
     query($id: ID!, $after: String) {
       node(id: $id) {
         ... on ProjectV2 {

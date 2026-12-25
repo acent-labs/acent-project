@@ -1,3 +1,4 @@
+import ACENTProjectCore
 import SwiftUI
 
 struct DeskSegments<Value: Hashable>: View {

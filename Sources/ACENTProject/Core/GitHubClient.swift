@@ -1,35 +1,35 @@
 import Foundation
 import os
 
-enum AppIdentity {
-    static let name = "ACENT Project"
-    static let executable = "ACENTProject"
-    static let legacyGitHubAppName = "ACENT Git Desk"
+package enum AppIdentity {
+    package static let name = "ACENT Project"
+    package static let executable = "ACENTProject"
+    package static let legacyGitHubAppName = "ACENT Git Desk"
 
-    static func registrationName(_ configured: String?) -> String {
+    package static func registrationName(_ configured: String?) -> String {
         configured == name ? name : legacyGitHubAppName
     }
 
-    static let githubAppName = registrationName(Bundle.main.object(forInfoDictionaryKey: "ACENTProjectGitHubAppName") as? String)
+    package static let githubAppName = registrationName(Bundle.main.object(forInfoDictionaryKey: "ACENTProjectGitHubAppName") as? String)
 }
 
-enum AppVersion {
-    static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.1"
-    static let commit = shortCommit(Bundle.main.object(forInfoDictionaryKey: "GitDeskSourceCommit") as? String)
+package enum AppVersion {
+    package static let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.1"
+    package static let commit = shortCommit(Bundle.main.object(forInfoDictionaryKey: "GitDeskSourceCommit") as? String)
 
-    static func shortCommit(_ value: String?) -> String? {
+    package static func shortCommit(_ value: String?) -> String? {
         guard let value, value.count >= 7, value.allSatisfy(\.isHexDigit) else { return nil }
         return String(value.prefix(7))
     }
 }
 
-enum GitHubError: LocalizedError {
+package enum GitHubError: LocalizedError {
     case http(Int, String)
     case graphQL(String)
     case decoding(String)
     case rateLimited(Date?)
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case .http(401, _):
             return L10n.t("GitHub가 토큰을 거부했습니다. 터미널에서 gh auth login 을 다시 하거나 설정에서 새 토큰을 넣어 주세요.")
@@ -45,21 +45,33 @@ enum GitHubError: LocalizedError {
         }
     }
 
-    var isScopeProblem: Bool {
+    package var isScopeProblem: Bool {
         let m = (errorDescription ?? "").lowercased()
         return m.contains("scope") || m.contains("read:project") || m.contains("insufficient")
     }
 }
 
-struct WhoAmI {
-    let login: String
-    let name: String?
-    let avatarURL: URL?
+package struct WhoAmI {
+
+    package init(login: String, name: String?, avatarURL: URL?, scopes: [String]?) {
+        self.login = login
+
+        self.name = name
+
+        self.avatarURL = avatarURL
+
+        self.scopes = scopes
+
+    }
+
+    package let login: String
+    package let name: String?
+    package let avatarURL: URL?
     /// classic 토큰과 gh 토큰은 X-OAuth-Scopes 헤더로 스코프를 알려 준다. fine-grained 토큰은 nil.
-    let scopes: [String]?
+    package let scopes: [String]?
 }
 
-struct GitHubClient: Sendable {
+package struct GitHubClient: Sendable {
     private let active: OSAllocatedUnfairLock<Bool>
     private let bearer: @Sendable () async throws -> String
     /// 401을 받은 토큰을 넘긴다. 다른 요청이 이미 갱신했으면 다시 갱신하지 않고 새 토큰으로 재시도한다.
@@ -69,7 +81,7 @@ struct GitHubClient: Sendable {
     /// 토큰 거부가 확정될 때 앱에 알린다 (#91). 기본값은 아무것도 하지 않는다.
     private let report: @Sendable (AuthEvent) -> Void
 
-    init(token: String, transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
+    package init(token: String, transport: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
         try await URLSession.shared.data(for: $0)
     }) {
         self.active = OSAllocatedUnfairLock(initialState: true)
@@ -80,7 +92,7 @@ struct GitHubClient: Sendable {
         self.report = { _ in }
     }
 
-    init(webToken: @escaping @Sendable () async throws -> String,
+    package init(webToken: @escaping @Sendable () async throws -> String,
          refresh: @escaping @Sendable (String) async throws -> Void = { _ in throw GitHubLoginError.signInAgain },
          transport: @escaping GitHubDeviceFlow.Transport) {
         self.active = OSAllocatedUnfairLock(initialState: true)
@@ -103,13 +115,13 @@ struct GitHubClient: Sendable {
     }
 
     /// 인증 사건을 받는 복사본을 만든다. 원본과 연결 상태를 공유한다.
-    func reporting(to handler: @escaping @Sendable (AuthEvent) -> Void) -> GitHubClient {
+    package func reporting(to handler: @escaping @Sendable (AuthEvent) -> Void) -> GitHubClient {
         GitHubClient(self, report: handler)
     }
 
-    static let api = URL(string: "https://api.github.com/")!
+    package static let api = URL(string: "https://api.github.com/")!
 
-    func invalidate() {
+    package func invalidate() {
         active.withLock { $0 = false }
     }
 
@@ -212,7 +224,7 @@ struct GitHubClient: Sendable {
         }
     }
 
-    func whoami() async throws -> WhoAmI {
+    package func whoami() async throws -> WhoAmI {
         let (data, http) = try await send(request("user"))
         struct U: Decodable {
             let login: String
@@ -227,7 +239,7 @@ struct GitHubClient: Sendable {
         return WhoAmI(login: u.login, name: u.name, avatarURL: u.avatarURL, scopes: scopes)
     }
 
-    func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {
+    package func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T {
         var req = request(path)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, _) = try await send(req)
@@ -236,7 +248,7 @@ struct GitHubClient: Sendable {
     }
 
     /// Actions 로그처럼 JSON이 아닌 본문. 리다이렉트는 URLSession이 따라간다.
-    func getText(_ path: String) async throws -> String {
+    package func getText(_ path: String) async throws -> String {
         var req = request(path)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("text/plain", forHTTPHeaderField: "Accept")
@@ -244,11 +256,11 @@ struct GitHubClient: Sendable {
         return String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
     }
 
-    func post(_ path: String, body: Data) async throws {
+    package func post(_ path: String, body: Data) async throws {
         _ = try await send(request(path, method: "POST", body: body))
     }
 
-    func rerunFailedJobs(repo: String, runID: Int) async throws {
+    package func rerunFailedJobs(repo: String, runID: Int) async throws {
         let path = "repos/\(repo)/actions/runs/\(runID)/rerun-failed-jobs"
         let (_, response) = try await send(request(path, method: "POST"))
         guard response.statusCode == 201 else {
@@ -256,7 +268,7 @@ struct GitHubClient: Sendable {
         }
     }
 
-    func getPage<T: Decodable>(_ path: String) async throws -> ([T], Bool) {
+    package func getPage<T: Decodable>(_ path: String) async throws -> ([T], Bool) {
         var req = request(path)
         req.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await send(req)
@@ -265,10 +277,12 @@ struct GitHubClient: Sendable {
         catch { throw GitHubError.decoding(String(describing: error)) }
     }
 
-    func updateField(_ card: StatusCard, value: String, date: Bool) async throws {
+    package func updateField(_ card: StatusCard, value: String, date: Bool) async throws {
         struct Result: Decodable {
             struct Payload: Decodable {
-                struct Item: Decodable { let id: String }
+                struct Item: Decodable {
+                    let id: String
+                }
                 let projectV2Item: Item?
             }
             let updateProjectV2ItemFieldValue: Payload?
@@ -284,10 +298,12 @@ struct GitHubClient: Sendable {
         }
     }
 
-    func clearField(_ card: StatusCard) async throws {
+    package func clearField(_ card: StatusCard) async throws {
         struct Result: Decodable {
             struct Payload: Decodable {
-                struct Item: Decodable { let id: String }
+                struct Item: Decodable {
+                    let id: String
+                }
                 let projectV2Item: Item?
             }
             let clearProjectV2ItemFieldValue: Payload?
@@ -303,18 +319,18 @@ struct GitHubClient: Sendable {
     }
 
     /// GraphQL query. 일부 오류(예: 접근 제한된 조직)는 데이터와 함께 경고로 돌려준다.
-    func graphQL<T: Decodable>(_ query: String, _ variables: [String: Any] = [:], as: T.Type = T.self) async throws -> (T, [String]) {
+    package func graphQL<T: Decodable>(_ query: String, _ variables: [String: Any] = [:], as: T.Type = T.self) async throws -> (T, [String]) {
         let (result, errors) = try await graphQLResult(query, variables, as: T.self)
         return (result, errors.map(\.message))
     }
 
-    func graphQLResult<T: Decodable>(_ query: String, _ variables: [String: Any], as: T.Type = T.self) async throws -> (T, [GQLErrorItem]) {
+    package func graphQLResult<T: Decodable>(_ query: String, _ variables: [String: Any], as: T.Type = T.self) async throws -> (T, [GQLErrorItem]) {
         let env = try await graphQLEnvelope(query, variables, as: T.self)
         guard let d = env.data else { throw GitHubError.graphQL(env.errors?.first?.message ?? L10n.t("GraphQL 응답에 데이터가 없습니다")) }
         return (d, env.errors ?? [])
     }
 
-    func graphQLEnvelope<T: Decodable>(_ query: String, _ variables: [String: Any], as: T.Type) async throws -> GQLEnvelope<T> {
+    package func graphQLEnvelope<T: Decodable>(_ query: String, _ variables: [String: Any], as: T.Type) async throws -> GQLEnvelope<T> {
         let payload: [String: Any] = ["query": query, "variables": variables]
         let body = try JSONSerialization.data(withJSONObject: payload)
         let (data, _) = try await send(request("graphql", method: "POST", body: body))

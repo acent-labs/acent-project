@@ -2,12 +2,12 @@ import Foundation
 import Security
 import os
 
-struct GitHubLoginStorage: Sendable {
-    let read: @Sendable () throws -> GitHubCredential?
-    let write: @Sendable (GitHubCredential) throws -> Void
-    let delete: @Sendable () -> Void
+package struct GitHubLoginStorage: Sendable {
+    package let read: @Sendable () throws -> GitHubCredential?
+    package let write: @Sendable (GitHubCredential) throws -> Void
+    package let delete: @Sendable () -> Void
 
-    init(read: @escaping @Sendable () throws -> GitHubCredential?,
+    package init(read: @escaping @Sendable () throws -> GitHubCredential?,
          write: @escaping @Sendable (GitHubCredential) throws -> Void,
          delete: @escaping @Sendable () -> Void = {}) {
         self.read = read
@@ -15,7 +15,7 @@ struct GitHubLoginStorage: Sendable {
         self.delete = delete
     }
 
-    static func keychain(clientID: String) -> Self {
+    package static func keychain(clientID: String) -> Self {
         @Sendable func query() -> [String: Any] {
             [kSecClass as String: kSecClassGenericPassword,
              kSecAttrService as String: "app.git-desk.mac.github-app",
@@ -60,8 +60,8 @@ struct GitHubLoginStorage: Sendable {
     }
 }
 
-actor GitHubLogin {
-    let flow: GitHubDeviceFlow
+package actor GitHubLogin {
+    package let flow: GitHubDeviceFlow
     private let storage: GitHubLoginStorage
     private var credential: GitHubCredential?
     private var generation = UUID()
@@ -74,19 +74,19 @@ actor GitHubLogin {
     private var nextStorageRetry = Date.distantPast
     private static let storageRetryInterval: TimeInterval = 60
 
-    init(flow: GitHubDeviceFlow, storage: GitHubLoginStorage) {
+    package init(flow: GitHubDeviceFlow, storage: GitHubLoginStorage) {
         self.flow = flow
         self.storage = storage
     }
 
-    static func configured() -> GitHubLogin? {
+    package static func configured() -> GitHubLogin? {
         let id = Bundle.main.object(forInfoDictionaryKey: "GitDeskGitHubClientID") as? String
         guard let flow = GitHubDeviceFlow.configured(id) else { return nil }
         return GitHubLogin(flow: flow, storage: .keychain(clientID: flow.clientID))
     }
 
     /// 이 Mac에 저장한 토큰을 지우고, 이미 만든 클라이언트가 토큰을 쓰지 못하게 세대를 바꾼다.
-    func clear() {
+    package func clear() {
         generation = UUID()
         credential = nil
         refreshTask?.cancel()
@@ -98,7 +98,7 @@ actor GitHubLogin {
     }
 
     /// 키체인 저장 실패처럼 요청 밖에서 생기는 사건을 받을 곳. 토큰 값은 전달하지 않는다.
-    nonisolated func observe(_ handler: (@Sendable (AuthEvent) -> Void)?) {
+    package nonisolated func observe(_ handler: (@Sendable (AuthEvent) -> Void)?) {
         observer.withLock { $0 = handler }
     }
 
@@ -106,7 +106,7 @@ actor GitHubLogin {
         observer.withLock { $0 }?(event)
     }
 
-    func restore() throws -> GitHubClient? {
+    package func restore() throws -> GitHubClient? {
         if credential == nil {
             do {
                 credential = try storage.read()
@@ -126,7 +126,7 @@ actor GitHubLogin {
         return client()
     }
 
-    func verifyAndSave(_ candidate: GitHubCredential) async throws -> (GitHubClient, WhoAmI) {
+    package func verifyAndSave(_ candidate: GitHubCredential) async throws -> (GitHubClient, WhoAmI) {
         let user: WhoAmI
         do {
             user = try await GitHubClient(token: candidate.access, transport: flow.transport).whoami()

@@ -1,13 +1,13 @@
 import Foundation
 
 /// 보드 카드 상단에 보여 줄 이슈·PR 식별 정보 (#128).
-struct BoardCardIdentity: Equatable {
-    var kind: WorkKind
-    var numberLabel: String
-    var repoName: String
-    var draftLabel: String?
+package struct BoardCardIdentity: Equatable {
+    package var kind: WorkKind
+    package var numberLabel: String
+    package var repoName: String
+    package var draftLabel: String?
 
-    init(_ work: Work) {
+    package init(_ work: Work) {
         kind = work.kind
         if work.kind == .hidden {
             numberLabel = ""
@@ -20,9 +20,9 @@ struct BoardCardIdentity: Equatable {
         }
     }
 
-    var showsNumber: Bool { !numberLabel.isEmpty }
+    package var showsNumber: Bool { !numberLabel.isEmpty }
 
-    var accessibilityLabel: String {
+    package var accessibilityLabel: String {
         var parts = [kind.label]
         if showsNumber { parts.append(numberLabel) }
         if !repoName.isEmpty { parts.append(repoName) }

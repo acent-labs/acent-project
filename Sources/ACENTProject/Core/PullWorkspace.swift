@@ -1,12 +1,12 @@
 import Foundation
 import Observation
 
-enum PullAction: Equatable {
+package enum PullAction: Equatable {
     case comment
     case approve
     case merge(MergeMethod)
 
-    func blocked(by pull: PullDetail) -> String? {
+    package func blocked(by pull: PullDetail) -> String? {
         switch self {
         case .comment: return pull.canComment ? nil : L10n.t("이 PR에 댓글을 남길 수 없습니다.")
         case .approve: return pull.approvalBlock
@@ -18,28 +18,28 @@ enum PullAction: Equatable {
 
 @MainActor
 @Observable
-final class PullWorkspace: Identifiable {
-    let target: PullTarget
+package final class PullWorkspace: Identifiable {
+    package let target: PullTarget
     private let client: GitHubClient
     private let onChange: () -> Void
     private var active = true
-    private(set) var detail: PullDetail?
-    private(set) var comments: [IssueComment] = []
-    private(set) var files: [PullFile] = []
-    private(set) var nextPage: Int? = 1
-    private(set) var working = false
-    private(set) var needsRefresh = true
-    private(set) var problem: String?
-    private(set) var notice: String?
-    var draft = ""
+    package private(set) var detail: PullDetail?
+    package private(set) var comments: [IssueComment] = []
+    package private(set) var files: [PullFile] = []
+    package private(set) var nextPage: Int? = 1
+    package private(set) var working = false
+    package private(set) var needsRefresh = true
+    package private(set) var problem: String?
+    package private(set) var notice: String?
+    package var draft = ""
 
-    init(target: PullTarget, client: GitHubClient, onChange: @escaping () -> Void = {}) {
+    package init(target: PullTarget, client: GitHubClient, onChange: @escaping () -> Void = {}) {
         self.target = target
         self.client = client
         self.onChange = onChange
     }
 
-    func invalidate() {
+    package func invalidate() {
         active = false
         draft = ""
         detail = nil
@@ -47,7 +47,7 @@ final class PullWorkspace: Identifiable {
         files = []
     }
 
-    func makeChecks(headSHA: String) -> PullChecksWorkspace {
+    package func makeChecks(headSHA: String) -> PullChecksWorkspace {
         PullChecksWorkspace(target: target, headSHA: headSHA, client: client)
     }
 
@@ -84,7 +84,7 @@ final class PullWorkspace: Identifiable {
         needsRefresh = false
     }
 
-    func refresh() async {
+    package func refresh() async {
         guard active, !working else { return }
         working = true
         problem = nil
@@ -94,7 +94,7 @@ final class PullWorkspace: Identifiable {
         catch { if active, !LoadCancellation.shouldIgnore(error) { problem = error.localizedDescription } }
     }
 
-    func loadFiles() async {
+    package func loadFiles() async {
         guard active, !working, let detail, let page = nextPage else { return }
         working = true
         problem = nil
@@ -124,7 +124,7 @@ final class PullWorkspace: Identifiable {
         }
     }
 
-    func submit(_ action: PullAction, confirmed: PullDetail) async {
+    package func submit(_ action: PullAction, confirmed: PullDetail) async {
         guard active, !working, !needsRefresh, confirmed.target == target,
               let detail, detail.sameRevision(as: confirmed) else { return }
         let text = draft
