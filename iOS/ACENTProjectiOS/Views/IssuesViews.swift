@@ -43,7 +43,6 @@ struct IssueListView: View {
     @Binding var path: [IssueRoute]
     @State private var search = ""
 
-
     var body: some View {
         List {
             Section {
@@ -146,7 +145,6 @@ struct IssueDetailView: View {
         }
         .navigationTitle(desk?.details[issueID]?.reference ?? L10n.t("이슈"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { IOSRootToolbar() }
         .task { await desk?.show(issueID) }
         .navigationDestination(isPresented: $pullPath) {
             if let pull = desk?.openedLinkedPull {

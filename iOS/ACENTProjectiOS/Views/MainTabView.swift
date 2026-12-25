@@ -10,7 +10,7 @@ struct ProjectsTab: View {
         NavigationStack(path: $path) {
             Group {
                 if let selectedProjectID {
-                    ProjectBoardView(projectID: selectedProjectID, path: $path)
+                    ProjectBoardView(projectID: selectedProjectID, path: $path, showsRootToolbar: true)
                         .id(selectedProjectID)
                 } else {
                     projectList
@@ -19,7 +19,7 @@ struct ProjectsTab: View {
             .navigationDestination(for: ProjectRoute.self) { route in
                 switch route {
                 case .board(let id):
-                    ProjectBoardView(projectID: id, path: $path)
+                    ProjectBoardView(projectID: id, path: $path, showsRootToolbar: false)
                 case .issue(let id):
                     IssueDetailView(issueID: id, desk: store.issues)
                 case .pull:
@@ -44,7 +44,7 @@ struct ProjectsTab: View {
             }
             ForEach(store.visibleProjects.filter { !$0.closed }) { project in
                 Button {
-                    selectedProjectID = project.id
+                    path.append(.board(project.id))
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(project.title).font(IOSFont.headline).foregroundStyle(IOSTheme.fg)
@@ -73,6 +73,7 @@ struct ProjectBoardView: View {
     @Environment(AppStore.self) private var store
     let projectID: String
     @Binding var path: [ProjectRoute]
+    var showsRootToolbar = false
     @State private var statusFilter = ""
     @State private var loading = false
 
@@ -90,7 +91,11 @@ struct ProjectBoardView: View {
         }
         .navigationTitle(store.displayedProject(projectID)?.title ?? L10n.t("보드"))
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { IOSRootToolbar() }
+        .toolbar {
+            if showsRootToolbar {
+                IOSRootToolbar()
+            }
+        }
         .task {
             loading = true
             _ = await store.loadProject(projectID)
