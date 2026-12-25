@@ -129,6 +129,7 @@ struct IssueDetailView: View {
     @Environment(AppStore.self) private var store
     let issueID: String
     let desk: IssueWorkspace?
+    var projectID: String? = nil
     @State private var pullPath = false
 
     var body: some View {
@@ -157,24 +158,8 @@ struct IssueDetailView: View {
         List {
             Section {
                 Text(issue.title).font(IOSFont.title)
-                HStack {
-                    TagChip(text: issue.open ? L10n.t("열림") : L10n.t("닫힘"), color: issue.open ? IOSTheme.success : IOSTheme.fgMuted)
-                    Text(issue.repo).font(IOSFont.caption).foregroundStyle(IOSTheme.fgMuted)
-                }
-            }
-            Section(L10n.t("라벨")) {
-                if issue.labels.list.isEmpty {
-                    Text(L10n.t("없음")).foregroundStyle(IOSTheme.fgMuted)
-                } else {
-                    ForEach(issue.labels.list) { TagChip(text: $0.name) }
-                }
-            }
-            Section(L10n.t("담당자")) {
-                if issue.assignees.list.isEmpty {
-                    Text(L10n.t("없음")).foregroundStyle(IOSTheme.fgMuted)
-                } else {
-                    ForEach(issue.assignees.list) { Text($0.name) }
-                }
+                Text(issue.repo).font(IOSFont.caption).foregroundStyle(IOSTheme.fgMuted)
+                IssueMetadataEditor(desk: desk, issue: issue, projectID: projectID)
             }
             Section(L10n.t("본문")) {
                 MarkdownBody(text: issue.body ?? "", repository: issue.repo)

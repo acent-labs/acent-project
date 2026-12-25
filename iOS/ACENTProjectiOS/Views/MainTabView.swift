@@ -21,7 +21,7 @@ struct ProjectsTab: View {
                 case .board(let id):
                     ProjectBoardView(projectID: id, path: $path, showsRootToolbar: false)
                 case .issue(let id):
-                    IssueDetailView(issueID: id, desk: store.issues)
+                    IssueDetailView(issueID: id, desk: store.issues, projectID: currentProjectID)
                 case .pull:
                     PullDetailHost()
                 case .draft(let title):
@@ -32,6 +32,14 @@ struct ProjectsTab: View {
         .onChange(of: selectedProjectID) { _, _ in
             path = []
         }
+    }
+
+    private var currentProjectID: String? {
+        if let selectedProjectID { return selectedProjectID }
+        for route in path.reversed() {
+            if case .board(let id) = route { return id }
+        }
+        return nil
     }
 
     private var projectList: some View {

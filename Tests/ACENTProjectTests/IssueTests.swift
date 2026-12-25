@@ -15,6 +15,7 @@ private actor IssueServer {
     private var posted: String?
     private var extraLabels: [String] = []
     private var assignees = ["alice", "bob"]
+    private var milestone: [String: String]? = ["name": "v0.3", "id": "ms-A"]
 
     init(_ scenario: Scenario = .usual) { self.scenario = scenario }
 
@@ -45,7 +46,8 @@ private actor IssueServer {
             "state": id == "A" ? state : "OPEN", "author": ["login": "tester"],
             "updatedAt": id == "A" ? "2026-12-14T08:00:00Z" : "2026-12-12T07:00:00Z",
             "labels": ["nodes": labels], "assignees": ["nodes": users],
-            "milestone": ["name": "v0.3", "id": "ms-" + id], "comments": ["totalCount": posted == nil ? 2 : 3],
+            "milestone": id == "A" ? (milestone as Any? ?? NSNull()) : ["name": "v0.3", "id": "ms-" + id],
+            "comments": ["totalCount": posted == nil ? 2 : 3],
             "locked": false, "viewerCanUpdate": can, "viewerCanAssign": can, "viewerCanLabel": can,
             "viewerCanSetMilestone": can, "viewerCanClose": can, "viewerCanReopen": can
         ]
@@ -123,6 +125,11 @@ private actor IssueServer {
             selectedIssue = try XCTUnwrap(input["id"] as? String)
             title = input["title"] as? String ?? title
             state = input["state"] as? String ?? state
+            if input["milestoneId"] is NSNull {
+                milestone = nil
+            } else if let milestoneID = input["milestoneId"] as? String {
+                milestone = ["name": milestoneID == "ms-A" ? "v0.3" : milestoneID, "id": milestoneID]
+            }
             return try response(["data": ["result": ["issue": row(selectedIssue)]]])
         case IssueAPI.addComment:
             if scenario == .delayedComment { await pause() }
@@ -137,8 +144,11 @@ private actor IssueServer {
         default:
             if input["labelableId"] as? String == "A" {
                 let ids = try XCTUnwrap(input["labelIds"] as? [String])
-                XCTAssertEqual(ids, ["qa"])
-                extraLabels = ids
+                if query.contains("removeLabels") {
+                    extraLabels.removeAll { ids.contains($0) }
+                } else {
+                    for id in ids where !extraLabels.contains(id) { extraLabels.append(id) }
+                }
                 return try response(["data": ["result": ["issue": row("A")]]])
             }
             if input["assignableId"] as? String == "A" {
@@ -154,7 +164,15 @@ private actor IssueServer {
                 return try response(["data": ["result": ["issue": row("A")]]])
             }
             if query.contains("IssueOptions") {
-                let nodes = ["alice", "bob", "carol"].map { ["id": "id-" + $0, "name": $0] }
+                let nodes: [[String: String]]
+                if query.contains("labels(") {
+                    nodes = [["id": "label-A", "name": "bug", "color": "cc5533"],
+                             ["id": "qa", "name": "qa", "color": "3366cc"]]
+                } else if query.contains("milestones(") {
+                    nodes = [["id": "ms-A", "name": "v0.3"], ["id": "ms-next", "name": "v0.4"]]
+                } else {
+                    nodes = ["alice", "bob", "carol"].map { ["id": "id-" + $0, "name": $0] }
+                }
                 let choices: [String: Any] = ["nodes": nodes, "pageInfo": ["hasNextPage": false, "endCursor": ""]]
                 return try response(["data": ["node": ["choices": choices]]])
             }
@@ -394,5 +412,36 @@ final class IssueTests: XCTestCase {
         XCTAssertEqual(desk.saveError, "보관된 저장소의 이슈는 담당자를 바꿀 수 없습니다.")
         let writes = await server.writes
         XCTAssertEqual(writes, 0)
+    }
+
+    func testSetMembershipReplacesAssigneesAndLabels() async throws {
+        let server = IssueServer()
+        let desk = workspace(server)
+        await desk.show("A")
+        let original = try XCTUnwrap(desk.selected)
+        await desk.setMembership(.assignees, to: [IssueOption(id: "id-carol", name: "carol", color: nil)], on: original)
+        XCTAssertEqual(desk.selected?.assignees.list.map(\.name), ["carol"])
+        XCTAssertEqual(desk.rows.first?.assignees.list.map(\.name), ["carol"])
+        let labeled = try XCTUnwrap(desk.selected)
+        await desk.setMembership(.labels, to: [
+            IssueOption(id: "label-A", name: "bug", color: "cc5533"),
+            IssueOption(id: "qa", name: "qa", color: "3366cc")
+        ], on: labeled)
+        XCTAssertEqual(desk.selected?.labels.list.map(\.name), ["bug", "qa"])
+        let milestone = try XCTUnwrap(desk.selected)
+        await desk.set(nil, from: IssueChoices(field: .milestone, repositoryID: "repo-A",
+                                               values: milestone.milestone.map { [$0] } ?? []), on: milestone)
+        XCTAssertNil(desk.selected?.milestone)
+    }
+
+    func testFailedStateChangeRollsBackOptimisticClose() async throws {
+        let server = IssueServer(.denied)
+        let desk = workspace(server)
+        await desk.show("A")
+        let row = try XCTUnwrap(desk.selected)
+        await desk.toggleState(row)
+        XCTAssertEqual(desk.selected?.state, "OPEN")
+        XCTAssertNotNil(desk.saveError)
+        XCTAssertTrue(desk.rows.contains { $0.id == "A" && $0.open })
     }
 }

@@ -561,7 +561,7 @@ package struct OptionNode: Decodable, Hashable, Identifiable {
 
 package struct FieldNode: Decodable {
 
-    package init(id: String?, name: String?, dataType: String?, options: [OptionNode]?) {
+    package init(id: String?, name: String?, dataType: String?, options: [OptionNode]?, configuration: IterationConfiguration? = nil) {
         self.id = id
 
         self.name = name
@@ -570,17 +570,51 @@ package struct FieldNode: Decodable {
 
         self.options = options
 
+        self.configuration = configuration
+
+    }
+
+    package struct IterationConfiguration: Decodable {
+        package init(iterations: [IterationNode]?, completedIterations: [IterationNode]?) {
+            self.iterations = iterations
+            self.completedIterations = completedIterations
+        }
+
+        package let iterations: [IterationNode]?
+        package let completedIterations: [IterationNode]?
+    }
+
+    package struct IterationNode: Decodable {
+        package init(id: String, title: String, startDate: String?, duration: Int?) {
+            self.id = id
+            self.title = title
+            self.startDate = startDate
+            self.duration = duration
+        }
+
+        package let id: String
+        package let title: String
+        package let startDate: String?
+        package let duration: Int?
     }
 
     package let id: String?
     package let name: String?
     package let dataType: String?
     package let options: [OptionNode]?
+    package let configuration: IterationConfiguration?
+
+    package var iterationOptions: [OptionNode] {
+        let current = configuration?.iterations ?? []
+        let completed = configuration?.completedIterations ?? []
+        return (current + completed).map { OptionNode(id: $0.id, name: $0.title, color: nil) }
+    }
 }
 
 package struct FieldValueNode: Decodable {
 
-    package init(optionId: String?, date: String?, startDate: String?, duration: Int?, field: FieldRef?) {
+    package init(optionId: String?, date: String?, startDate: String?, duration: Int?, field: FieldRef?,
+                 text: String? = nil, number: Double? = nil, iterationId: String? = nil, title: String? = nil) {
         self.optionId = optionId
 
         self.date = date
@@ -590,6 +624,14 @@ package struct FieldValueNode: Decodable {
         self.duration = duration
 
         self.field = field
+
+        self.text = text
+
+        self.number = number
+
+        self.iterationId = iterationId
+
+        self.title = title
 
     }
 
@@ -605,6 +647,10 @@ package struct FieldValueNode: Decodable {
     package let startDate: String?
     package let duration: Int?
     package let field: FieldRef?
+    package let text: String?
+    package let number: Double?
+    package let iterationId: String?
+    package let title: String?
 }
 
 package struct ItemNode: Decodable {
@@ -992,7 +1038,7 @@ package struct ProjectSummary: Identifiable, Hashable {
 
 package struct PField: Identifiable, Hashable {
 
-    package init(id: String, name: String, dataType: String, options: [OptionNode]) {
+    package init(id: String, name: String, dataType: String, options: [OptionNode], iterations: [OptionNode] = []) {
         self.id = id
 
         self.name = name
@@ -1001,12 +1047,15 @@ package struct PField: Identifiable, Hashable {
 
         self.options = options
 
+        self.iterations = iterations
+
     }
 
     package let id: String
     package let name: String
     package let dataType: String
     package let options: [OptionNode]
+    package let iterations: [OptionNode]
 }
 
 package struct IterValue: Hashable {
@@ -1030,6 +1079,9 @@ package struct PItem: Identifiable, Hashable {
     package var single: [String: String]
     package var dates: [String: String]
     package let iters: [String: IterValue]
+    package var texts: [String: String]
+    package var numbers: [String: Double]
+    package var iterationIDs: [String: String]
 
     package init(_ n: ItemNode) {
         id = n.id
@@ -1055,15 +1107,22 @@ package struct PItem: Identifiable, Hashable {
             work = Work(placeholder: n.id, title: title, kind: .hidden)
         }
         var s: [String: String] = [:], d: [String: String] = [:], it: [String: IterValue] = [:]
+        var tx: [String: String] = [:], nm: [String: Double] = [:], iid: [String: String] = [:]
         for v in n.fieldValues.list {
             guard let fid = v.field?.id else { continue }
             if let o = v.optionId { s[fid] = o }
             else if let date = v.date { d[fid] = date }
-            else if let st = v.startDate { it[fid] = IterValue(start: st, duration: v.duration ?? 14) }
+            else if let text = v.text { tx[fid] = text }
+            else if let number = v.number { nm[fid] = number }
+            if let iterationId = v.iterationId { iid[fid] = iterationId }
+            if let st = v.startDate { it[fid] = IterValue(start: st, duration: v.duration ?? 14) }
         }
         single = s
         dates = d
         iters = it
+        texts = tx
+        numbers = nm
+        iterationIDs = iid
     }
 
     package var lastChange: Date? { [work.updated, updated].compactMap { $0 }.max() }

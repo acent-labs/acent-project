@@ -67,6 +67,100 @@ struct TagChip: View {
     }
 }
 
+struct LabelChip: View {
+    let label: IssueOption
+
+    var body: some View {
+        let color = Color(githubHex: label.color) ?? IOSTheme.fgMuted
+        Text(label.name)
+            .font(IOSFont.caption.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .foregroundStyle(color)
+            .background(color.opacity(0.16), in: Capsule())
+    }
+}
+
+struct MetadataChip: View {
+    let title: String
+    var value: String
+    var tint: Color = IOSTheme.fg
+    var editable = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title)
+                .foregroundStyle(IOSTheme.fgMuted)
+            Text(value)
+                .foregroundStyle(tint)
+                .lineLimit(1)
+            if editable {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(IOSTheme.fgMuted)
+            }
+        }
+        .font(IOSFont.caption)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(IOSTheme.bgGrayTint, in: Capsule())
+    }
+}
+
+struct IOSWrapLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(proposal: proposal, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = arrange(proposal: ProposedViewSize(width: bounds.width, height: bounds.height), subviews: subviews)
+        for (index, origin) in result.origins.enumerated() {
+            subviews[index].place(
+                at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
+                proposal: ProposedViewSize(result.sizes[index])
+            )
+        }
+    }
+
+    private func arrange(proposal: ProposedViewSize, subviews: Subviews) -> (size: CGSize, origins: [CGPoint], sizes: [CGSize]) {
+        let limit = proposal.width ?? .infinity
+        var origins: [CGPoint] = []
+        var sizes: [CGSize] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var width: CGFloat = 0
+        for subview in subviews {
+            var size = subview.sizeThatFits(.unspecified)
+            if size.width > limit {
+                size = subview.sizeThatFits(ProposedViewSize(width: limit, height: nil))
+            }
+            if x > 0, x + size.width > limit {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            origins.append(CGPoint(x: x, y: y))
+            sizes.append(size)
+            rowHeight = max(rowHeight, size.height)
+            x += size.width + spacing
+            width = max(width, x - spacing)
+        }
+        return (CGSize(width: proposal.width ?? width, height: y + rowHeight), origins, sizes)
+    }
+}
+
+extension Color {
+    init?(githubHex: String?) {
+        guard var hex = githubHex?.trimmingCharacters(in: .whitespacesAndNewlines), !hex.isEmpty else { return nil }
+        if hex.hasPrefix("#") { hex.removeFirst() }
+        guard hex.count == 6, let value = UInt32(hex, radix: 16) else { return nil }
+        self.init(hex: value)
+    }
+}
+
 struct MarkdownBody: View {
     let text: String
     var repository: String? = nil

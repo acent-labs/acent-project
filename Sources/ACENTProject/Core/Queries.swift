@@ -150,7 +150,13 @@ package enum Q {
             nodes {
               ... on ProjectV2SingleSelectField { id name dataType options { id name color } }
               ... on ProjectV2Field { id name dataType }
-              ... on ProjectV2IterationField { id name dataType }
+              ... on ProjectV2IterationField {
+                id name dataType
+                configuration {
+                  iterations { id title startDate duration }
+                  completedIterations { id title startDate duration }
+                }
+              }
             }
           }
           items(first: 100, after: $after) {
@@ -162,7 +168,9 @@ package enum Q {
                 nodes {
                   ... on ProjectV2ItemFieldSingleSelectValue { optionId field { ... on ProjectV2SingleSelectField { id } } }
                   ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2Field { id } } }
-                  ... on ProjectV2ItemFieldIterationValue { startDate duration field { ... on ProjectV2IterationField { id } } }
+                  ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2Field { id } } }
+                  ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2Field { id } } }
+                  ... on ProjectV2ItemFieldIterationValue { iterationId title startDate duration field { ... on ProjectV2IterationField { id } } }
                 }
               }
               content {

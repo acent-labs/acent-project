@@ -281,6 +281,15 @@ package enum IssueAPI {
       node(id: $id) { ... on Issue { \(fields) body } }
     }
     """
+    package static let projectItems = """
+    query IssueProjectItems($id: ID!) {
+      node(id: $id) {
+        ... on Issue {
+          projectItems(first: 20) { nodes { id project { id title } } }
+        }
+      }
+    }
+    """
     package static let commentFields = "id author { login } body createdAt updatedAt viewerCanUpdate"
     package static let comments = """
     query IssueComments($id: ID!, $cursor: String) {
@@ -360,6 +369,17 @@ package extension GitHubClient {
             throw GitHubError.graphQL(errors.first ?? L10n.t("이슈를 열 수 없습니다. 삭제 여부와 접근 권한을 확인해 주세요."))
         }
         return row
+    }
+
+    package func issueProjectItems(_ id: String) async throws -> [IssueProjectRef] {
+        struct Node: Decodable {
+            let projectItems: Conn<IssueProjectRef>?
+        }
+        let (result, errors): (NodeData<Node>, [String]) = try await graphQL(IssueAPI.projectItems, ["id": id])
+        guard let node = result.node, errors.isEmpty else {
+            throw GitHubError.graphQL(errors.first ?? L10n.t("연결된 프로젝트를 불러오지 못했습니다."))
+        }
+        return node.projectItems?.list ?? []
     }
 
     package func issueComments(_ id: String) async throws -> [IssueComment] {

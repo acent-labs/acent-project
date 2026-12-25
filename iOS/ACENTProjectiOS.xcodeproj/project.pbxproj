@@ -10,6 +10,7 @@
 		226E791E36D99492E79B70D9 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356C3A3322E02CECC4F04D56 /* RootView.swift */; };
 		43FE03F50840B95EFA33B306 /* IOSSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 917097C55C874EE327A272F3 /* IOSSidebar.swift */; };
 		5224AC5D8206D026F9EFA99A /* IssuesViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4207F9B24A35CD367E6F5EB9 /* IssuesViews.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* IssueDetailViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C6D /* IssueDetailViews.swift */; };
 		5CD7AE0321C0BB559089A7AB /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA8704A80123367C30454371 /* SettingsViews.swift */; };
 		677FB977902919A1EA2F3D9E /* ACENTProjectCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF3DF4FA9DFB31E6CE479366 /* ACENTProjectCore */; };
 		9B0F7EE92B8A9AE13988A57C /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B6E9276C6DEF63C35C0E7B /* MainTabView.swift */; };
@@ -28,6 +29,7 @@
 		356C3A3322E02CECC4F04D56 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		3F5C08BE06D254772A456402 /* ACENTProjectiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACENTProjectiOSApp.swift; sourceTree = "<group>"; };
 		4207F9B24A35CD367E6F5EB9 /* IssuesViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssuesViews.swift; sourceTree = "<group>"; };
+		B2C3D4E5F60718293A4B5C6D /* IssueDetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueDetailViews.swift; sourceTree = "<group>"; };
 		4709ADE8DBB6AB4CC2E35F55 /* PullsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PullsViews.swift; sourceTree = "<group>"; };
 		47C288C217F61C9F6BA1CC29 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		4C0197F439ADFCE941CE2C52 /* IOSTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSTheme.swift; sourceTree = "<group>"; };
@@ -70,6 +72,7 @@
 			isa = PBXGroup;
 			children = (
 				917097C55C874EE327A272F3 /* IOSSidebar.swift */,
+				B2C3D4E5F60718293A4B5C6D /* IssueDetailViews.swift */,
 				4207F9B24A35CD367E6F5EB9 /* IssuesViews.swift */,
 				A3B6E9276C6DEF63C35C0E7B /* MainTabView.swift */,
 				4709ADE8DBB6AB4CC2E35F55 /* PullsViews.swift */,
@@ -187,6 +190,7 @@
 				DB753C377D8C9E3B09F5B74B /* ACENTProjectiOSApp.swift in Sources */,
 				43FE03F50840B95EFA33B306 /* IOSSidebar.swift in Sources */,
 				F77CE8B58201E6E7479CE613 /* IOSTheme.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* IssueDetailViews.swift in Sources */,
 				5224AC5D8206D026F9EFA99A /* IssuesViews.swift in Sources */,
 				9B0F7EE92B8A9AE13988A57C /* MainTabView.swift in Sources */,
 				E4A6C3236C91C3DC7D7519B1 /* PullsViews.swift in Sources */,

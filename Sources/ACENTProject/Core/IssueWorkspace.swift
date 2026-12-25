@@ -283,18 +283,32 @@ package final class IssueWorkspace {
                                               values: issue.milestone.map { [$0] } ?? []), on: issue)
             return
         }
+        await setMembership(field, to: [], on: issue)
+    }
+
+    /// 담당자·라벨을 고른 집합으로 맞춘다. 추가는 기존 `changeMembership`을 쓴다.
+    package func setMembership(_ field: IssueField, to selected: [IssueOption], on issue: DeskIssue) async {
+        guard field != .milestone, issue.canEdit(field) else { return }
         let current = issue.values(field)
-        guard !current.isEmpty else { return }
-        _ = await save(issue.id) {
+        let delta = IssueDetailMetadata.membershipDelta(current: current, target: selected)
+        guard !delta.add.isEmpty || !delta.remove.isEmpty else { return }
+        apply(field == .labels ? issue.updating(labels: selected) : issue.updating(assignees: selected))
+        let ok = await save(issue.id) {
             var latest = try await client.issue(issue.id)
             guard active else { throw CancellationError() }
             guard latest.canEdit(field) else { throw GitHubError.graphQL(L10n.t("수정 권한이 없습니다.")) }
-            for option in latest.values(field) {
+            let latestDelta = IssueDetailMetadata.membershipDelta(current: latest.values(field), target: selected)
+            for option in latestDelta.remove {
                 latest = try await client.changeMembership(latest.id, field: field, option: option.id, remove: true)
+                guard active else { throw CancellationError() }
+            }
+            for option in latestDelta.add {
+                latest = try await client.changeMembership(latest.id, field: field, option: option.id, remove: false)
                 guard active else { throw CancellationError() }
             }
             return latest
         }
+        if !ok, active { apply(issue) }
     }
 
     private func save(_ id: String?, operation: () async throws -> DeskIssue) async -> Bool {
@@ -386,13 +400,15 @@ package final class IssueWorkspace {
     }
 
     package func toggleState(_ issue: DeskIssue) async {
-        guard issue.canSetState else { return }
-        _ = await save(issue.id) {
+        guard issue.canSetState, !saving else { return }
+        apply(issue.updating(state: issue.open ? "CLOSED" : "OPEN"))
+        let ok = await save(issue.id) {
             let fresh = try await client.issue(issue.id)
             guard active, fresh.open == issue.open else { return fresh }
             guard fresh.canSetState else { throw GitHubError.graphQL(L10n.t("상태 변경 권한이 없습니다.")) }
             return try await client.writeIssue(IssueAPI.update, ["id": issue.id, "state": issue.open ? "CLOSED" : "OPEN"])
         }
+        if !ok, active { apply(issue) }
     }
 
     package func set(_ choice: IssueOption?, from options: IssueChoices, on issue: DeskIssue) async {
@@ -403,7 +419,8 @@ package final class IssueWorkspace {
         if let choice, !options.values.contains(choice) && !hasValue { return }
         if field == .milestone {
             if issue.milestone?.id == choice?.id { return }
-            _ = await save(issue.id) {
+            apply(issue.updating(milestone: .some(choice)))
+            let ok = await save(issue.id) {
                 let fresh = try await client.issue(issue.id)
                 guard active, fresh.milestone?.id == issue.milestone?.id else {
                     throw GitHubError.graphQL(L10n.t("마일스톤이 변경되었습니다. 다시 확인해 주세요."))
@@ -411,10 +428,19 @@ package final class IssueWorkspace {
                 let value: Any = choice.map { $0.id as Any } ?? NSNull()
                 return try await client.writeIssue(IssueAPI.update, ["id": issue.id, "milestoneId": value])
             }
+            if !ok, active { apply(issue) }
         } else if let choice {
-            _ = await save(issue.id) {
+            let next: [IssueOption]
+            if hasValue {
+                next = values.filter { $0.id != choice.id }
+            } else {
+                next = values + [choice]
+            }
+            apply(field == .labels ? issue.updating(labels: next) : issue.updating(assignees: next))
+            let ok = await save(issue.id) {
                 try await client.changeMembership(issue.id, field: field, option: choice.id, remove: hasValue)
             }
+            if !ok, active { apply(issue) }
         }
     }
 

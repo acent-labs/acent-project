@@ -243,6 +243,7 @@ package final class AppStore {
     package var projectErrors: [String: String] = [:]
     @ObservationIgnored private var projectLoads: [String: UUID] = [:]
     private var pendingField: [String: (card: StatusCard, value: String?, date: Bool)] = [:]
+    package private(set) var issueProjectIDs: [String: [String]] = [:]
     /// 간트에서 시작·종료를 한꺼번에 바꿀 때 쓰는 낙관적 날짜. 재조회는 한 번만 한다.
     private var pendingDates: [String: (session: UUID, itemID: String, values: [String: String])] = [:]
     package private(set) var statusErrors: [String: String] = [:]
@@ -1220,7 +1221,8 @@ package final class AppStore {
             guard let f = first else { throw GitHubError.graphQL(L10n.t("프로젝트를 찾지 못했습니다")) }
             let fields = f.fields.list.compactMap { n -> PField? in
                 guard let id = n.id, let name = n.name else { return nil }
-                return PField(id: id, name: name, dataType: n.dataType ?? "", options: n.options ?? [])
+                return PField(id: id, name: name, dataType: n.dataType ?? "", options: n.options ?? [],
+                              iterations: n.iterationOptions)
             }
             let p = Project(id: f.id, number: f.number, title: f.title, desc: f.shortDescription ?? "",
                             url: URL(string: f.url), closed: f.closed, owner: f.owner?.login ?? "",
@@ -1266,9 +1268,9 @@ package final class AppStore {
     package func displayedProject(_ id: String) -> Project? {
         guard var project = projectCache[id] else { return nil }
         if let pending = pendingField[id],
+           let field = project.field(pending.card.fieldID),
            let index = project.items.firstIndex(where: { $0.id == pending.card.itemID }) {
-            if pending.date { project.items[index].dates[pending.card.fieldID] = pending.value }
-            else { project.items[index].single[pending.card.fieldID] = pending.value }
+            project.items[index].applyPending(field: field, value: pending.value)
         }
         if let pending = pendingDates[id],
            let index = project.items.firstIndex(where: { $0.id == pending.itemID }) {
@@ -1294,6 +1296,50 @@ package final class AppStore {
                           fieldID: field.id, original: value)
     }
 
+    /// 이슈 상세에서 Status·우선순위 외 프로젝트 필드까지 바꿀 때 쓴다.
+    package func issueProjectFieldTarget(_ project: Project, _ item: PItem, _ field: PField) -> StatusCard? {
+        guard canEditFields(project), !isSavingStatus(project.id), projectErrors[project.id] == nil,
+              item.work.kind != .hidden, project.field(field.id) == field,
+              ProjectFieldKind.issueEditable.contains(field.dataType)
+        else { return nil }
+        return StatusCard(session: connectionID, projectID: project.id, itemID: item.id,
+                          fieldID: field.id, original: item.storedValue(for: field))
+    }
+
+    package func projectLinks(forIssue issueID: String, preferredProjectID: String? = nil) -> [IssueProjectLink] {
+        let pool: [Project]
+        if let ids = issueProjectIDs[issueID] {
+            pool = ids.compactMap { displayedProject($0) }
+        } else {
+            pool = projectCache.keys.compactMap { displayedProject($0) }
+        }
+        var projects = pool
+        if let preferredProjectID, let preferred = displayedProject(preferredProjectID),
+           !projects.contains(where: { $0.id == preferredProjectID }) {
+            projects.append(preferred)
+        }
+        return IssueDetailMetadata.links(issueID: issueID, projects: projects, preferredProjectID: preferredProjectID)
+    }
+
+    package func loadProjects(forIssue issueID: String, preferredProjectID: String? = nil) async {
+        if let preferredProjectID { _ = await loadProject(preferredProjectID) }
+        guard let client else { return }
+        do {
+            let refs = try await client.issueProjectItems(issueID)
+            let ids = refs.compactMap(\.project?.id)
+            issueProjectIDs[issueID] = ids
+            for id in ids { _ = await loadProject(id) }
+        } catch {
+            if !LoadCancellation.shouldIgnore(error), issueProjectIDs[issueID] == nil {
+                issueProjectIDs[issueID] = preferredProjectID.map { [$0] } ?? []
+            }
+        }
+    }
+
+    package func changeIssueProjectField(_ card: StatusCard, raw: String?) async {
+        await writeField(card, value: raw, issueScope: true)
+    }
+
     package func changeStatus(_ card: StatusCard, to option: String) async {
         guard projectCache[card.projectID]?.explicitStatus?.id == card.fieldID else { return }
         await changeField(card, to: option)
@@ -1308,32 +1354,49 @@ package final class AppStore {
         await writeField(card, value: nil)
     }
 
-    private func writeField(_ card: StatusCard, value: String?) async {
+    private func writeField(_ card: StatusCard, value: String?, issueScope: Bool = false) async {
         let id = card.projectID
         guard let client, let project = projectCache[id], let field = project.field(card.fieldID),
-              let item = project.items.first(where: { $0.id == card.itemID }),
-              fieldTarget(project, item, field) == card else { return }
+              let item = project.items.first(where: { $0.id == card.itemID }) else { return }
+        if issueScope {
+            guard issueProjectFieldTarget(project, item, field) == card else { return }
+        } else {
+            guard fieldTarget(project, item, field) == card else { return }
+        }
         let date = field.dataType == "DATE"
+        let write: ProjectFieldWrite?
         if let value {
             guard card.original != value else { return }
-            if date {
+            if issueScope {
+                guard let parsed = ProjectFieldWrite.parse(field: field, raw: value) else { return }
+                write = parsed
+            } else if date {
                 guard let parsed = Fmt.day(value), Fmt.dayString(parsed) == value else { return }
-            } else if !field.options.contains(where: { $0.id == value }) { return }
+                write = .date(value)
+            } else if field.options.contains(where: { $0.id == value }) {
+                write = .singleSelect(value)
+            } else {
+                return
+            }
+        } else if issueScope {
+            guard card.original != nil, ProjectFieldKind.issueEditable.contains(field.dataType) else { return }
+            write = nil
         } else {
             guard !date, card.original != nil,
                   field.id == project.explicitStatus?.id || field.id == project.priorityField?.id
             else { return }
+            write = nil
         }
 
         projectLoads[id] = nil
-        pendingField[id] = (card, value, date)
+        pendingField[id] = (card, write?.stored ?? value, date)
         statusErrors[id] = nil
         defer { if connectionID == card.session { pendingField[id] = nil } }
 
         var failure: String?
         do {
-            if let value {
-                try await client.updateField(card, value: value, date: date)
+            if let write {
+                try await client.updateField(card, write: write)
             } else {
                 try await client.clearField(card)
             }
@@ -1349,9 +1412,17 @@ package final class AppStore {
             statusErrors[id] = L10n.statusUnknown(reason)
             return
         }
-        let actual = date ? current.dates[card.fieldID] : current.single[card.fieldID]
-        if actual != value {
-            let currentValue = date ? actual : refreshed.option(field, current)?.name
+        let actual = current.storedValue(for: field)
+        let expected = write?.stored
+        let matches: Bool
+        if field.dataType == "NUMBER" {
+            matches = current.numbers[field.id] == write.flatMap { if case .number(let n) = $0 { return n } else { return nil } }
+                || (write == nil && current.numbers[field.id] == nil)
+        } else {
+            matches = actual == expected
+        }
+        if !matches {
+            let currentValue = current.displayValue(for: field)
             let message = failure ?? L10n.t("요청한 변경이 반영되지 않았습니다.")
             statusErrors[id] = L10n.fieldUnchanged(message: message, field: field.name, value: currentValue ?? L10n.t("미지정"))
         }
