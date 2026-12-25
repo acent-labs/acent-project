@@ -25,7 +25,7 @@ concurrency:
 jobs:
   upload:
     name: Archive and upload to TestFlight
-    runs-on: macos-15
+    runs-on: macos-26
     environment: acent-project-ios-testflight
     timeout-minutes: 60
     steps:
@@ -116,6 +116,24 @@ jobs:
             exit 1
           fi
           echo "ASC_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+
+      - name: Verify Xcode and iOS SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Active Xcode:"
+          xcodebuild -version
+          sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "Active iOS SDK: ${sdk_version}"
+          sdk_major="${sdk_version%%.*}"
+          if [[ ! "$sdk_major" =~ ^[0-9]+$ ]]; then
+            echo "Could not parse the active iOS SDK version '${sdk_version}'. App Store Connect requires the iOS 26 SDK or later, included in Xcode 26 or later."
+            exit 1
+          fi
+          if (( sdk_major < 26 )); then
+            echo "Active iOS SDK ${sdk_version} is older than 26. App Store Connect requires iOS and iPadOS apps to be built with the iOS 26 SDK or later, included in Xcode 26 or later. Use the macos-26 runner or a newer Xcode."
+            exit 1
+          fi
 
       - name: Archive ACENTProjectiOS
         shell: bash
