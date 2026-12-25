@@ -1,0 +1,416 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		226E791E36D99492E79B70D9 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356C3A3322E02CECC4F04D56 /* RootView.swift */; };
+		5224AC5D8206D026F9EFA99A /* IssuesViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4207F9B24A35CD367E6F5EB9 /* IssuesViews.swift */; };
+		5CD7AE0321C0BB559089A7AB /* SettingsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA8704A80123367C30454371 /* SettingsViews.swift */; };
+		677FB977902919A1EA2F3D9E /* ACENTProjectCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF3DF4FA9DFB31E6CE479366 /* ACENTProjectCore */; };
+		9B0F7EE92B8A9AE13988A57C /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B6E9276C6DEF63C35C0E7B /* MainTabView.swift */; };
+		A5CDCC2FA9DE2F47038F7C4C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 00A283A30B099F31F9C10A5D /* Assets.xcassets */; };
+		BA805CD0D9AB033B52220A1E /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47C288C217F61C9F6BA1CC29 /* SignInView.swift */; };
+		DB753C377D8C9E3B09F5B74B /* ACENTProjectiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F5C08BE06D254772A456402 /* ACENTProjectiOSApp.swift */; };
+		E4A6C3236C91C3DC7D7519B1 /* PullsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4709ADE8DBB6AB4CC2E35F55 /* PullsViews.swift */; };
+		F77CE8B58201E6E7479CE613 /* IOSTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0197F439ADFCE941CE2C52 /* IOSTheme.swift */; };
+		FE0523EFC81BFF760A88A297 /* SharedViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09A2C0719951E63C251E4E7C /* SharedViews.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		00A283A30B099F31F9C10A5D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		09A2C0719951E63C251E4E7C /* SharedViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedViews.swift; sourceTree = "<group>"; };
+		1A7F9F542354A7EC2DE6BF41 /* ACENTProjectiOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = ACENTProjectiOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		356C3A3322E02CECC4F04D56 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		3F5C08BE06D254772A456402 /* ACENTProjectiOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ACENTProjectiOSApp.swift; sourceTree = "<group>"; };
+		4207F9B24A35CD367E6F5EB9 /* IssuesViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssuesViews.swift; sourceTree = "<group>"; };
+		4709ADE8DBB6AB4CC2E35F55 /* PullsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PullsViews.swift; sourceTree = "<group>"; };
+		47C288C217F61C9F6BA1CC29 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
+		4C0197F439ADFCE941CE2C52 /* IOSTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSTheme.swift; sourceTree = "<group>"; };
+		5BFC9DA8C72DFED1CEA0F712 /* acent-project */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "acent-project"; path = ..; sourceTree = SOURCE_ROOT; };
+		A3B6E9276C6DEF63C35C0E7B /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		DA8704A80123367C30454371 /* SettingsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViews.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		40641E7E1543AEF0F2D460F6 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				677FB977902919A1EA2F3D9E /* ACENTProjectCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0D88DA79C085F2E816D1398B = {
+			isa = PBXGroup;
+			children = (
+				3AF38C7130879814C6F4506F /* ACENTProjectiOS */,
+				182CA45AC6512D0FB4310D4F /* Packages */,
+				3115B9E9396EFBD6B1656F15 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		182CA45AC6512D0FB4310D4F /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				5BFC9DA8C72DFED1CEA0F712 /* acent-project */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		287B62F4E8BAF78A2541AC10 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				4207F9B24A35CD367E6F5EB9 /* IssuesViews.swift */,
+				A3B6E9276C6DEF63C35C0E7B /* MainTabView.swift */,
+				4709ADE8DBB6AB4CC2E35F55 /* PullsViews.swift */,
+				356C3A3322E02CECC4F04D56 /* RootView.swift */,
+				DA8704A80123367C30454371 /* SettingsViews.swift */,
+				09A2C0719951E63C251E4E7C /* SharedViews.swift */,
+				47C288C217F61C9F6BA1CC29 /* SignInView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		3115B9E9396EFBD6B1656F15 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				1A7F9F542354A7EC2DE6BF41 /* ACENTProjectiOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		3AF38C7130879814C6F4506F /* ACENTProjectiOS */ = {
+			isa = PBXGroup;
+			children = (
+				3F5C08BE06D254772A456402 /* ACENTProjectiOSApp.swift */,
+				00A283A30B099F31F9C10A5D /* Assets.xcassets */,
+				7174AE2C9DD0D2AE606775E9 /* Theme */,
+				287B62F4E8BAF78A2541AC10 /* Views */,
+			);
+			path = ACENTProjectiOS;
+			sourceTree = "<group>";
+		};
+		7174AE2C9DD0D2AE606775E9 /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				4C0197F439ADFCE941CE2C52 /* IOSTheme.swift */,
+			);
+			path = Theme;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		74ED367915C26AB2C30AD163 /* ACENTProjectiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AEB9FB5E604D8B4A541AED08 /* Build configuration list for PBXNativeTarget "ACENTProjectiOS" */;
+			buildPhases = (
+				2CAFBBBAB5164F2D4F93EE86 /* Sources */,
+				88576B701E098499FD26D0FA /* Resources */,
+				40641E7E1543AEF0F2D460F6 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ACENTProjectiOS;
+			packageProductDependencies = (
+				AF3DF4FA9DFB31E6CE479366 /* ACENTProjectCore */,
+			);
+			productName = ACENTProjectiOS;
+			productReference = 1A7F9F542354A7EC2DE6BF41 /* ACENTProjectiOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		85DDB4169B605303DC45B57C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					74ED367915C26AB2C30AD163 = {
+						DevelopmentTeam = 88UAF8RKTZ;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 83DAEB3E228F89868E88662B /* Build configuration list for PBXProject "ACENTProjectiOS" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 0D88DA79C085F2E816D1398B;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5B70C7FBD185B53DF7799E20 /* XCLocalSwiftPackageReference ".." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 3115B9E9396EFBD6B1656F15 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				74ED367915C26AB2C30AD163 /* ACENTProjectiOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		88576B701E098499FD26D0FA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A5CDCC2FA9DE2F47038F7C4C /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		2CAFBBBAB5164F2D4F93EE86 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DB753C377D8C9E3B09F5B74B /* ACENTProjectiOSApp.swift in Sources */,
+				F77CE8B58201E6E7479CE613 /* IOSTheme.swift in Sources */,
+				5224AC5D8206D026F9EFA99A /* IssuesViews.swift in Sources */,
+				9B0F7EE92B8A9AE13988A57C /* MainTabView.swift in Sources */,
+				E4A6C3236C91C3DC7D7519B1 /* PullsViews.swift in Sources */,
+				226E791E36D99492E79B70D9 /* RootView.swift in Sources */,
+				5CD7AE0321C0BB559089A7AB /* SettingsViews.swift in Sources */,
+				FE0523EFC81BFF760A88A297 /* SharedViews.swift in Sources */,
+				BA805CD0D9AB033B52220A1E /* SignInView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		21E07C6B1B01655F85F1A5F5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		89E98DE82F0CEB00E7F374AA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 152;
+				DEVELOPMENT_TEAM = 88UAF8RKTZ;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ACENTProjectiOS/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "ACENT Project";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.11.152;
+				PRODUCT_BUNDLE_IDENTIFIER = com.acent.project.ios;
+				PRODUCT_MODULE_NAME = ACENTProjectiOS;
+				PRODUCT_NAME = ACENTProjectiOS;
+				SDKROOT = iphoneos;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_PACKAGE_NAME = acent_project;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		CF8873063D3DE239A464BCF0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 152;
+				DEVELOPMENT_TEAM = 88UAF8RKTZ;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ACENTProjectiOS/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "ACENT Project";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.11.152;
+				PRODUCT_BUNDLE_IDENTIFIER = com.acent.project.ios;
+				PRODUCT_MODULE_NAME = ACENTProjectiOS;
+				PRODUCT_NAME = ACENTProjectiOS;
+				SDKROOT = iphoneos;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_PACKAGE_NAME = acent_project;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		DC57279C5BF7A41D67B77C6A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		83DAEB3E228F89868E88662B /* Build configuration list for PBXProject "ACENTProjectiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DC57279C5BF7A41D67B77C6A /* Debug */,
+				21E07C6B1B01655F85F1A5F5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		AEB9FB5E604D8B4A541AED08 /* Build configuration list for PBXNativeTarget "ACENTProjectiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				89E98DE82F0CEB00E7F374AA /* Debug */,
+				CF8873063D3DE239A464BCF0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5B70C7FBD185B53DF7799E20 /* XCLocalSwiftPackageReference ".." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		AF3DF4FA9DFB31E6CE479366 /* ACENTProjectCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ACENTProjectCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 85DDB4169B605303DC45B57C /* Project object */;
+}
