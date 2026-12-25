@@ -278,6 +278,10 @@ package struct GitHubClient: Sendable {
     }
 
     package func updateField(_ card: StatusCard, value: String, date: Bool) async throws {
+        try await updateField(card, write: date ? .date(value) : .singleSelect(value))
+    }
+
+    package func updateField(_ card: StatusCard, write: ProjectFieldWrite) async throws {
         struct Result: Decodable {
             struct Payload: Decodable {
                 struct Item: Decodable {
@@ -289,7 +293,7 @@ package struct GitHubClient: Sendable {
         }
         let input: [String: Any] = [
             "projectId": card.projectID, "itemId": card.itemID, "fieldId": card.fieldID,
-            "value": [date ? "date" : "singleSelectOptionId": value]
+            "value": write.graphQLValue
         ]
         let (result, errors): (Result, [String]) = try await graphQL(Q.updateStatus, ["input": input])
         if let error = errors.first { throw GitHubError.graphQL(error) }
