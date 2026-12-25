@@ -2,6 +2,7 @@ import SwiftUI
 import CoreText
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 @MainActor
 final class TypographyTests: XCTestCase {

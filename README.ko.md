@@ -123,14 +123,14 @@ GitHub CLI와 classic 토큰으로 Projects를 조회하려면 `read:project`, �
 ./scripts/make-app.sh --install  # 기존 앱이 없는 경우에만 /Applications에 설치
 ```
 
-Xcode 로 열려면 `open Package.swift`. 개발 중에는 `swift run ACENTProject`를 사용합니다. 패키지와 실행 파일은 `ACENTProject`, 테스트 타깃은 `ACENTProjectTests`입니다.
+Xcode 로 열려면 `open Package.swift`. 개발 중에는 `swift run ACENTProject`를 사용합니다. 패키지와 실행 파일은 `ACENTProject`, 공유 코어 라이브러리는 `ACENTProjectCore`, 테스트 타깃은 `ACENTProjectTests`입니다.
 
 번들 ID `app.git-desk.mac`, 키체인 항목, `~/Library/Application Support/GitDesk` 같은 일부 내부 값은 이전 이름(Git Desk)을 그대로 씁니다. 바꾸면 설치된 앱의 로그인·설정·기록·업데이트가 끊기기 때문입니다. 목록은 [제품명 전환과 호환성](docs/updates.md#제품명-전환과-호환성)에 있습니다.
 
 ## 코드 구조
 
 - `Sources/ACENTProject/App`: 앱 진입점과 메뉴·단축키(`ACENTProjectApp`), 자동 업데이트(`ACENTProjectUpdater`)
-- `Sources/ACENTProject/Core`: 인증, GitHub 클라이언트·쿼리·모델, 상태(`AppStore`), 명령 팔레트 검색(`CommandPalette`), 언어(`AppLanguage`, `L10n`), 프로젝트 홈·기한 계산, 이슈·관계·PR 작업, Actions 재실행, 마크다운 해석, 업데이트 정책
+- `Sources/ACENTProject/Core` (`ACENTProjectCore`): 인증, GitHub 클라이언트·쿼리·모델, 상태(`AppStore`), 명령 팔레트 검색(`CommandPalette`), 언어(`AppLanguage`, `L10n`), 프로젝트 홈·기한 계산, 이슈·관계·PR 작업, Actions 재실행, 마크다운 해석, 업데이트 정책. macOS 14+와 iOS 17+에서 컴파일한다.
 - `Sources/ACENTProject/Views`: 화면 (사이드바와 설정은 `ContentView`, 명령 팔레트, 프로젝트 홈, 현황, 이슈 목록·상세·관계, PR 상세, 저장소, 프로젝트 보드·표·간트·인사이트)
 - `Sources/ACENTProject/Views/Theme.swift`, `DesignSystem.swift`: ACENT 디자인 시스템 색과 컴포넌트
 - `Resources/Brand`: 앱 아이콘과 워드마크 원본

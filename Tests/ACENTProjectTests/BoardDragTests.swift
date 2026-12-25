@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 final class BoardDragRuleTests: XCTestCase {
     private let status = PField(id: "status", name: "Status", dataType: "SINGLE_SELECT", options: [

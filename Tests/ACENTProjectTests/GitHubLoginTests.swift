@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 private final class TestVault: @unchecked Sendable {
     private let lock = NSLock()

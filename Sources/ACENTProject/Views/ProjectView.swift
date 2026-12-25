@@ -1,10 +1,6 @@
+import ACENTProjectCore
 import SwiftUI
 import Charts
-
-enum ProjectMode: String, CaseIterable, Identifiable {
-    case board = "보드", table = "표", gantt = "간트", insight = "인사이트"
-    var id: String { rawValue }
-}
 
 /// 3~5. 프로젝트 (보드 · 표 · 간트 · 인사이트)
 struct ProjectView: View {

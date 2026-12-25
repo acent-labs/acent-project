@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 private actor DeveloperServer {
     enum Mode {

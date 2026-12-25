@@ -1,17 +1,21 @@
 import Foundation
 
 /// 화면 안 업데이트 표시 (#109). Sparkle 없이도 상태 전이와 노출 여부를 검사할 수 있다.
-struct UpdateIndicator: Equatable {
-    enum Phase: Equatable {
+package struct UpdateIndicator: Equatable {
+    package init(phase: Phase = .hidden) {
+        self.phase = phase
+    }
+
+    package enum Phase: Equatable {
         case hidden
         case available(version: String)
         case downloading(version: String)
         case installing(version: String)
     }
 
-    private(set) var phase: Phase = .hidden
+    package private(set) var phase: Phase = .hidden
 
-    var version: String? {
+    package var version: String? {
         switch phase {
         case .hidden: return nil
         case let .available(version), let .downloading(version), let .installing(version):
@@ -19,18 +23,18 @@ struct UpdateIndicator: Equatable {
         }
     }
 
-    var isVisible: Bool { version != nil }
+    package var isVisible: Bool { version != nil }
 
-    var isBusy: Bool {
+    package var isBusy: Bool {
         switch phase {
         case .downloading, .installing: return true
         case .hidden, .available: return false
         }
     }
 
-    var canActivate: Bool { isVisible }
+    package var canActivate: Bool { isVisible }
 
-    var title: String {
+    package var title: String {
         switch phase {
         case .hidden: return ""
         case let .available(version): return L10n.updateTitle(version)
@@ -39,7 +43,7 @@ struct UpdateIndicator: Equatable {
         }
     }
 
-    var help: String {
+    package var help: String {
         guard let version else { return "" }
         switch phase {
         case .hidden: return ""
@@ -49,7 +53,7 @@ struct UpdateIndicator: Equatable {
         }
     }
 
-    mutating func found(_ version: String) {
+    package mutating func found(_ version: String) {
         let trimmed = version.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             hide()
@@ -65,21 +69,21 @@ struct UpdateIndicator: Equatable {
         }
     }
 
-    mutating func hide() {
+    package mutating func hide() {
         phase = .hidden
     }
 
-    mutating func beginDownload() {
+    package mutating func beginDownload() {
         guard let version else { return }
         phase = .downloading(version: version)
     }
 
-    mutating func beginInstall() {
+    package mutating func beginInstall() {
         guard let version else { return }
         phase = .installing(version: version)
     }
 
-    mutating func restoreAvailable() {
+    package mutating func restoreAvailable() {
         guard let version else {
             hide()
             return
@@ -88,19 +92,19 @@ struct UpdateIndicator: Equatable {
     }
 
     /// 확인 실패·오프라인. 이미 확인된 새 버전은 남겨 두고, 진행 중이던 설치만 다시 누를 수 있게 되돌린다.
-    mutating func checkFailed() {
+    package mutating func checkFailed() {
         if isBusy { restoreAvailable() }
     }
 
-    mutating func notFound() {
+    package mutating func notFound() {
         hide()
     }
 
-    mutating func userDismissed() {
+    package mutating func userDismissed() {
         restoreAvailable()
     }
 
-    mutating func userSkipped() {
+    package mutating func userSkipped() {
         hide()
     }
 }

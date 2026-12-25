@@ -1,15 +1,25 @@
 import Foundation
 
-struct IssueOption: Decodable, Identifiable, Hashable {
-    let id: String
-    let name: String
-    let color: String?
+package struct IssueOption: Decodable, Identifiable, Hashable {
+
+    package init(id: String, name: String, color: String?) {
+        self.id = id
+
+        self.name = name
+
+        self.color = color
+
+    }
+
+    package let id: String
+    package let name: String
+    package let color: String?
 }
 
-enum IssueField: String, CaseIterable, Identifiable {
+package enum IssueField: String, CaseIterable, Identifiable {
     case assignees = "담당자", labels = "라벨", milestone = "마일스톤"
-    var id: Self { self }
-    var icon: String {
+    package var id: Self { self }
+    package var icon: String {
         switch self {
         case .assignees: return "person"
         case .labels: return "tag"
@@ -17,7 +27,7 @@ enum IssueField: String, CaseIterable, Identifiable {
         }
     }
 
-    var selection: String {
+    package var selection: String {
         switch self {
         case .assignees: return "assignableUsers(first:100, after:$cursor) { pageInfo { hasNextPage endCursor } nodes { id name:login } }"
         case .labels: return "labels(first:100, after:$cursor) { pageInfo { hasNextPage endCursor } nodes { id name color } }"
@@ -26,46 +36,105 @@ enum IssueField: String, CaseIterable, Identifiable {
     }
 }
 
-struct DeskIssue: Decodable, Identifiable {
-    struct ParentID: Decodable { let id: String }
-    struct Repository: Decodable {
-        let id: String
-        let nameWithOwner: String
-        let isArchived: Bool
-        let viewerPermission: String?
-    }
-    let id: String
-    let createdParent: ParentID?
-    let repository: Repository
-    let number: Int
-    let title: String
-    let body: String?
-    let url: URL
-    let state: String
-    let updatedAt: String
-    let author: OptLoginNode?
-    let labels: Conn<IssueOption>
-    let assignees: Conn<IssueOption>
-    let milestone: IssueOption?
-    let comments: CountNode
-    let locked: Bool
-    let viewerCanUpdate: Bool
-    let viewerCanAssign: Bool
-    let viewerCanLabel: Bool
-    let viewerCanSetMilestone: Bool
-    let viewerCanClose: Bool
-    let viewerCanReopen: Bool
+package struct DeskIssue: Decodable, Identifiable {
 
-    var repo: String { repository.nameWithOwner }
-    var reference: String { "\(repo)#\(number)" }
-    var open: Bool { state == "OPEN" }
-    var editable: Bool { !repository.isArchived && viewerCanUpdate }
-    var canSetState: Bool { !repository.isArchived && (open ? viewerCanClose : viewerCanReopen) }
-    var canComment: Bool {
+    package init(id: String, createdParent: ParentID?, repository: Repository, number: Int, title: String, body: String?, url: URL, state: String, updatedAt: String, author: OptLoginNode?, labels: Conn<IssueOption>, assignees: Conn<IssueOption>, milestone: IssueOption?, comments: CountNode, locked: Bool, viewerCanUpdate: Bool, viewerCanAssign: Bool, viewerCanLabel: Bool, viewerCanSetMilestone: Bool, viewerCanClose: Bool, viewerCanReopen: Bool) {
+        self.id = id
+
+        self.createdParent = createdParent
+
+        self.repository = repository
+
+        self.number = number
+
+        self.title = title
+
+        self.body = body
+
+        self.url = url
+
+        self.state = state
+
+        self.updatedAt = updatedAt
+
+        self.author = author
+
+        self.labels = labels
+
+        self.assignees = assignees
+
+        self.milestone = milestone
+
+        self.comments = comments
+
+        self.locked = locked
+
+        self.viewerCanUpdate = viewerCanUpdate
+
+        self.viewerCanAssign = viewerCanAssign
+
+        self.viewerCanLabel = viewerCanLabel
+
+        self.viewerCanSetMilestone = viewerCanSetMilestone
+
+        self.viewerCanClose = viewerCanClose
+
+        self.viewerCanReopen = viewerCanReopen
+
+    }
+
+    package struct ParentID: Decodable {
+        package init(id: String) {
+            self.id = id
+        }
+
+        package let id: String
+    }
+    package struct Repository: Decodable {
+        package init(id: String, nameWithOwner: String, isArchived: Bool, viewerPermission: String?) {
+            self.id = id
+            self.nameWithOwner = nameWithOwner
+            self.isArchived = isArchived
+            self.viewerPermission = viewerPermission
+        }
+
+        package let id: String
+        package let nameWithOwner: String
+        package let isArchived: Bool
+        package let viewerPermission: String?
+    }
+    package let id: String
+    package let createdParent: ParentID?
+    package let repository: Repository
+    package let number: Int
+    package let title: String
+    package let body: String?
+    package let url: URL
+    package let state: String
+    package let updatedAt: String
+    package let author: OptLoginNode?
+    package let labels: Conn<IssueOption>
+    package let assignees: Conn<IssueOption>
+    package let milestone: IssueOption?
+    package let comments: CountNode
+    package let locked: Bool
+    package let viewerCanUpdate: Bool
+    package let viewerCanAssign: Bool
+    package let viewerCanLabel: Bool
+    package let viewerCanSetMilestone: Bool
+    package let viewerCanClose: Bool
+    package let viewerCanReopen: Bool
+
+    package var repo: String { repository.nameWithOwner }
+    package var reference: String { "\(repo)#\(number)" }
+    package var open: Bool { state == "OPEN" }
+    package var editable: Bool { !repository.isArchived && viewerCanUpdate }
+    package var canSetState: Bool { !repository.isArchived && (open ? viewerCanClose : viewerCanReopen) }
+    package var canComment: Bool {
         !repository.isArchived && (!locked || ["ADMIN", "MAINTAIN", "WRITE"].contains(repository.viewerPermission ?? ""))
     }
 
-    func values(_ field: IssueField) -> [IssueOption] {
+    package func values(_ field: IssueField) -> [IssueOption] {
         switch field {
         case .assignees: return assignees.list
         case .labels: return labels.list
@@ -73,7 +142,7 @@ struct DeskIssue: Decodable, Identifiable {
         }
     }
 
-    func canEdit(_ field: IssueField) -> Bool {
+    package func canEdit(_ field: IssueField) -> Bool {
         guard !repository.isArchived else { return false }
         switch field {
         case .assignees: return viewerCanAssign
@@ -83,19 +152,35 @@ struct DeskIssue: Decodable, Identifiable {
     }
 }
 
-struct IssueComment: Decodable, Identifiable {
-    let id: String
-    let author: OptLoginNode?
-    let body: String
-    let createdAt: String
-    let updatedAt: String
-    let viewerCanUpdate: Bool
+package struct IssueComment: Decodable, Identifiable {
+
+    package init(id: String, author: OptLoginNode?, body: String, createdAt: String, updatedAt: String, viewerCanUpdate: Bool) {
+        self.id = id
+
+        self.author = author
+
+        self.body = body
+
+        self.createdAt = createdAt
+
+        self.updatedAt = updatedAt
+
+        self.viewerCanUpdate = viewerCanUpdate
+
+    }
+
+    package let id: String
+    package let author: OptLoginNode?
+    package let body: String
+    package let createdAt: String
+    package let updatedAt: String
+    package let viewerCanUpdate: Bool
 }
 
-enum IssueStateFilter: String, CaseIterable {
+package enum IssueStateFilter: String, CaseIterable {
     case open = "열림", closed = "닫힘", all = "전체"
 
-    var parameter: String {
+    package var parameter: String {
         switch self {
         case .open: return "open"
         case .closed: return "closed"
@@ -104,26 +189,48 @@ enum IssueStateFilter: String, CaseIterable {
     }
 }
 
-enum IssueGrouping: String, CaseIterable {
+package enum IssueGrouping: String, CaseIterable {
     case none = "그룹 없음", repo = "저장소", assignee = "담당자"
 }
 
-struct IssueFilter: Equatable {
-    var repo = ""
-    var state: IssueStateFilter = .open
-    var search = ""
-    var person = ""
-    var label = ""
-    var milestone = ""
-    var grouping: IssueGrouping = .none
-    var newest = true
-    var blockedOnly = false
+package struct IssueFilter: Equatable {
 
-    func includes(_ issue: DeskIssue) -> Bool {
+    package init(repo: String = "", state: IssueStateFilter = .open, search: String = "", person: String = "", label: String = "", milestone: String = "", grouping: IssueGrouping = .none, newest: Bool = true, blockedOnly: Bool = false) {
+        self.repo = repo
+
+        self.state = state
+
+        self.search = search
+
+        self.person = person
+
+        self.label = label
+
+        self.milestone = milestone
+
+        self.grouping = grouping
+
+        self.newest = newest
+
+        self.blockedOnly = blockedOnly
+
+    }
+
+    package var repo = ""
+    package var state: IssueStateFilter = .open
+    package var search = ""
+    package var person = ""
+    package var label = ""
+    package var milestone = ""
+    package var grouping: IssueGrouping = .none
+    package var newest = true
+    package var blockedOnly = false
+
+    package func includes(_ issue: DeskIssue) -> Bool {
         (repo.isEmpty || repo == issue.repo) && (state == .all || issue.open == (state == .open))
     }
 
-    func matches(_ issue: DeskIssue) -> Bool {
+    package func matches(_ issue: DeskIssue) -> Bool {
         guard includes(issue) else { return false }
         let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty && !"\(issue.reference) \(issue.title)".localizedCaseInsensitiveContains(text) { return false }
@@ -135,7 +242,7 @@ struct IssueFilter: Equatable {
         return milestone.isEmpty || issue.milestone?.name == milestone
     }
 
-    func groups(_ issues: [DeskIssue]) -> [(name: String, rows: [DeskIssue])] {
+    package func groups(_ issues: [DeskIssue]) -> [(name: String, rows: [DeskIssue])] {
         let rows = issues.filter(matches).sorted {
             if $0.updatedAt == $1.updatedAt { return $0.id < $1.id }
             return newest ? $0.updatedAt > $1.updatedAt : $0.updatedAt < $1.updatedAt
@@ -153,8 +260,8 @@ struct IssueFilter: Equatable {
     }
 }
 
-enum IssueAPI {
-    static let fields = """
+package enum IssueAPI {
+    package static let fields = """
     id title number state url updatedAt locked
     repository { id nameWithOwner isArchived viewerPermission }
     author { login }
@@ -164,65 +271,77 @@ enum IssueAPI {
     comments { totalCount }
     viewerCanUpdate viewerCanAssign viewerCanLabel viewerCanSetMilestone viewerCanClose viewerCanReopen
     """
-    static let list = """
+    package static let list = """
     query IssueRows($ids: [ID!]!) {
       nodes(ids: $ids) { ... on Issue { \(fields) } }
     }
     """
-    static let detail = """
+    package static let detail = """
     query IssueDetail($id: ID!) {
       node(id: $id) { ... on Issue { \(fields) body } }
     }
     """
-    static let commentFields = "id author { login } body createdAt updatedAt viewerCanUpdate"
-    static let comments = """
+    package static let commentFields = "id author { login } body createdAt updatedAt viewerCanUpdate"
+    package static let comments = """
     query IssueComments($id: ID!, $cursor: String) {
       node(id: $id) { ... on Issue {
         comments(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { \(commentFields) } }
       } }
     }
     """
-    static let create = """
+    package static let create = """
     mutation CreateDeskIssue($input: CreateIssueInput!) {
       result: createIssue(input: $input) { issue { \(fields) body } }
     }
     """
-    static let createChild = """
+    package static let createChild = """
     mutation CreateChildIssue($input: CreateIssueInput!) {
       result: createIssue(input: $input) { issue { \(fields) body createdParent: parent { id } } }
     }
     """
-    static let update = """
+    package static let update = """
     mutation UpdateDeskIssue($input: UpdateIssueInput!) {
       result: updateIssue(input: $input) { issue { \(fields) body } }
     }
     """
-    static let addComment = """
+    package static let addComment = """
     mutation AddDeskComment($input: AddCommentInput!) {
       result: addComment(input: $input) { commentEdge { node { \(commentFields) } } }
     }
     """
-    static let editComment = """
+    package static let editComment = """
     mutation UpdateDeskComment($input: UpdateIssueCommentInput!) {
       result: updateIssueComment(input: $input) { issueComment { \(commentFields) } }
     }
     """
 }
 
-struct IssuePage {
-    let rows: [DeskIssue]
-    let more: Bool
-    let warnings: [String]
+package struct IssuePage {
+
+    package init(rows: [DeskIssue], more: Bool, warnings: [String]) {
+        self.rows = rows
+
+        self.more = more
+
+        self.warnings = warnings
+
+    }
+
+    package let rows: [DeskIssue]
+    package let more: Bool
+    package let warnings: [String]
 }
 
-extension GitHubClient {
-    func issuePage(repo: String, state: IssueStateFilter, page: Int) async throws -> IssuePage {
+package extension GitHubClient {
+    package func issuePage(repo: String, state: IssueStateFilter, page: Int) async throws -> IssuePage {
         struct Index: Decodable {
             struct Pull: Decodable {}
             let node_id: String
             let pull_request: Pull?
         }
-        struct Result: Decodable { let nodes: [DeskIssue?] }
+        struct Result: Decodable {
+            let nodes: [DeskIssue?]
+        }
         let base = repo.isEmpty ? "issues?filter=all&" : "repos/\(repo)/issues?"
         let path = base + "state=\(state.parameter)&sort=updated&direction=desc&per_page=100&page=\(page)"
         let (entries, more): ([Index], Bool) = try await getPage(path)
@@ -235,7 +354,7 @@ extension GitHubClient {
         return IssuePage(rows: rows, more: more, warnings: warnings)
     }
 
-    func issue(_ id: String) async throws -> DeskIssue {
+    package func issue(_ id: String) async throws -> DeskIssue {
         let (result, errors): (NodeData<DeskIssue>, [String]) = try await graphQL(IssueAPI.detail, ["id": id])
         guard let row = result.node, row.id == id, errors.isEmpty else {
             throw GitHubError.graphQL(errors.first ?? L10n.t("이슈를 열 수 없습니다. 삭제 여부와 접근 권한을 확인해 주세요."))
@@ -243,13 +362,17 @@ extension GitHubClient {
         return row
     }
 
-    func issueComments(_ id: String) async throws -> [IssueComment] {
-        struct Thread: Decodable { let comments: Conn<IssueComment> }
+    package func issueComments(_ id: String) async throws -> [IssueComment] {
+        struct Thread: Decodable {
+            let comments: Conn<IssueComment>
+        }
         return try await issuePages(IssueAPI.comments, id: id) { (node: Thread) in node.comments }
     }
 
-    func options(_ field: IssueField, repositoryID: String) async throws -> [IssueOption] {
-        struct Options: Decodable { let choices: Conn<IssueOption> }
+    package func options(_ field: IssueField, repositoryID: String) async throws -> [IssueOption] {
+        struct Options: Decodable {
+            let choices: Conn<IssueOption>
+        }
         let query = """
         query IssueOptions($id: ID!, $cursor: String) {
           node(id: $id) { ... on Repository { choices: \(field.selection) } }
@@ -258,7 +381,7 @@ extension GitHubClient {
         return try await issuePages(query, id: repositoryID) { (node: Options) in node.choices }
     }
 
-    func issuePages<Node: Decodable & Sendable, Item: Decodable>(
+    package func issuePages<Node: Decodable & Sendable, Item: Decodable>(
         _ query: String, id: String, describeError: (GQLErrorItem) -> String = { $0.message },
         pick: (Node) -> Conn<Item>
     ) async throws -> [Item] {
@@ -278,10 +401,12 @@ extension GitHubClient {
     }
 }
 
-extension GitHubClient {
-    func writeIssue(_ query: String, _ input: [String: Any]) async throws -> DeskIssue {
+package extension GitHubClient {
+    package func writeIssue(_ query: String, _ input: [String: Any]) async throws -> DeskIssue {
         struct Result: Decodable {
-            struct Payload: Decodable { let issue: DeskIssue? }
+            struct Payload: Decodable {
+                let issue: DeskIssue?
+            }
             let result: Payload?
         }
         let (response, errors): (Result, [String]) = try await graphQL(query, ["input": input])
@@ -291,7 +416,7 @@ extension GitHubClient {
         return issue
     }
 
-    func changeMembership(_ id: String, field: IssueField, option: String, remove: Bool) async throws -> DeskIssue {
+    package func changeMembership(_ id: String, field: IssueField, option: String, remove: Bool) async throws -> DeskIssue {
         let labels = field == .labels
         let verb = remove ? "remove" : "add"
         let object = labels ? "labelable" : "assignable"
@@ -306,7 +431,7 @@ extension GitHubClient {
         return try await writeIssue(query, [object + "Id": id, labels ? "labelIds" : "assigneeIds": [option]])
     }
 
-    func writeComment(_ id: String, editing: String?, body: String) async throws -> IssueComment {
+    package func writeComment(_ id: String, editing: String?, body: String) async throws -> IssueComment {
         struct Result: Decodable {
             struct Payload: Decodable {
                 let commentEdge: NodeData<IssueComment>?

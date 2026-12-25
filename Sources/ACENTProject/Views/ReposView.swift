@@ -1,3 +1,4 @@
+import ACENTProjectCore
 import SwiftUI
 
 /// 2. 저장소: 왼쪽 목록 + 오른쪽 상세 (PR·이슈 / CI / 프로젝트)

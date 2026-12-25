@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 private actor CardServer {
     enum Mode { case denied, checks, mixed, fields, unscoped, healthy }

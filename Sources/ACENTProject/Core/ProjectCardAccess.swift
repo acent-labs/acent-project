@@ -1,18 +1,20 @@
 import Foundation
 
-struct ProjectCardAccess: Hashable {
-    enum Detail: String, CaseIterable {
+package struct ProjectCardAccess: Hashable {
+    package init() {}
+
+    package enum Detail: String, CaseIterable {
         case checks = "PR 검사 결과"
         case review = "PR 리뷰"
         case dependencies = "이슈 의존성"
         case other = "카드 세부 정보"
     }
 
-    private(set) var restricted = Set<String>()
-    private(set) var details = Set<Detail>()
-    private(set) var unavailable = Set<String>()
+    package private(set) var restricted = Set<String>()
+    package private(set) var details = Set<Detail>()
+    package private(set) var unavailable = Set<String>()
 
-    mutating func inspect(_ page: Conn<ItemNode>, errors: [GQLErrorItem]) -> String? {
+    package mutating func inspect(_ page: Conn<ItemNode>, errors: [GQLErrorItem]) -> String? {
         let nodes = page.nodes ?? []
         var failure: String?
         for error in errors {
@@ -43,9 +45,9 @@ struct ProjectCardAccess: Hashable {
         return failure
     }
 
-    var isPartial: Bool { !restricted.isEmpty || !unavailable.isEmpty }
+    package var isPartial: Bool { !restricted.isEmpty || !unavailable.isEmpty }
 
-    func notice(for items: [PItem]) -> String? {
+    package func notice(for items: [PItem]) -> String? {
         guard isPartial else { return nil }
         var messages: [String] = []
         let hidden = items.filter { unavailable.contains($0.id) }

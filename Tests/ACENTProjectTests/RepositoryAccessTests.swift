@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 private actor RepositoryServer {
     enum Mode { case complete, viewerFails, unreadable }

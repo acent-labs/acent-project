@@ -2,18 +2,36 @@ import Foundation
 
 // MARK: - GraphQL 응답 원형 (wire types)
 
-struct GQLEnvelope<T: Decodable>: Decodable {
-    let data: T?
-    let errors: [GQLErrorItem]?
+package struct GQLEnvelope<T: Decodable>: Decodable {
+
+    package init(data: T?, errors: [GQLErrorItem]?) {
+        self.data = data
+
+        self.errors = errors
+
+    }
+
+    package let data: T?
+    package let errors: [GQLErrorItem]?
 }
 
-struct GQLErrorItem: Decodable {
-    enum PathPart: Decodable, Equatable {
+package struct GQLErrorItem: Decodable {
+
+    package init(message: String, type: String?, path: [PathPart]?) {
+        self.message = message
+
+        self.type = type
+
+        self.path = path
+
+    }
+
+    package enum PathPart: Decodable, Equatable {
         case field(String)
         case index(Int)
         case unknown
 
-        init(from decoder: Decoder) throws {
+        package init(from decoder: Decoder) throws {
             let value = try decoder.singleValueContainer()
             if let key = try? value.decode(String.self) { self = .field(key) }
             else if let index = try? value.decode(Int.self) { self = .index(index) }
@@ -21,102 +39,264 @@ struct GQLErrorItem: Decodable {
         }
     }
 
-    let message: String
-    let type: String?
-    let path: [PathPart]?
+    package let message: String
+    package let type: String?
+    package let path: [PathPart]?
 
-    var isAccessDenied: Bool {
+    package var isAccessDenied: Bool {
         type == "FORBIDDEN" || type == "INSUFFICIENT_SCOPES" ||
             message == "Resource not accessible by personal access token"
     }
 }
 
-struct PageInfo: Decodable {
-    let hasNextPage: Bool
-    let endCursor: String?
+package struct PageInfo: Decodable {
+
+    package init(hasNextPage: Bool, endCursor: String?) {
+        self.hasNextPage = hasNextPage
+
+        self.endCursor = endCursor
+
+    }
+
+    package let hasNextPage: Bool
+    package let endCursor: String?
 }
 
 /// GraphQL connection. nodes 안의 null 은 권한 없는 항목이라 걸러낸다.
-struct Conn<T: Decodable>: Decodable {
-    let nodes: [T?]?
-    let pageInfo: PageInfo?
-    let totalCount: Int?
-
-    var list: [T] { (nodes ?? []).compactMap { $0 } }
-}
-
-struct LoginNode: Decodable { let login: String }
-struct OptLoginNode: Decodable { let login: String? }
-struct CountNode: Decodable { let totalCount: Int }
-struct NWONode: Decodable { let nameWithOwner: String }
-struct RollupNode: Decodable, Equatable { let state: String? }
-
-struct CommitWrap: Decodable {
-    struct Inner: Decodable { let statusCheckRollup: RollupNode? }
-    let commit: Inner
-}
-
-struct LabelNode: Decodable, Hashable {
-    let name: String
-    let color: String
-}
-
-struct OrgNode: Decodable, Hashable, Identifiable {
-    let id: String
-    let login: String
-}
-
-struct ViewerData: Decodable {
-    struct Viewer: Decodable {
-        let id: String
-        let login: String
-        let organizations: Conn<OrgNode>?
-    }
-    let viewer: Viewer
-}
-
-struct RepoNode: Decodable {
-    struct Owner: Decodable {
-        let login: String
-        let __typename: String?
-    }
-    let viewerCanCreateIssues: Bool?
-    let hasIssuesEnabled: Bool?
-    struct Lang: Decodable { let name: String; let color: String? }
-    struct BranchRef: Decodable {
-        struct Target: Decodable { let statusCheckRollup: RollupNode? }
-        let name: String
-        let target: Target?
-    }
-    struct TopicWrap: Decodable {
-        struct Topic: Decodable { let name: String }
-        let topic: Topic
+package struct Conn<T: Decodable>: Decodable {
+    package init(nodes: [T?]?, pageInfo: PageInfo?, totalCount: Int?) {
+        self.nodes = nodes
+        self.pageInfo = pageInfo
+        self.totalCount = totalCount
     }
 
-    let id: String
-    let name: String
-    let nameWithOwner: String
-    let owner: Owner
-    let description: String?
-    let url: String
-    let homepageUrl: String?
-    let isPrivate: Bool
-    let isArchived: Bool
-    let isFork: Bool
-    let stargazerCount: Int
-    let pushedAt: String?
-    let primaryLanguage: Lang?
-    let defaultBranchRef: BranchRef?
-    let issues: CountNode
-    let pullRequests: CountNode
-    let repositoryTopics: Conn<TopicWrap>
+    package let nodes: [T?]?
+    package let pageInfo: PageInfo?
+    package let totalCount: Int?
+
+    package var list: [T] { (nodes ?? []).compactMap { $0 } }
 }
 
-struct RepoSlot: Decodable {
-    let value: RepoNode?
-    let failure: String?
+package struct LoginNode: Decodable {
 
-    init(from decoder: Decoder) throws {
+    package init(login: String) {
+        self.login = login
+
+    }
+
+    package let login: String
+}
+package struct OptLoginNode: Decodable {
+    package init(login: String?) {
+        self.login = login
+    }
+
+    package let login: String?
+}
+package struct CountNode: Decodable {
+    package init(totalCount: Int) {
+        self.totalCount = totalCount
+    }
+
+    package let totalCount: Int
+}
+package struct NWONode: Decodable {
+    package init(nameWithOwner: String) {
+        self.nameWithOwner = nameWithOwner
+    }
+
+    package let nameWithOwner: String
+}
+package struct RollupNode: Decodable, Equatable {
+    package init(state: String?) {
+        self.state = state
+    }
+
+    package let state: String?
+}
+
+package struct CommitWrap: Decodable {
+
+    package init(commit: Inner) {
+        self.commit = commit
+
+    }
+
+    package struct Inner: Decodable {
+        package init(statusCheckRollup: RollupNode?) {
+            self.statusCheckRollup = statusCheckRollup
+        }
+
+        package let statusCheckRollup: RollupNode?
+    }
+    package let commit: Inner
+}
+
+package struct LabelNode: Decodable, Hashable {
+
+    package init(name: String, color: String) {
+        self.name = name
+
+        self.color = color
+
+    }
+
+    package let name: String
+    package let color: String
+}
+
+package struct OrgNode: Decodable, Hashable, Identifiable {
+
+    package init(id: String, login: String) {
+        self.id = id
+
+        self.login = login
+
+    }
+
+    package let id: String
+    package let login: String
+}
+
+package struct ViewerData: Decodable {
+
+    package init(viewer: Viewer) {
+        self.viewer = viewer
+
+    }
+
+    package struct Viewer: Decodable {
+        package init(id: String, login: String, organizations: Conn<OrgNode>?) {
+            self.id = id
+            self.login = login
+            self.organizations = organizations
+        }
+
+        package let id: String
+        package let login: String
+        package let organizations: Conn<OrgNode>?
+    }
+    package let viewer: Viewer
+}
+
+package struct RepoNode: Decodable {
+
+    package init(viewerCanCreateIssues: Bool?, hasIssuesEnabled: Bool?, id: String, name: String, nameWithOwner: String, owner: Owner, description: String?, url: String, homepageUrl: String?, isPrivate: Bool, isArchived: Bool, isFork: Bool, stargazerCount: Int, pushedAt: String?, primaryLanguage: Lang?, defaultBranchRef: BranchRef?, issues: CountNode, pullRequests: CountNode, repositoryTopics: Conn<TopicWrap>) {
+        self.viewerCanCreateIssues = viewerCanCreateIssues
+
+        self.hasIssuesEnabled = hasIssuesEnabled
+
+        self.id = id
+
+        self.name = name
+
+        self.nameWithOwner = nameWithOwner
+
+        self.owner = owner
+
+        self.description = description
+
+        self.url = url
+
+        self.homepageUrl = homepageUrl
+
+        self.isPrivate = isPrivate
+
+        self.isArchived = isArchived
+
+        self.isFork = isFork
+
+        self.stargazerCount = stargazerCount
+
+        self.pushedAt = pushedAt
+
+        self.primaryLanguage = primaryLanguage
+
+        self.defaultBranchRef = defaultBranchRef
+
+        self.issues = issues
+
+        self.pullRequests = pullRequests
+
+        self.repositoryTopics = repositoryTopics
+
+    }
+
+    package struct Owner: Decodable {
+        package init(login: String, __typename: String?) {
+            self.login = login
+            self.__typename = __typename
+        }
+
+        package let login: String
+        package let __typename: String?
+    }
+    package let viewerCanCreateIssues: Bool?
+    package let hasIssuesEnabled: Bool?
+    package struct Lang: Decodable {
+        package init(name: String, color: String?) {
+            self.name = name
+            self.color = color
+        }
+
+        package let name: String
+        package let color: String?
+    }
+    package struct BranchRef: Decodable {
+        package init(name: String, target: Target?) {
+            self.name = name
+            self.target = target
+        }
+
+        package struct Target: Decodable {
+            package init(statusCheckRollup: RollupNode?) {
+                self.statusCheckRollup = statusCheckRollup
+            }
+
+            package let statusCheckRollup: RollupNode?
+        }
+        package let name: String
+        package let target: Target?
+    }
+    package struct TopicWrap: Decodable {
+        package init(topic: Topic) {
+            self.topic = topic
+        }
+
+        package struct Topic: Decodable {
+            package init(name: String) {
+                self.name = name
+            }
+
+            package let name: String
+        }
+        package let topic: Topic
+    }
+
+    package let id: String
+    package let name: String
+    package let nameWithOwner: String
+    package let owner: Owner
+    package let description: String?
+    package let url: String
+    package let homepageUrl: String?
+    package let isPrivate: Bool
+    package let isArchived: Bool
+    package let isFork: Bool
+    package let stargazerCount: Int
+    package let pushedAt: String?
+    package let primaryLanguage: Lang?
+    package let defaultBranchRef: BranchRef?
+    package let issues: CountNode
+    package let pullRequests: CountNode
+    package let repositoryTopics: Conn<TopicWrap>
+}
+
+package struct RepoSlot: Decodable {
+    package let value: RepoNode?
+    package let failure: String?
+
+    package init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
             value = nil
@@ -148,199 +328,470 @@ struct RepoSlot: Decodable {
     }
 }
 
-struct ViewerReposData: Decodable {
-    struct Viewer: Decodable { let repositories: Conn<RepoSlot> }
-    let viewer: Viewer
+package struct ViewerReposData: Decodable {
+
+    package init(viewer: Viewer) {
+        self.viewer = viewer
+
+    }
+
+    package struct Viewer: Decodable {
+        package init(repositories: Conn<RepoSlot>) {
+            self.repositories = repositories
+        }
+
+        package let repositories: Conn<RepoSlot>
+    }
+    package let viewer: Viewer
 }
 
-struct OrgReposData: Decodable {
-    struct Org: Decodable { let repositories: Conn<RepoSlot> }
-    let organization: Org?
+package struct OrgReposData: Decodable {
+
+    package init(organization: Org?) {
+        self.organization = organization
+
+    }
+
+    package struct Org: Decodable {
+        package init(repositories: Conn<RepoSlot>) {
+            self.repositories = repositories
+        }
+
+        package let repositories: Conn<RepoSlot>
+    }
+    package let organization: Org?
 }
 
 /// Issue · PullRequest · DraftIssue 공통 노드. `kind` 는 __typename 별칭.
-struct WorkNode: Decodable {
-    struct Dependencies: Decodable { let blockedBy: Int }
-    let issueDependenciesSummary: Dependencies?
-    let kind: String?
-    let id: String?
-    let title: String?
-    let number: Int?
-    let url: String?
-    let state: String?
-    let updatedAt: String?
-    let isDraft: Bool?
-    let reviewDecision: String?
-    let mergeable: String?
-    let headRefName: String?
-    let baseRefName: String?
-    let additions: Int?
-    let deletions: Int?
-    let repository: NWONode?
-    let author: OptLoginNode?
-    let assignees: Conn<LoginNode>?
-    let labels: Conn<LabelNode>?
-    let comments: CountNode?
-    let commits: Conn<CommitWrap>?
-}
-
-struct SearchConn: Decodable {
-    let pageInfo: PageInfo?
-    let issueCount: Int
-    let nodes: [WorkNode?]?
-}
-
-struct DashData: Decodable {
-    let review: SearchConn
-    let mine: SearchConn
-    let assigned: SearchConn
-}
-
-struct RepoWorkData: Decodable {
-    struct Repo: Decodable {
-        let issues: Conn<WorkNode>
-        let pullRequests: Conn<WorkNode>
-    }
-    let repository: Repo?
-}
-
-struct ProjectSummaryNode: Decodable {
-    let id: String
-    let number: Int
-    let title: String
-    let shortDescription: String?
-    let url: String
-    let closed: Bool
-    let updatedAt: String?
-    let items: CountNode
-    let repositories: Conn<NWONode>
-}
-
-struct ProjectListData: Decodable {
-    struct OrgProjects: Decodable {
-        let id: String
-        let login: String
-        let projectsV2: Conn<ProjectSummaryNode>?
-    }
-    struct Viewer: Decodable {
-        let projectsV2: Conn<ProjectSummaryNode>?
-        let organizations: Conn<OrgProjects>?
-    }
-    let viewer: Viewer
-}
-
-struct OrganizationProjectsData: Decodable {
-    let organization: ProjectListData.OrgProjects?
-}
-
-struct OptionNode: Decodable, Hashable, Identifiable {
-    let id: String
-    let name: String
-    let color: String?
-}
-
-struct FieldNode: Decodable {
-    let id: String?
-    let name: String?
-    let dataType: String?
-    let options: [OptionNode]?
-}
-
-struct FieldValueNode: Decodable {
-    struct FieldRef: Decodable { let id: String? }
-    let optionId: String?
-    let date: String?
-    let startDate: String?
-    let duration: Int?
-    let field: FieldRef?
-}
-
-struct ItemNode: Decodable {
-    struct Activity: Decodable {
-        let id: String
-        let issueDependenciesSummary: WorkNode.Dependencies?
-        let reviewDecision: String?
-        let commits: Conn<CommitWrap>?
+package struct WorkNode: Decodable {
+    package init(issueDependenciesSummary: Dependencies?, kind: String?, id: String?, title: String?, number: Int?, url: String?, state: String?, updatedAt: String?, isDraft: Bool?, reviewDecision: String?, mergeable: String?, headRefName: String?, baseRefName: String?, additions: Int?, deletions: Int?, repository: NWONode?, author: OptLoginNode?, assignees: Conn<LoginNode>?, labels: Conn<LabelNode>?, comments: CountNode?, commits: Conn<CommitWrap>?) {
+        self.issueDependenciesSummary = issueDependenciesSummary
+        self.kind = kind
+        self.id = id
+        self.title = title
+        self.number = number
+        self.url = url
+        self.state = state
+        self.updatedAt = updatedAt
+        self.isDraft = isDraft
+        self.reviewDecision = reviewDecision
+        self.mergeable = mergeable
+        self.headRefName = headRefName
+        self.baseRefName = baseRefName
+        self.additions = additions
+        self.deletions = deletions
+        self.repository = repository
+        self.author = author
+        self.assignees = assignees
+        self.labels = labels
+        self.comments = comments
+        self.commits = commits
     }
 
-    let id: String
-    let type: String
-    let isArchived: Bool
-    let updatedAt: String?
-    let fieldValues: Conn<FieldValueNode>
-    let content: WorkNode?
-    let activity: Activity?
+    package struct Dependencies: Decodable {
+        package init(blockedBy: Int) {
+            self.blockedBy = blockedBy
+        }
+
+        package let blockedBy: Int
+    }
+    package let issueDependenciesSummary: Dependencies?
+    package let kind: String?
+    package let id: String?
+    package let title: String?
+    package let number: Int?
+    package let url: String?
+    package let state: String?
+    package let updatedAt: String?
+    package let isDraft: Bool?
+    package let reviewDecision: String?
+    package let mergeable: String?
+    package let headRefName: String?
+    package let baseRefName: String?
+    package let additions: Int?
+    package let deletions: Int?
+    package let repository: NWONode?
+    package let author: OptLoginNode?
+    package let assignees: Conn<LoginNode>?
+    package let labels: Conn<LabelNode>?
+    package let comments: CountNode?
+    package let commits: Conn<CommitWrap>?
 }
 
-struct ProjectDetailNode: Decodable {
-    let viewerCanUpdate: Bool?
-    let id: String
-    let number: Int
-    let title: String
-    let shortDescription: String?
-    let url: String
-    let closed: Bool
-    let owner: OptLoginNode?
-    let repositories: Conn<NWONode>
-    let fields: Conn<FieldNode>
-    let items: Conn<ItemNode>
+package struct SearchConn: Decodable {
+
+    package init(pageInfo: PageInfo?, issueCount: Int, nodes: [WorkNode?]?) {
+        self.pageInfo = pageInfo
+
+        self.issueCount = issueCount
+
+        self.nodes = nodes
+
+    }
+
+    package let pageInfo: PageInfo?
+    package let issueCount: Int
+    package let nodes: [WorkNode?]?
 }
 
-struct NodeData<T: Decodable>: Decodable {
-    let node: T?
+package struct DashData: Decodable {
+
+    package init(review: SearchConn, mine: SearchConn, assigned: SearchConn) {
+        self.review = review
+
+        self.mine = mine
+
+        self.assigned = assigned
+
+    }
+
+    package let review: SearchConn
+    package let mine: SearchConn
+    package let assigned: SearchConn
+}
+
+package struct RepoWorkData: Decodable {
+
+    package init(repository: Repo?) {
+        self.repository = repository
+
+    }
+
+    package struct Repo: Decodable {
+        package init(issues: Conn<WorkNode>, pullRequests: Conn<WorkNode>) {
+            self.issues = issues
+            self.pullRequests = pullRequests
+        }
+
+        package let issues: Conn<WorkNode>
+        package let pullRequests: Conn<WorkNode>
+    }
+    package let repository: Repo?
+}
+
+package struct ProjectSummaryNode: Decodable {
+
+    package init(id: String, number: Int, title: String, shortDescription: String?, url: String, closed: Bool, updatedAt: String?, items: CountNode, repositories: Conn<NWONode>) {
+        self.id = id
+
+        self.number = number
+
+        self.title = title
+
+        self.shortDescription = shortDescription
+
+        self.url = url
+
+        self.closed = closed
+
+        self.updatedAt = updatedAt
+
+        self.items = items
+
+        self.repositories = repositories
+
+    }
+
+    package let id: String
+    package let number: Int
+    package let title: String
+    package let shortDescription: String?
+    package let url: String
+    package let closed: Bool
+    package let updatedAt: String?
+    package let items: CountNode
+    package let repositories: Conn<NWONode>
+}
+
+package struct ProjectListData: Decodable {
+
+    package init(viewer: Viewer) {
+        self.viewer = viewer
+
+    }
+
+    package struct OrgProjects: Decodable {
+        package init(id: String, login: String, projectsV2: Conn<ProjectSummaryNode>?) {
+            self.id = id
+            self.login = login
+            self.projectsV2 = projectsV2
+        }
+
+        package let id: String
+        package let login: String
+        package let projectsV2: Conn<ProjectSummaryNode>?
+    }
+    package struct Viewer: Decodable {
+        package init(projectsV2: Conn<ProjectSummaryNode>?, organizations: Conn<OrgProjects>?) {
+            self.projectsV2 = projectsV2
+            self.organizations = organizations
+        }
+
+        package let projectsV2: Conn<ProjectSummaryNode>?
+        package let organizations: Conn<OrgProjects>?
+    }
+    package let viewer: Viewer
+}
+
+package struct OrganizationProjectsData: Decodable {
+
+    package init(organization: ProjectListData.OrgProjects?) {
+        self.organization = organization
+
+    }
+
+    package let organization: ProjectListData.OrgProjects?
+}
+
+package struct OptionNode: Decodable, Hashable, Identifiable {
+
+    package init(id: String, name: String, color: String?) {
+        self.id = id
+
+        self.name = name
+
+        self.color = color
+
+    }
+
+    package let id: String
+    package let name: String
+    package let color: String?
+}
+
+package struct FieldNode: Decodable {
+
+    package init(id: String?, name: String?, dataType: String?, options: [OptionNode]?) {
+        self.id = id
+
+        self.name = name
+
+        self.dataType = dataType
+
+        self.options = options
+
+    }
+
+    package let id: String?
+    package let name: String?
+    package let dataType: String?
+    package let options: [OptionNode]?
+}
+
+package struct FieldValueNode: Decodable {
+
+    package init(optionId: String?, date: String?, startDate: String?, duration: Int?, field: FieldRef?) {
+        self.optionId = optionId
+
+        self.date = date
+
+        self.startDate = startDate
+
+        self.duration = duration
+
+        self.field = field
+
+    }
+
+    package struct FieldRef: Decodable {
+        package init(id: String?) {
+            self.id = id
+        }
+
+        package let id: String?
+    }
+    package let optionId: String?
+    package let date: String?
+    package let startDate: String?
+    package let duration: Int?
+    package let field: FieldRef?
+}
+
+package struct ItemNode: Decodable {
+
+    package init(id: String, type: String, isArchived: Bool, updatedAt: String?, fieldValues: Conn<FieldValueNode>, content: WorkNode?, activity: Activity?) {
+        self.id = id
+
+        self.type = type
+
+        self.isArchived = isArchived
+
+        self.updatedAt = updatedAt
+
+        self.fieldValues = fieldValues
+
+        self.content = content
+
+        self.activity = activity
+
+    }
+
+    package struct Activity: Decodable {
+        package init(id: String, issueDependenciesSummary: WorkNode.Dependencies?, reviewDecision: String?, commits: Conn<CommitWrap>?) {
+            self.id = id
+            self.issueDependenciesSummary = issueDependenciesSummary
+            self.reviewDecision = reviewDecision
+            self.commits = commits
+        }
+
+        package let id: String
+        package let issueDependenciesSummary: WorkNode.Dependencies?
+        package let reviewDecision: String?
+        package let commits: Conn<CommitWrap>?
+    }
+
+    package let id: String
+    package let type: String
+    package let isArchived: Bool
+    package let updatedAt: String?
+    package let fieldValues: Conn<FieldValueNode>
+    package let content: WorkNode?
+    package let activity: Activity?
+}
+
+package struct ProjectDetailNode: Decodable {
+
+    package init(viewerCanUpdate: Bool?, id: String, number: Int, title: String, shortDescription: String?, url: String, closed: Bool, owner: OptLoginNode?, repositories: Conn<NWONode>, fields: Conn<FieldNode>, items: Conn<ItemNode>) {
+        self.viewerCanUpdate = viewerCanUpdate
+
+        self.id = id
+
+        self.number = number
+
+        self.title = title
+
+        self.shortDescription = shortDescription
+
+        self.url = url
+
+        self.closed = closed
+
+        self.owner = owner
+
+        self.repositories = repositories
+
+        self.fields = fields
+
+        self.items = items
+
+    }
+
+    package let viewerCanUpdate: Bool?
+    package let id: String
+    package let number: Int
+    package let title: String
+    package let shortDescription: String?
+    package let url: String
+    package let closed: Bool
+    package let owner: OptLoginNode?
+    package let repositories: Conn<NWONode>
+    package let fields: Conn<FieldNode>
+    package let items: Conn<ItemNode>
+}
+
+package struct NodeData<T: Decodable>: Decodable {
+
+    package init(node: T?) {
+        self.node = node
+
+    }
+
+    package let node: T?
 }
 
 /// REST: GET /repos/{o}/{r}/actions/runs
-struct RunsResponse: Decodable {
-    let workflow_runs: [RunNode]
+package struct RunsResponse: Decodable {
+    package init(workflow_runs: [RunNode]) {
+        self.workflow_runs = workflow_runs
+    }
+
+    package let workflow_runs: [RunNode]
 }
 
-struct RunNode: Decodable, Identifiable, Hashable {
-    struct Repository: Decodable, Hashable { let full_name: String }
-    let id: Int
-    let repository: Repository
-    let workflow_id: Int
-    let run_number: Int
-    let run_attempt: Int
-    let head_sha: String
-    let name: String?
-    let display_title: String?
-    let status: String?
-    let conclusion: String?
-    let head_branch: String?
-    let event: String?
-    let html_url: String
-    let updated_at: String?
+package struct RunNode: Decodable, Identifiable, Hashable {
 
-    var stateForDot: String { (conclusion ?? status ?? "").uppercased() }
-    var canRetry: Bool {
+    package init(id: Int, repository: Repository, workflow_id: Int, run_number: Int, run_attempt: Int, head_sha: String, name: String?, display_title: String?, status: String?, conclusion: String?, head_branch: String?, event: String?, html_url: String, updated_at: String?) {
+        self.id = id
+
+        self.repository = repository
+
+        self.workflow_id = workflow_id
+
+        self.run_number = run_number
+
+        self.run_attempt = run_attempt
+
+        self.head_sha = head_sha
+
+        self.name = name
+
+        self.display_title = display_title
+
+        self.status = status
+
+        self.conclusion = conclusion
+
+        self.head_branch = head_branch
+
+        self.event = event
+
+        self.html_url = html_url
+
+        self.updated_at = updated_at
+
+    }
+
+    package struct Repository: Decodable, Hashable {
+        package init(full_name: String) {
+            self.full_name = full_name
+        }
+
+        package let full_name: String
+    }
+    package let id: Int
+    package let repository: Repository
+    package let workflow_id: Int
+    package let run_number: Int
+    package let run_attempt: Int
+    package let head_sha: String
+    package let name: String?
+    package let display_title: String?
+    package let status: String?
+    package let conclusion: String?
+    package let head_branch: String?
+    package let event: String?
+    package let html_url: String
+    package let updated_at: String?
+
+    package var stateForDot: String { (conclusion ?? status ?? "").uppercased() }
+    package var canRetry: Bool {
         status == "completed" && ["failure", "timed_out"].contains(conclusion ?? "")
     }
 }
 
 // MARK: - 앱 도메인 모델
 
-struct Repo: Identifiable, Hashable {
-    let canCreateIssue: Bool
-    let id: String
-    let name: String
-    let nwo: String
-    let owner: String
-    let desc: String
-    let url: URL?
-    let isPrivate: Bool
-    let isArchived: Bool
-    let isFork: Bool
-    let stars: Int
-    let pushed: Date?
-    let language: String?
-    let branch: String?
-    let ci: String?
-    var openIssues: Int
-    var openPRs: Int
-    let topics: [String]
+package struct Repo: Identifiable, Hashable {
+    package let canCreateIssue: Bool
+    package let id: String
+    package let name: String
+    package let nwo: String
+    package let owner: String
+    package let desc: String
+    package let url: URL?
+    package let isPrivate: Bool
+    package let isArchived: Bool
+    package let isFork: Bool
+    package let stars: Int
+    package let pushed: Date?
+    package let language: String?
+    package let branch: String?
+    package let ci: String?
+    package var openIssues: Int
+    package var openPRs: Int
+    package let topics: [String]
 
-    init(_ n: RepoNode) {
+    package init(_ n: RepoNode) {
         canCreateIssue = n.hasIssuesEnabled == true && n.viewerCanCreateIssues == true
         id = n.id
         name = n.name
@@ -361,13 +812,13 @@ struct Repo: Identifiable, Hashable {
         topics = n.repositoryTopics.list.map { $0.topic.name }
     }
 
-    var ciFailing: Bool { ci == "FAILURE" || ci == "ERROR" }
+    package var ciFailing: Bool { ci == "FAILURE" || ci == "ERROR" }
 }
 
-enum WorkKind: String, Hashable {
+package enum WorkKind: String, Hashable {
     case issue, pr, draft, hidden
 
-    var label: String {
+    package var label: String {
         switch self {
         case .issue: return L10n.t("이슈")
         case .pr: return "PR"
@@ -377,30 +828,30 @@ enum WorkKind: String, Hashable {
     }
 }
 
-struct Work: Identifiable, Hashable {
-    var id: String
-    var kind: WorkKind
-    var title: String
-    var number: Int?
-    var url: URL?
-    var state: String?
-    var repo: String?
-    var updated: Date?
-    var author: String?
-    var blockedBy = 0
-    var isDraft = false
-    var review: String?
-    var ci: String?
-    var mergeable: String?
-    var head: String?
-    var base: String?
-    var additions: Int?
-    var deletions: Int?
-    var assignees: [String] = []
-    var labels: [LabelNode] = []
-    var comments: Int?
+package struct Work: Identifiable, Hashable {
+    package var id: String
+    package var kind: WorkKind
+    package var title: String
+    package var number: Int?
+    package var url: URL?
+    package var state: String?
+    package var repo: String?
+    package var updated: Date?
+    package var author: String?
+    package var blockedBy = 0
+    package var isDraft = false
+    package var review: String?
+    package var ci: String?
+    package var mergeable: String?
+    package var head: String?
+    package var base: String?
+    package var additions: Int?
+    package var deletions: Int?
+    package var assignees: [String] = []
+    package var labels: [LabelNode] = []
+    package var comments: Int?
 
-    init?(_ n: WorkNode, fallbackId: String? = nil) {
+    package init?(_ n: WorkNode, fallbackId: String? = nil) {
         guard let title = n.title else { return nil }
         self.title = title
         switch n.kind {
@@ -429,73 +880,103 @@ struct Work: Identifiable, Hashable {
         comments = n.comments?.totalCount
     }
 
-    init(placeholder id: String, title: String, kind: WorkKind) {
+    package init(placeholder id: String, title: String, kind: WorkKind) {
         self.id = id
         self.title = title
         self.kind = kind
     }
 
-    var ref: String {
+    package var ref: String {
         guard let repo else { return "" }
         return number.map { "\(repo)#\($0)" } ?? repo
     }
 
-    var shortRef: String {
+    package var shortRef: String {
         guard repo != nil else { return "" }
         return number.map { "\(repoShortName)#\($0)" } ?? repoShortName
     }
 
     /// 저장소의 짧은 이름. `acent-labs/acent-os` → `acent-os`.
-    var repoShortName: String {
+    package var repoShortName: String {
         guard let repo, !repo.isEmpty else { return "" }
         return repo.split(separator: "/").last.map(String.init) ?? repo
     }
 
     /// 카드·목록에서 바로 읽는 번호. 번호가 없으면 빈 문자열.
-    var numberLabel: String {
+    package var numberLabel: String {
         number.map { "#\($0)" } ?? ""
     }
 
-    var isClosed: Bool { state == "CLOSED" || state == "MERGED" }
-    var ciFailing: Bool { ci == "FAILURE" || ci == "ERROR" }
+    package var isClosed: Bool { state == "CLOSED" || state == "MERGED" }
+    package var ciFailing: Bool { ci == "FAILURE" || ci == "ERROR" }
 }
 
-struct SearchResult {
-    var count: Int
-    var items: [Work]
+package struct SearchResult {
+
+    package init(count: Int, items: [Work]) {
+        self.count = count
+
+        self.items = items
+
+    }
+
+    package var count: Int
+    package var items: [Work]
 }
 
-struct Dashboard {
-    var review: SearchResult
-    var mine: SearchResult
-    var assigned: SearchResult
+package struct Dashboard {
+
+    package init(review: SearchResult, mine: SearchResult, assigned: SearchResult) {
+        self.review = review
+
+        self.mine = mine
+
+        self.assigned = assigned
+
+    }
+
+    package var review: SearchResult
+    package var mine: SearchResult
+    package var assigned: SearchResult
 
     /// 내가 연 PR 중 손봐야 할 것: CI 실패, 변경 요청, 충돌.
-    var mineNeedsAction: [Work] {
+    package var mineNeedsAction: [Work] {
         mine.items.filter { $0.ciFailing || $0.review == "CHANGES_REQUESTED" || $0.mergeable == "CONFLICTING" }
     }
 }
 
-struct RepoWork {
-    var prs: [Work]
-    var issues: [Work]
-    var prTotal: Int
-    var issueTotal: Int
+package struct RepoWork {
+
+    package init(prs: [Work], issues: [Work], prTotal: Int, issueTotal: Int) {
+        self.prs = prs
+
+        self.issues = issues
+
+        self.prTotal = prTotal
+
+        self.issueTotal = issueTotal
+
+    }
+
+    package var prs: [Work]
+    package var issues: [Work]
+    package var prTotal: Int
+    package var issueTotal: Int
 }
 
-struct ProjectSummary: Identifiable, Hashable {
-    let id: String
-    let number: Int
-    let title: String
-    let desc: String
-    let url: URL?
-    let closed: Bool
-    let updated: Date?
-    let itemCount: Int
-    let repos: [String]
-    let owner: String
+package struct ProjectSummary: Identifiable, Hashable {
+    package let id: String
+    package let number: Int
+    package let title: String
+    package let desc: String
+    package let url: URL?
+    package let closed: Bool
+    package let updated: Date?
+    package let itemCount: Int
+    package let repos: [String]
+    package let owner: String
 
-    init(_ n: ProjectSummaryNode, owner: String) {
+    package init(_ n: ProjectSummaryNode, owner: String) {
         id = n.id
         number = n.number
         title = n.title
@@ -509,28 +990,48 @@ struct ProjectSummary: Identifiable, Hashable {
     }
 }
 
-struct PField: Identifiable, Hashable {
-    let id: String
-    let name: String
-    let dataType: String
-    let options: [OptionNode]
+package struct PField: Identifiable, Hashable {
+
+    package init(id: String, name: String, dataType: String, options: [OptionNode]) {
+        self.id = id
+
+        self.name = name
+
+        self.dataType = dataType
+
+        self.options = options
+
+    }
+
+    package let id: String
+    package let name: String
+    package let dataType: String
+    package let options: [OptionNode]
 }
 
-struct IterValue: Hashable {
-    let start: String
-    let duration: Int
+package struct IterValue: Hashable {
+
+    package init(start: String, duration: Int) {
+        self.start = start
+
+        self.duration = duration
+
+    }
+
+    package let start: String
+    package let duration: Int
 }
 
-struct PItem: Identifiable, Hashable {
-    let id: String
-    let type: String
-    let work: Work
-    let updated: Date?
-    var single: [String: String]
-    var dates: [String: String]
-    let iters: [String: IterValue]
+package struct PItem: Identifiable, Hashable {
+    package let id: String
+    package let type: String
+    package let work: Work
+    package let updated: Date?
+    package var single: [String: String]
+    package var dates: [String: String]
+    package let iters: [String: IterValue]
 
-    init(_ n: ItemNode) {
+    package init(_ n: ItemNode) {
         id = n.id
         type = n.type
         updated = Fmt.date(n.updatedAt)
@@ -565,29 +1066,54 @@ struct PItem: Identifiable, Hashable {
         iters = it
     }
 
-    var lastChange: Date? { [work.updated, updated].compactMap { $0 }.max() }
+    package var lastChange: Date? { [work.updated, updated].compactMap { $0 }.max() }
 }
 
-struct Project: Identifiable, Hashable {
-    let id: String
-    let number: Int
-    let title: String
-    let desc: String
-    let url: URL?
-    let closed: Bool
-    let owner: String
-    let repos: [String]
-    let fields: [PField]
-    var items: [PItem]
-    let viewerCanUpdate: Bool
-    let loadedAt: Date
-    var cardAccess = ProjectCardAccess()
+package struct Project: Identifiable, Hashable {
+    package let id: String
+    package let number: Int
+    package let title: String
+    package let desc: String
+    package let url: URL?
+    package let closed: Bool
+    package let owner: String
+    package let repos: [String]
+    package let fields: [PField]
+    package var items: [PItem]
+    package let viewerCanUpdate: Bool
+    package let loadedAt: Date
+    package var cardAccess = ProjectCardAccess()
+
+    package init(id: String, number: Int, title: String, desc: String, url: URL?, closed: Bool, owner: String,
+                 repos: [String], fields: [PField], items: [PItem], viewerCanUpdate: Bool, loadedAt: Date,
+                 cardAccess: ProjectCardAccess = ProjectCardAccess()) {
+        self.id = id
+        self.number = number
+        self.title = title
+        self.desc = desc
+        self.url = url
+        self.closed = closed
+        self.owner = owner
+        self.repos = repos
+        self.fields = fields
+        self.items = items
+        self.viewerCanUpdate = viewerCanUpdate
+        self.loadedAt = loadedAt
+        self.cardAccess = cardAccess
+    }
 }
 
 /// 인사이트 추이용 일별 기록 (GitHub API 는 과거 추이를 주지 않는다).
-struct Snapshot: Codable, Hashable {
-    let day: String
-    let total: Int
-    let done: Int
-    let late: Int
+package struct Snapshot: Codable, Hashable {
+    package init(day: String, total: Int, done: Int, late: Int) {
+        self.day = day
+        self.total = total
+        self.done = done
+        self.late = late
+    }
+
+    package let day: String
+    package let total: Int
+    package let done: Int
+    package let late: Int
 }

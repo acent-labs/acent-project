@@ -3,9 +3,24 @@ import PackageDescription
 
 let package = Package(
     name: "ACENTProject",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
+    products: [
+        .library(name: "ACENTProjectCore", targets: ["ACENTProjectCore"]),
+        .executable(name: "ACENTProject", targets: ["ACENTProject"])
+    ],
     targets: [
-        .executableTarget(name: "ACENTProject", path: "Sources/ACENTProject", resources: [.copy("Resources/Fonts")]),
-        .testTarget(name: "ACENTProjectTests", dependencies: ["ACENTProject"], path: "Tests/ACENTProjectTests")
+        .target(name: "ACENTProjectCore", path: "Sources/ACENTProject/Core"),
+        .executableTarget(
+            name: "ACENTProject",
+            dependencies: ["ACENTProjectCore"],
+            path: "Sources/ACENTProject",
+            exclude: ["Core"],
+            resources: [.copy("Resources/Fonts")]
+        ),
+        .testTarget(
+            name: "ACENTProjectTests",
+            dependencies: ["ACENTProject", "ACENTProjectCore"],
+            path: "Tests/ACENTProjectTests"
+        )
     ]
 )

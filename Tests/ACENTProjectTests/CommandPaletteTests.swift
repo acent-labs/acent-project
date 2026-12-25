@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 final class CommandPaletteTests: XCTestCase {
     func testParseRecognizesNumberHashAndRepoForms() {

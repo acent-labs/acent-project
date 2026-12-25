@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 final class LinkedPullParsingTests: XCTestCase {
     private func pull(_ id: String, number: Int, state: String = "OPEN", draft: Bool = false,

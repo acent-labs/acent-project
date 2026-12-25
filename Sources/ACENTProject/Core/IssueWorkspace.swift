@@ -1,61 +1,79 @@
 import Foundation
 import Observation
 
-struct IssueText: Equatable {
-    var title = ""
-    var body = ""
-    var valid: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+package struct IssueText: Equatable {
+
+    package init(title: String = "", body: String = "") {
+        self.title = title
+
+        self.body = body
+
+    }
+
+    package var title = ""
+    package var body = ""
+    package var valid: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
-struct IssueChoices {
-    let field: IssueField
-    let repositoryID: String
-    let values: [IssueOption]
+package struct IssueChoices {
+
+    package init(field: IssueField, repositoryID: String, values: [IssueOption]) {
+        self.field = field
+
+        self.repositoryID = repositoryID
+
+        self.values = values
+
+    }
+
+    package let field: IssueField
+    package let repositoryID: String
+    package let values: [IssueOption]
 }
 
 @MainActor
 @Observable
-final class IssueWorkspace {
-    let login: String
+package final class IssueWorkspace {
+    package let login: String
     private let client: GitHubClient
     private let onIssueSaved: ((String) -> Void)?
-    let relations: RelationWorkspace
-    var showingRelations = false
-    private(set) var relationHistory: [String] = []
-    private(set) var relationRevision = 0
+    package let relations: RelationWorkspace
+    package var showingRelations = false
+    package private(set) var relationHistory: [String] = []
+    package private(set) var relationRevision = 0
     private var active = true
-    var filter = IssueFilter()
+    package var filter = IssueFilter()
     /// 사이드바에서 고른 조직. nil이면 모든 조직.
-    var organization: String?
-    private(set) var rows: [DeskIssue] = []
-    private(set) var more = false
-    private(set) var loading = false
-    private(set) var loaded = false
-    private(set) var error: String?
-    private(set) var warnings: [String] = []
-    private(set) var selectedID: String?
-    private(set) var details: [String: DeskIssue] = [:]
-    private(set) var threads: [String: [IssueComment]] = [:]
-    private(set) var linkedPulls: [String: [LinkedPull]] = [:]
-    private(set) var linkedPullErrors: [String: String] = [:]
-    private(set) var detailErrors: [String: String] = [:]
-    var openedLinkedPull: PullWorkspace?
-    private(set) var busyID: String?
-    private(set) var saving = false
-    var saveError: String?
-    var drafts: [String: String] = [:]
-    var newIssue = IssueText()
-    var newRepository = ""
-    var scrollID: String?
+    package var organization: String?
+    package private(set) var rows: [DeskIssue] = []
+    package private(set) var more = false
+    package private(set) var loading = false
+    package private(set) var loaded = false
+    package private(set) var error: String?
+    package private(set) var warnings: [String] = []
+    package private(set) var selectedID: String?
+    package private(set) var details: [String: DeskIssue] = [:]
+    package private(set) var threads: [String: [IssueComment]] = [:]
+    package private(set) var linkedPulls: [String: [LinkedPull]] = [:]
+    package private(set) var linkedPullErrors: [String: String] = [:]
+    package private(set) var detailErrors: [String: String] = [:]
+    package var openedLinkedPull: PullWorkspace?
+    package private(set) var busyID: String?
+    package private(set) var saving = false
+    package var saveError: String?
+    package var drafts: [String: String] = [:]
+    package var newIssue = IssueText()
+    package var newRepository = ""
+    package var scrollID: String?
     private var listRequest = UUID()
     private var detailRequest = UUID()
     private var nextPage = 1
     private var loadedRepo: String?
     private var loadedState: IssueStateFilter?
     private var loadedOrganization: String?
-    private(set) var retryPage = false
+    package private(set) var retryPage = false
 
-    init(client: GitHubClient, login: String, onIssueSaved: ((String) -> Void)? = nil) {
+    package init(client: GitHubClient, login: String, onIssueSaved: ((String) -> Void)? = nil) {
         self.client = client
         self.relations = RelationWorkspace(client: client, onIssueSaved: onIssueSaved)
         self.login = login
@@ -68,21 +86,21 @@ final class IssueWorkspace {
         return OrganizationFilter.owner(of: issue.repo) == organization
     }
 
-    var selected: DeskIssue? { selectedID.flatMap { details[$0] } }
-    var hasUnsavedDrafts: Bool {
+    package var selected: DeskIssue? { selectedID.flatMap { details[$0] } }
+    package var hasUnsavedDrafts: Bool {
         drafts.values.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
-    var blockedRows: [DeskIssue] {
+    package var blockedRows: [DeskIssue] {
         rows.filter { $0.open && (relations.summaries[$0.id]?.issueDependenciesSummary.blockedBy ?? 0) > 0 }
     }
 
-    func loadIfNeeded() async {
+    package func loadIfNeeded() async {
         if !loaded || loadedRepo != filter.repo || loadedState != filter.state {
             await load()
         }
     }
 
-    func invalidate() {
+    package func invalidate() {
         active = false
         relations.invalidate()
         relationHistory = []
@@ -99,7 +117,7 @@ final class IssueWorkspace {
         closeLinkedPull()
     }
 
-    func load(reset: Bool = true) async {
+    package func load(reset: Bool = true) async {
         guard active else { return }
         let repo = filter.repo, state = filter.state, org = organization
         let changed = repo != loadedRepo || state != loadedState || org != loadedOrganization
@@ -152,14 +170,14 @@ final class IssueWorkspace {
         }
     }
 
-    func refresh() async {
+    package func refresh() async {
         guard active, !saving, !relations.saving else { return }
         async let list: Void = load()
         if let id = selectedID { await show(id) }
         await list
     }
 
-    func closeDetail() {
+    package func closeDetail() {
         showingRelations = false
         relationHistory = []
         relations.focus(nil)
@@ -169,29 +187,29 @@ final class IssueWorkspace {
         closeLinkedPull()
     }
 
-    func openLinkedPull(_ pull: LinkedPull) {
+    package func openLinkedPull(_ pull: LinkedPull) {
         guard let selectedID, linkedPulls[selectedID]?.contains(where: { $0.id == pull.id }) == true else { return }
         closeLinkedPull()
         openedLinkedPull = PullWorkspace(target: pull.target, client: client)
     }
 
-    func closeLinkedPull() {
+    package func closeLinkedPull() {
         openedLinkedPull?.invalidate()
         openedLinkedPull = nil
     }
 
-    func follow(_ issue: RelatedIssue) async {
+    package func follow(_ issue: RelatedIssue) async {
         guard let selectedID, selectedID != issue.id, !relations.saving else { return }
         relationHistory.append(selectedID)
         await show(issue.id, viaRelation: true)
     }
 
-    func previousIssue() async {
+    package func previousIssue() async {
         guard !relations.saving, let id = relationHistory.popLast() else { return }
         await show(id, viaRelation: true)
     }
 
-    func show(_ id: String, viaRelation: Bool = false) async {
+    package func show(_ id: String, viaRelation: Bool = false) async {
         guard active else { return }
         if selectedID != id {
             if !viaRelation { relationHistory = [] }
@@ -250,7 +268,7 @@ final class IssueWorkspace {
         }
     }
 
-    func choices(_ field: IssueField, for issue: DeskIssue) async throws -> IssueChoices {
+    package func choices(_ field: IssueField, for issue: DeskIssue) async throws -> IssueChoices {
         guard active, issue.canEdit(field) else { throw GitHubError.graphQL(L10n.t("수정 권한이 없습니다.")) }
         let values = try await client.options(field, repositoryID: issue.repository.id)
         guard active else { throw CancellationError() }
@@ -258,7 +276,7 @@ final class IssueWorkspace {
     }
 
     /// 담당자·라벨을 모두 빼거나 마일스톤을 비운다. 쓰기는 기존 `changeMembership`·`set`을 쓴다.
-    func clearAll(_ field: IssueField, on issue: DeskIssue) async {
+    package func clearAll(_ field: IssueField, on issue: DeskIssue) async {
         guard issue.canEdit(field) else { return }
         if field == .milestone {
             await set(nil, from: IssueChoices(field: .milestone, repositoryID: issue.repository.id,
@@ -316,7 +334,7 @@ final class IssueWorkspace {
         }
     }
 
-    func create(in repo: Repo, parent: RelatedIssue? = nil) async -> Bool {
+    package func create(in repo: Repo, parent: RelatedIssue? = nil) async -> Bool {
         let text = newIssue
         guard text.valid, !repo.isArchived, repo.canCreateIssue, newRepository == repo.nwo else { return false }
         if let parent {
@@ -356,7 +374,7 @@ final class IssueWorkspace {
         return ok
     }
 
-    func edit(_ issue: DeskIssue, text: IssueText) async -> Bool {
+    package func edit(_ issue: DeskIssue, text: IssueText) async -> Bool {
         guard issue.editable, text.valid else { return false }
         return await save(issue.id) {
             let fresh = try await client.issue(issue.id)
@@ -367,7 +385,7 @@ final class IssueWorkspace {
         }
     }
 
-    func toggleState(_ issue: DeskIssue) async {
+    package func toggleState(_ issue: DeskIssue) async {
         guard issue.canSetState else { return }
         _ = await save(issue.id) {
             let fresh = try await client.issue(issue.id)
@@ -377,7 +395,7 @@ final class IssueWorkspace {
         }
     }
 
-    func set(_ choice: IssueOption?, from options: IssueChoices, on issue: DeskIssue) async {
+    package func set(_ choice: IssueOption?, from options: IssueChoices, on issue: DeskIssue) async {
         let field = options.field
         guard issue.canEdit(field), issue.repository.id == options.repositoryID else { return }
         let values = issue.values(field)
@@ -401,7 +419,7 @@ final class IssueWorkspace {
     }
 
     /// 담당자 그룹에 놓으면 그 그룹의 담당자 집합으로 바꾼다. 쓰기는 기존 `changeMembership`을 쓴다.
-    func moveToAssigneeGroup(_ issue: DeskIssue, group: String) async {
+    package func moveToAssigneeGroup(_ issue: DeskIssue, group: String) async {
         guard IssueAssigneeDrop.logins(in: group) != nil else { return }
         if let reason = IssueAssigneeDrop.dragDeniedReason(issue) {
             saveError = reason
@@ -447,12 +465,12 @@ final class IssueWorkspace {
         }
     }
 
-    func canEditComment(_ comment: IssueComment, on issue: DeskIssue) -> Bool {
+    package func canEditComment(_ comment: IssueComment, on issue: DeskIssue) -> Bool {
         !issue.repository.isArchived && comment.viewerCanUpdate && comment.author?.login == login &&
             threads[issue.id]?.contains(where: { $0.id == comment.id }) == true
     }
 
-    func submitComment(_ issue: DeskIssue, editing: IssueComment? = nil) async -> Bool {
+    package func submitComment(_ issue: DeskIssue, editing: IssueComment? = nil) async -> Bool {
         let key = editing?.id ?? issue.id
         let body = drafts[key] ?? ""
         guard !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

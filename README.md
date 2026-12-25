@@ -102,7 +102,7 @@ If GitHub is unreachable at launch, the app keeps the saved session and retries.
 ./scripts/make-app.sh --install  # installs to /Applications only if the app is not already there
 ```
 
-Open the package in Xcode with `open Package.swift`. For day-to-day development, use `swift run ACENTProject`. The package and executable are `ACENTProject`; tests live in `ACENTProjectTests`.
+Open the package in Xcode with `open Package.swift`. For day-to-day development, use `swift run ACENTProject`. The package and executable are `ACENTProject`; shared models, GitHub client, Device Flow auth, localization, and business logic live in `ACENTProjectCore` and compile for macOS 14+ and iOS 17+. Tests live in `ACENTProjectTests`.
 
 Release builds are signed, notarized, and published by GitHub Actions. See [the update notes](docs/updates.md) for the release sequence. Development builds run without the Sparkle updater.
 

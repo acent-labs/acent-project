@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 final class BrandTests: XCTestCase {
     private var root: URL {

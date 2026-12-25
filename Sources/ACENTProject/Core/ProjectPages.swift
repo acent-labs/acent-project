@@ -1,7 +1,7 @@
 import Foundation
 
-extension PageInfo {
-    func next(seen: inout Set<String>) throws -> String? {
+package extension PageInfo {
+    package func next(seen: inout Set<String>) throws -> String? {
         guard hasNextPage else { return nil }
         guard let endCursor, !endCursor.isEmpty, seen.insert(endCursor).inserted else {
             throw GitHubError.graphQL(L10n.t("GitHub가 다음 페이지를 반환하지 않았습니다. 새로고침해 주세요."))
@@ -10,7 +10,7 @@ extension PageInfo {
     }
 }
 
-extension GitHubClient {
+package extension GitHubClient {
     private func repositoryOrganizations() async throws -> [String] {
         struct Repository: Decodable {
             struct Owner: Decodable {
@@ -34,7 +34,7 @@ extension GitHubClient {
         }
     }
 
-    func projectSummaries(login: String, memberships: [OrgNode], repositoryOwners: [String],
+    package func projectSummaries(login: String, memberships: [OrgNode], repositoryOwners: [String],
                           checkMetadata: Bool) async throws -> ([ProjectSummary], [OrgNode], [String]) {
         var summaries: [ProjectSummary] = []
         var ids = Set<String>()
@@ -140,8 +140,10 @@ extension GitHubClient {
         return (summaries, organizations, alerts)
     }
 
-    func searchPages(_ initial: SearchConn, query: String) async throws -> (SearchResult, [String]) {
-        struct Search: Decodable { let search: SearchConn }
+    package func searchPages(_ initial: SearchConn, query: String) async throws -> (SearchResult, [String]) {
+        struct Search: Decodable {
+            let search: SearchConn
+        }
         var page = initial
         var seen = Set<String>()
         var cursors = Set<String>()

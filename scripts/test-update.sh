@@ -9,7 +9,7 @@ reject() {
     exit 1
   fi
 }
-swiftc -parse-as-library Sources/ACENTProject/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
+swiftc -parse-as-library -package-name ACENTProject Sources/ACENTProject/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
 release=(acent-labs/git-desk v0.5.10 9)
 renamed=(acent-labs/acent-project v0.5.10 9)
 "$work/check" plan "${release[@]}"

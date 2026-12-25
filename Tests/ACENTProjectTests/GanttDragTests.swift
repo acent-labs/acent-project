@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 final class GanttDragTests: XCTestCase {
     private let startField = PField(id: "start", name: "Start date", dataType: "DATE", options: [])

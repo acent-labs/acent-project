@@ -1,3 +1,4 @@
+import ACENTProjectCore
 import SwiftUI
 
 /// 보드·표·간트 항목의 오른쪽 클릭 메뉴. 읽기 동작 뒤에 상태·우선순위 하위 메뉴를 둔다.

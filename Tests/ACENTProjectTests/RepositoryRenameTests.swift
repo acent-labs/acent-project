@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 @MainActor
 final class RepositoryRenameTests: XCTestCase {

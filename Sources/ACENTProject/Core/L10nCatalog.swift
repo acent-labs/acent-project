@@ -1,17 +1,17 @@
 import Foundation
 
-extension L10n {
+package extension L10n {
     /// 한국어 원문을 현재 표시 언어로 바꾼다. 표에 없으면 원문을 그대로 둔다.
-    static func t(_ korean: String) -> String {
+    package static func t(_ korean: String) -> String {
         guard language == .english else { return korean }
         return english[korean] ?? korean
     }
 
-    static var languageSystem: String { pick("시스템 기본", "System Default") }
-    static var languageKorean: String { "한국어" }
-    static var languageEnglish: String { "English" }
+    package static var languageSystem: String { pick("시스템 기본", "System Default") }
+    package static var languageKorean: String { "한국어" }
+    package static var languageEnglish: String { "English" }
 
-    static let english: [String: String] = [
+    package static let english: [String: String] = [
         "#번호, 소유자/저장소#번호 또는 GitHub 이슈 URL": "#number, owner/repo#number, or a GitHub issue URL",
         "7일 내 마감": "Due in 7 Days",
         "7일 안에 마감": "Due in 7 Days",
@@ -667,5 +667,5 @@ extension L10n {
         "\n막대를 끌어 날짜를 옮깁니다.": "\nDrag a bar to move dates.",
     ]
 
-    static var catalogKeys: [String] { Array(english.keys) }
+    package static var catalogKeys: [String] { Array(english.keys) }
 }

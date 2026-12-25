@@ -4,27 +4,35 @@ import Foundation
 /// 참고용 경고(조직의 OAuth 앱 접근 제한 등)를 나눈다.
 /// 참고용 경고는 화면 모서리의 표시에서만 보여 주고, 같은 조직의 오류는 한 줄로 묶는다.
 /// '조직 무시'는 경고를 숨기는 것뿐이며 조회 자체는 계속한다.
-struct LoadWarning: Identifiable, Equatable, Sendable {
-    enum Kind: Equatable, Sendable { case accessRestriction }
+package struct LoadWarning: Identifiable, Equatable, Sendable {
+    package init(id: String, kind: Kind, organization: String?, title: String, detail: String) {
+        self.id = id
+        self.kind = kind
+        self.organization = organization
+        self.title = title
+        self.detail = detail
+    }
 
-    let id: String
-    let kind: Kind
-    let organization: String?
-    let title: String
-    let detail: String
+    package enum Kind: Equatable, Sendable { case accessRestriction }
 
-    var copyText: String { detail.isEmpty ? title : "\(title)\n\n\(detail)" }
+    package let id: String
+    package let kind: Kind
+    package let organization: String?
+    package let title: String
+    package let detail: String
 
-    func approvalURL(clientID: String?) -> URL? {
+    package var copyText: String { detail.isEmpty ? title : "\(title)\n\n\(detail)" }
+
+    package func approvalURL(clientID: String?) -> URL? {
         guard let clientID, !clientID.isEmpty else { return nil }
         return URL(string: "https://github.com/settings/connections/applications/\(clientID)")
     }
 
-    static func isAccessRestriction(_ message: String) -> Bool {
+    package static func isAccessRestriction(_ message: String) -> Bool {
         message.contains("OAuth App access restrictions")
     }
 
-    static func make(from messages: [String], ignoredOrganizations: Set<String>) -> [LoadWarning] {
+    package static func make(from messages: [String], ignoredOrganizations: Set<String>) -> [LoadWarning] {
         let ignored = Set(ignoredOrganizations.map { $0.lowercased() })
         var seen = Set<String>()
         var result: [LoadWarning] = []
@@ -40,7 +48,7 @@ struct LoadWarning: Identifiable, Equatable, Sendable {
         return result
     }
 
-    static func organization(in message: String) -> String? {
+    package static func organization(in message: String) -> String? {
         let parts = message.components(separatedBy: "`")
         if parts.count >= 3, parts.count % 2 == 1 {
             for candidate in parts.dropFirst().enumerated().filter({ $0.offset % 2 == 0 }) {

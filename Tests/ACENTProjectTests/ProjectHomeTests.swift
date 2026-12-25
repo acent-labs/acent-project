@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 private actor ProjectServer {
     enum Mode { case pages, repeatedCursor, rejected, partial, noAccess, lostResponse }

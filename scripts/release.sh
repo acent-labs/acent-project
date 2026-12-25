@@ -21,7 +21,7 @@ commit="$(git rev-parse --verify HEAD)"
 
 work="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/acent-project-release.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
-swiftc -parse-as-library Sources/ACENTProject/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
+swiftc -parse-as-library -package-name ACENTProject Sources/ACENTProject/Core/UpdatePolicy.swift scripts/UpdateRelease.swift -o "$work/check"
 plan="$("$work/check" plan "$repo" "$tag" "$previous")"
 feed_url="$(head -n 1 <<< "$plan")"
 archive_name="${plan##*/}"

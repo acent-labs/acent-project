@@ -3,23 +3,23 @@ import Observation
 
 @MainActor
 @Observable
-final class WorkflowActions {
+package final class WorkflowActions {
     private let client: GitHubClient
     private var active = true
     private var latest: [Int: RunNode] = [:]
     private var submitted: [Int: Int] = [:]
-    private(set) var busy = Set<Int>()
-    private(set) var messages: [Int: String] = [:]
-    private(set) var errors: [Int: String] = [:]
-    private(set) var pending: [Int: [PendingDeployment]] = [:]
+    package private(set) var busy = Set<Int>()
+    package private(set) var messages: [Int: String] = [:]
+    package private(set) var errors: [Int: String] = [:]
+    package private(set) var pending: [Int: [PendingDeployment]] = [:]
 
-    init(client: GitHubClient) { self.client = client }
+    package init(client: GitHubClient) { self.client = client }
 
-    func jobsWorkspace(repo: String, runID: Int) -> RunJobsWorkspace {
+    package func jobsWorkspace(repo: String, runID: Int) -> RunJobsWorkspace {
         RunJobsWorkspace(repo: repo, runID: runID, client: client)
     }
 
-    func invalidate() {
+    package func invalidate() {
         active = false
         latest = [:]
         submitted = [:]
@@ -28,7 +28,7 @@ final class WorkflowActions {
         pending = [:]
     }
 
-    func loadPending(_ run: RunNode, repo: String) async {
+    package func loadPending(_ run: RunNode, repo: String) async {
         guard active, run.repository.full_name == repo else { return }
         do {
             pending[run.id] = try await client.pendingDeployments(repo: repo, runID: run.id)
@@ -37,7 +37,7 @@ final class WorkflowActions {
         }
     }
 
-    func review(_ item: PendingApproval, approve: Bool, comment: String) async throws {
+    package func review(_ item: PendingApproval, approve: Bool, comment: String) async throws {
         guard active else { throw CancellationError() }
         try await client.reviewDeployments(
             repo: item.repo, runID: item.run.id, environmentIDs: [item.deployment.environment.id],
@@ -45,7 +45,7 @@ final class WorkflowActions {
         pending[item.run.id] = try await client.pendingDeployments(repo: item.repo, runID: item.run.id)
     }
 
-    func current(_ original: RunNode) -> RunNode {
+    package func current(_ original: RunNode) -> RunNode {
         guard let update = latest[original.id], update.repository == original.repository,
               update.workflow_id == original.workflow_id, update.head_sha == original.head_sha else { return original }
         if update.run_attempt != original.run_attempt { return update.run_attempt > original.run_attempt ? update : original }
@@ -55,7 +55,7 @@ final class WorkflowActions {
         return update
     }
 
-    func canRetry(_ run: RunNode, repo: String) -> Bool {
+    package func canRetry(_ run: RunNode, repo: String) -> Bool {
         let shown = current(run)
         return active && shown.canRetry && shown.repository.full_name == repo &&
             shown.run_attempt == run.run_attempt && !busy.contains(run.id) &&
@@ -71,7 +71,7 @@ final class WorkflowActions {
         return result
     }
 
-    func reconcile(_ run: RunNode) {
+    package func reconcile(_ run: RunNode) {
         guard active else { return }
         if let previous = latest[run.id] {
             if previous.run_attempt > run.run_attempt { return }
@@ -86,7 +86,7 @@ final class WorkflowActions {
         }
     }
 
-    func refresh(_ run: RunNode, repo: String) async {
+    package func refresh(_ run: RunNode, repo: String) async {
         guard active, run.repository.full_name == repo, busy.insert(run.id).inserted else { return }
         defer { busy.remove(run.id) }
         do {
@@ -99,7 +99,7 @@ final class WorkflowActions {
         }
     }
 
-    func retry(_ run: RunNode, repo: String, pollDelay: Duration = .seconds(2)) async {
+    package func retry(_ run: RunNode, repo: String, pollDelay: Duration = .seconds(2)) async {
         guard canRetry(run, repo: repo) else { return }
         let id = run.id
         busy.insert(id)

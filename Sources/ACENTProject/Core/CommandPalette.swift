@@ -1,79 +1,91 @@
 import Foundation
 
 /// 명령 팔레트에 올리는 이슈·PR·프로젝트 항목.
-struct CommandPaletteItem: Identifiable, Hashable {
-    var id: String
-    var kind: WorkKind
-    var title: String
-    var number: Int?
-    var repo: String?
-    var state: String?
-    var updated: Date?
-    var workID: String
-    var followRef: FollowRef?
+package struct CommandPaletteItem: Identifiable, Hashable {
+    package init(id: String, kind: WorkKind, title: String, number: Int?, repo: String?, state: String?, updated: Date?, workID: String, followRef: FollowRef?) {
+        self.id = id
+        self.kind = kind
+        self.title = title
+        self.number = number
+        self.repo = repo
+        self.state = state
+        self.updated = updated
+        self.workID = workID
+        self.followRef = followRef
+    }
 
-    var numberLabel: String {
+    package var id: String
+    package var kind: WorkKind
+    package var title: String
+    package var number: Int?
+    package var repo: String?
+    package var state: String?
+    package var updated: Date?
+    package var workID: String
+    package var followRef: FollowRef?
+
+    package var numberLabel: String {
         if let number { return "#\(number)" }
         return kind.label
     }
 
-    var repoName: String {
+    package var repoName: String {
         guard let repo else { return "" }
         return repo.split(separator: "/").last.map(String.init) ?? repo
     }
 
-    var isOpen: Bool {
+    package var isOpen: Bool {
         guard let state else { return kind == .draft }
         return state == "OPEN"
     }
 
-    var isClosed: Bool { state == "CLOSED" || state == "MERGED" }
+    package var isClosed: Bool { state == "CLOSED" || state == "MERGED" }
 
     /// 같은 저장소의 같은 번호는 한 줄로 합친다. 번호가 없으면 항목 ID로 구분한다.
-    var dedupKey: String {
+    package var dedupKey: String {
         if let repo, let number {
             return "\(repo.lowercased())#\(number)"
         }
         return workID
     }
 
-    var owner: String? {
+    package var owner: String? {
         repo.flatMap(OrganizationFilter.owner(of:))
     }
 
-    static func == (lhs: CommandPaletteItem, rhs: CommandPaletteItem) -> Bool {
+    package static func == (lhs: CommandPaletteItem, rhs: CommandPaletteItem) -> Bool {
         lhs.id == rhs.id && lhs.dedupKey == rhs.dedupKey && lhs.title == rhs.title
             && lhs.followRef?.id == rhs.followRef?.id
     }
 
-    func hash(into hasher: inout Hasher) {
+    package func hash(into hasher: inout Hasher) {
         hasher.combine(id)
         hasher.combine(dedupKey)
     }
 }
 
-enum CommandPaletteQuery: Equatable {
+package enum CommandPaletteQuery: Equatable {
     case empty
     /// `426`, `#426`, `acent-os#426`, `owner/repo#426`
     case number(repo: String?, digits: String)
     case text(String)
 }
 
-enum CommandPaletteMatch: Int, Comparable {
+package enum CommandPaletteMatch: Int, Comparable {
     case exactNumber = 0
     case prefixNumber = 1
     case containsNumber = 2
     case text = 3
 
-    static func < (lhs: CommandPaletteMatch, rhs: CommandPaletteMatch) -> Bool {
+    package static func < (lhs: CommandPaletteMatch, rhs: CommandPaletteMatch) -> Bool {
         lhs.rawValue < rhs.rawValue
     }
 }
 
-enum CommandPalette {
-    static let recentLimit = 12
+package enum CommandPalette {
+    package static let recentLimit = 12
 
-    static func parse(_ raw: String) -> CommandPaletteQuery {
+    package static func parse(_ raw: String) -> CommandPaletteQuery {
         let term = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return .empty }
         if let parsed = parseNumberQuery(term) { return parsed }
@@ -81,7 +93,7 @@ enum CommandPalette {
     }
 
     /// 불러온 이슈·PR·프로젝트 항목을 모으고 `repo#number` 중복을 합친다.
-    static func collect(
+    package static func collect(
         issues: [DeskIssue] = [],
         works: [Work] = [],
         projectItems: [(project: Project, item: PItem)] = []
@@ -112,7 +124,7 @@ enum CommandPalette {
         return order.compactMap { merged[$0] }
     }
 
-    static func results(
+    package static func results(
         items: [CommandPaletteItem],
         query: String,
         organization: String? = nil
@@ -131,7 +143,7 @@ enum CommandPalette {
         }
     }
 
-    static func recent(_ items: [CommandPaletteItem], organization: String? = nil) -> [CommandPaletteItem] {
+    package static func recent(_ items: [CommandPaletteItem], organization: String? = nil) -> [CommandPaletteItem] {
         let sorted = items.sorted { lhs, rhs in
             let leftOrg = organizationMatch(lhs, organization)
             let rightOrg = organizationMatch(rhs, organization)
@@ -145,7 +157,7 @@ enum CommandPalette {
         return Array(sorted.prefix(recentLimit))
     }
 
-    static func item(from issue: DeskIssue) -> CommandPaletteItem {
+    package static func item(from issue: DeskIssue) -> CommandPaletteItem {
         CommandPaletteItem(
             id: issue.id,
             kind: .issue,
@@ -159,7 +171,7 @@ enum CommandPalette {
         )
     }
 
-    static func item(from work: Work) -> CommandPaletteItem {
+    package static func item(from work: Work) -> CommandPaletteItem {
         CommandPaletteItem(
             id: work.id,
             kind: work.kind,
@@ -173,7 +185,7 @@ enum CommandPalette {
         )
     }
 
-    static func item(from projectItem: PItem, project: Project) -> CommandPaletteItem {
+    package static func item(from projectItem: PItem, project: Project) -> CommandPaletteItem {
         let work = projectItem.work
         return CommandPaletteItem(
             id: work.id,

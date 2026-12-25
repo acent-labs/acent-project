@@ -3,31 +3,31 @@ import Observation
 
 @MainActor
 @Observable
-final class RelationWorkspace {
+package final class RelationWorkspace {
     private let client: GitHubClient
     private let onIssueSaved: ((String) -> Void)?
     private var active = true
     private var selectedID: String?
     private var request = UUID()
     private var summaryRequest = UUID()
-    private(set) var groups: [RelationKind: RelationGroup] = [:]
-    private(set) var errors: [RelationKind: String] = [:]
-    private(set) var loading = false
-    private(set) var saving = false
-    private(set) var problem: String?
-    private(set) var notice: String?
-    private(set) var summaries: [String: RelationSummary] = [:]
-    private(set) var summaryWarning: String?
-    private(set) var fetchingSummaries = false
-    private(set) var summaryRevision = 0
-    private(set) var treeRevision = 0
+    package private(set) var groups: [RelationKind: RelationGroup] = [:]
+    package private(set) var errors: [RelationKind: String] = [:]
+    package private(set) var loading = false
+    package private(set) var saving = false
+    package private(set) var problem: String?
+    package private(set) var notice: String?
+    package private(set) var summaries: [String: RelationSummary] = [:]
+    package private(set) var summaryWarning: String?
+    package private(set) var fetchingSummaries = false
+    package private(set) var summaryRevision = 0
+    package private(set) var treeRevision = 0
 
-    init(client: GitHubClient, onIssueSaved: ((String) -> Void)?) {
+    package init(client: GitHubClient, onIssueSaved: ((String) -> Void)?) {
         self.client = client
         self.onIssueSaved = onIssueSaved
     }
 
-    func focus(_ id: String?) {
+    package func focus(_ id: String?) {
         guard selectedID != id else { return }
         selectedID = id
         request = UUID()
@@ -38,7 +38,7 @@ final class RelationWorkspace {
         loading = false
     }
 
-    func invalidate() {
+    package func invalidate() {
         active = false
         focus(nil)
         refreshSummaries()
@@ -46,13 +46,13 @@ final class RelationWorkspace {
         summaryWarning = nil
     }
 
-    func refreshSummaries() {
+    package func refreshSummaries() {
         summaryRequest = UUID()
         fetchingSummaries = false
         summaryRevision += 1
     }
 
-    func loadSummaries(_ ids: [String]) async {
+    package func loadSummaries(_ ids: [String]) async {
         guard active else { return }
         let token = UUID()
         summaryRequest = token
@@ -79,7 +79,7 @@ final class RelationWorkspace {
         summaryWarning = warning ?? (result.count == ids.count ? nil : L10n.t("일부 이슈의 관계 요약을 확인할 수 없습니다."))
     }
 
-    func load(_ id: String) async {
+    package func load(_ id: String) async {
         guard !saving, active, selectedID == id else { return }
         let token = UUID()
         request = token
@@ -111,7 +111,7 @@ final class RelationWorkspace {
         }
     }
 
-    func children(_ id: String) async throws -> RelationGroup {
+    package func children(_ id: String) async throws -> RelationGroup {
         guard active else { throw CancellationError() }
         let token = request
         let result = try await client.relations(for: id, kind: .child)
@@ -119,7 +119,7 @@ final class RelationWorkspace {
         return result
     }
 
-    func find(_ address: IssueAddress, source: RelatedIssue) async throws -> RelatedIssue {
+    package func find(_ address: IssueAddress, source: RelatedIssue) async throws -> RelatedIssue {
         guard active, selectedID == source.id else { throw CancellationError() }
         let token = request
         let issue = try await client.resolveIssue(address)
@@ -128,13 +128,13 @@ final class RelationWorkspace {
         return issue
     }
 
-    func canEdit(_ kind: RelationKind) -> Bool {
+    package func canEdit(_ kind: RelationKind) -> Bool {
         guard active, !loading, !saving, let group = groups[kind.section],
               group.warning == nil, group.issue.canManage, group.issue.id == selectedID else { return false }
         return true
     }
 
-    func checkNewChild(_ parent: RelatedIssue) async throws {
+    package func checkNewChild(_ parent: RelatedIssue) async throws {
         guard canEdit(.child), selectedID == parent.id else {
             throw RelationError.message(L10n.t("상위 이슈와 편집 권한을 확인하세요."))
         }
@@ -209,7 +209,7 @@ final class RelationWorkspace {
         }
     }
 
-    func submit(_ change: RelationChange) async {
+    package func submit(_ change: RelationChange) async {
         let kind = change.kind.section
         let id = change.source.id
         guard canEdit(kind), selectedID == id, let group = groups[kind] else { return }

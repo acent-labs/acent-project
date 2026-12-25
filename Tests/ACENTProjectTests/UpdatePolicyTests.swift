@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 final class UpdatePolicyTests: XCTestCase {
     private let feed = "https://github.com/acent-labs/git-desk/releases/latest/download/appcast.xml"

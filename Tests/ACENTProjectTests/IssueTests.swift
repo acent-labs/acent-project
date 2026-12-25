@@ -1,5 +1,6 @@
 import XCTest
 @testable import ACENTProject
+@testable import ACENTProjectCore
 
 private actor IssueServer {
     enum Scenario { case usual, slowList, slowDetail, lost, delayedComment, restricted, stale, denied, partial }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// 오른쪽 클릭 메뉴가 붙는 위치 (#99).
-enum ContextMenuSurface: String, Equatable, CaseIterable {
+package enum ContextMenuSurface: String, Equatable, CaseIterable {
     case workRow
     case followRow
     case issueRow
@@ -15,7 +15,7 @@ enum ContextMenuSurface: String, Equatable, CaseIterable {
 }
 
 /// 메뉴 항목 종류. 읽기 동작은 열기 → GitHub에서 열기 → 링크 복사 순서를 지킨다.
-enum ContextMenuAction: Equatable {
+package enum ContextMenuAction: Equatable {
     case open
     case openGitHub
     case copyLink
@@ -46,16 +46,16 @@ enum ContextMenuAction: Equatable {
     case unhideSidebarProject
 }
 
-struct ContextMenuEntry: Equatable, Identifiable {
-    var id: String { actionID }
-    let action: ContextMenuAction
-    let title: String
-    let enabled: Bool
-    let help: String?
-    let dividerBefore: Bool
-    let children: [ContextMenuChoice]
+package struct ContextMenuEntry: Equatable, Identifiable {
+    package var id: String { actionID }
+    package let action: ContextMenuAction
+    package let title: String
+    package let enabled: Bool
+    package let help: String?
+    package let dividerBefore: Bool
+    package let children: [ContextMenuChoice]
 
-    var actionID: String {
+    package var actionID: String {
         switch action {
         case .open: return "open"
         case .openGitHub: return "openGitHub"
@@ -88,7 +88,7 @@ struct ContextMenuEntry: Equatable, Identifiable {
         }
     }
 
-    init(_ action: ContextMenuAction, title: String, enabled: Bool = true, help: String? = nil,
+    package init(_ action: ContextMenuAction, title: String, enabled: Bool = true, help: String? = nil,
          dividerBefore: Bool = false, children: [ContextMenuChoice] = []) {
         self.action = action
         self.title = title
@@ -100,15 +100,22 @@ struct ContextMenuEntry: Equatable, Identifiable {
 }
 
 /// 하위 메뉴의 선택지. `optionID == nil`이면 값 비우기.
-struct ContextMenuChoice: Equatable, Identifiable {
-    var id: String { optionID ?? "_clear" }
-    let optionID: String?
-    let title: String
-    let selected: Bool
-    let enabled: Bool
+package struct ContextMenuChoice: Equatable, Identifiable {
+    package init(optionID: String?, title: String, selected: Bool, enabled: Bool) {
+        self.optionID = optionID
+        self.title = title
+        self.selected = selected
+        self.enabled = enabled
+    }
+
+    package var id: String { optionID ?? "_clear" }
+    package let optionID: String?
+    package let title: String
+    package let selected: Bool
+    package let enabled: Bool
 }
 
-enum ProjectMenuWriteBlock: Equatable {
+package enum ProjectMenuWriteBlock: Equatable {
     case hidden
     case closed
     case partial
@@ -116,7 +123,7 @@ enum ProjectMenuWriteBlock: Equatable {
     case noPermission
     case saving
 
-    var help: String {
+    package var help: String {
         switch self {
         case .hidden: return L10n.t("숨김 항목의 값은 바꿀 수 없습니다.")
         case .closed: return L10n.t("닫힌 프로젝트의 값은 바꿀 수 없습니다.")
@@ -128,12 +135,12 @@ enum ProjectMenuWriteBlock: Equatable {
     }
 }
 
-enum IssueMenuWriteBlock: Equatable {
+package enum IssueMenuWriteBlock: Equatable {
     case archived
     case noPermission(IssueField)
     case saving
 
-    var help: String {
+    package var help: String {
         switch self {
         case .archived: return L10n.t("보관된 저장소의 이슈는 속성을 바꿀 수 없습니다.")
         case .noPermission(.assignees): return L10n.t("이 이슈의 담당자를 변경할 권한이 없습니다.")
@@ -144,11 +151,11 @@ enum IssueMenuWriteBlock: Equatable {
     }
 }
 
-enum CIRetryBlock: Equatable {
+package enum CIRetryBlock: Equatable {
     case unavailable
     case busy
 
-    var help: String {
+    package var help: String {
         switch self {
         case .unavailable: return L10n.t("지금은 실패한 작업을 재실행할 수 없습니다.")
         case .busy: return L10n.t("재실행을 처리하는 중입니다.")
@@ -157,13 +164,13 @@ enum CIRetryBlock: Equatable {
 }
 
 /// 위치·항목 종류·권한에 따른 오른쪽 클릭 메뉴 구성.
-enum ContextMenus {
-    static var unassignedTitle: String { L10n.t("미지정") }
-    static var clearAssigneesTitle: String { L10n.t("담당자 없음") }
-    static var clearLabelsTitle: String { L10n.t("라벨 모두 해제") }
-    static var clearMilestoneTitle: String { L10n.t("마일스톤 해제") }
+package enum ContextMenus {
+    package static var unassignedTitle: String { L10n.t("미지정") }
+    package static var clearAssigneesTitle: String { L10n.t("담당자 없음") }
+    package static var clearLabelsTitle: String { L10n.t("라벨 모두 해제") }
+    package static var clearMilestoneTitle: String { L10n.t("마일스톤 해제") }
 
-    static func projectWriteBlock(project: Project, item: PItem, canEditFields: Bool,
+    package static func projectWriteBlock(project: Project, item: PItem, canEditFields: Bool,
                                   saving: Bool, projectError: Bool) -> ProjectMenuWriteBlock? {
         if item.work.kind == .hidden { return .hidden }
         if project.closed { return .closed }
@@ -174,14 +181,14 @@ enum ContextMenus {
         return nil
     }
 
-    static func issueWriteBlock(_ issue: DeskIssue, field: IssueField, saving: Bool) -> IssueMenuWriteBlock? {
+    package static func issueWriteBlock(_ issue: DeskIssue, field: IssueField, saving: Bool) -> IssueMenuWriteBlock? {
         if issue.repository.isArchived { return .archived }
         if !issue.canEdit(field) { return .noPermission(field) }
         if saving { return .saving }
         return nil
     }
 
-    static func fieldChoices(field: PField, current: String?, writable: Bool) -> [ContextMenuChoice] {
+    package static func fieldChoices(field: PField, current: String?, writable: Bool) -> [ContextMenuChoice] {
         var choices = field.options.map { option in
             ContextMenuChoice(optionID: option.id, title: option.name,
                               selected: option.id == current, enabled: writable && option.id != current)
@@ -193,7 +200,7 @@ enum ContextMenus {
         return choices
     }
 
-    static func issueFieldChoices(field: IssueField, issue: DeskIssue, options: [IssueOption],
+    package static func issueFieldChoices(field: IssueField, issue: DeskIssue, options: [IssueOption],
                                   writable: Bool) -> [ContextMenuChoice] {
         let current = issue.values(field)
         let currentIDs = Set(current.map(\.id))
@@ -224,7 +231,7 @@ enum ContextMenus {
         return choices
     }
 
-    static func workRow(work: Work, repository: String?) -> [ContextMenuEntry] {
+    package static func workRow(work: Work, repository: String?) -> [ContextMenuEntry] {
         var items = [ContextMenuEntry(.open, title: L10n.t("열기"))]
         if work.url != nil {
             items.append(ContextMenuEntry(.openGitHub, title: L10n.t("GitHub에서 열기")))
@@ -236,7 +243,7 @@ enum ContextMenus {
         return items
     }
 
-    static func followRow(ref: FollowRef) -> [ContextMenuEntry] {
+    package static func followRow(ref: FollowRef) -> [ContextMenuEntry] {
         var items = [ContextMenuEntry(.open, title: L10n.t("열기"))]
         if ref.item.work.url != nil || ref.project.url != nil {
             items.append(ContextMenuEntry(.openGitHub, title: L10n.t("GitHub에서 열기")))
@@ -248,7 +255,7 @@ enum ContextMenus {
         return items
     }
 
-    static func issueRow(issue: DeskIssue, saving: Bool) -> [ContextMenuEntry] {
+    package static func issueRow(issue: DeskIssue, saving: Bool) -> [ContextMenuEntry] {
         var items: [ContextMenuEntry] = [
             ContextMenuEntry(.open, title: L10n.t("열기")),
             ContextMenuEntry(.openGitHub, title: L10n.t("GitHub에서 열기")),
@@ -279,7 +286,7 @@ enum ContextMenus {
         return items
     }
 
-    static func projectItem(surface: ContextMenuSurface, project: Project, item: PItem,
+    package static func projectItem(surface: ContextMenuSurface, project: Project, item: PItem,
                             canEditFields: Bool, saving: Bool, projectError: Bool) -> [ContextMenuEntry] {
         var items = [ContextMenuEntry(.open, title: L10n.t("상세 열기"))]
         if item.work.url != nil || project.url != nil {
@@ -310,7 +317,7 @@ enum ContextMenus {
         return items
     }
 
-    static func ciRun(run: RunNode, canRetry: Bool, busy: Bool) -> [ContextMenuEntry] {
+    package static func ciRun(run: RunNode, canRetry: Bool, busy: Bool) -> [ContextMenuEntry] {
         var items = [
             ContextMenuEntry(.openGitHub, title: L10n.t("GitHub에서 열기")),
             ContextMenuEntry(.copyLink, title: L10n.t("링크 복사"))
@@ -323,7 +330,7 @@ enum ContextMenus {
         return items
     }
 
-    static func savedView(index: Int, count: Int) -> [ContextMenuEntry] {
+    package static func savedView(index: Int, count: Int) -> [ContextMenuEntry] {
         [
             ContextMenuEntry(.renameSavedView, title: L10n.t("이름 바꾸기")),
             ContextMenuEntry(.moveSavedViewUp, title: L10n.t("위로"), enabled: index > 0,
@@ -335,7 +342,7 @@ enum ContextMenus {
     }
 
     /// 사이드바 프로젝트 행. 열기 보기 → GitHub에서 열기 → 링크 복사 순서를 유지한다.
-    static func sidebarProject(hasURL: Bool, index: Int, count: Int, hidden: Bool,
+    package static func sidebarProject(hasURL: Bool, index: Int, count: Int, hidden: Bool,
                                canRefresh: Bool, refreshHelp: String? = nil,
                                canAddItem: Bool, addItemHelp: String? = nil) -> [ContextMenuEntry] {
         var items = [
@@ -366,13 +373,13 @@ enum ContextMenus {
         return items
     }
 
-    static func workReference(_ work: Work, repository: String?) -> String? {
+    package static func workReference(_ work: Work, repository: String?) -> String? {
         if !work.ref.isEmpty, work.number != nil { return work.ref }
         guard let repo = work.repo ?? repository, let number = work.number else { return nil }
         return "\(repo)#\(number)"
     }
 
-    static func opensPullDetail(_ work: Work, repository: String? = nil) -> Bool {
+    package static func opensPullDetail(_ work: Work, repository: String? = nil) -> Bool {
         work.kind == .pr && (work.repo ?? repository) != nil && work.number != nil
     }
 

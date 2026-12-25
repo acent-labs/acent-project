@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-enum HomeMetric: String, CaseIterable, Codable, Identifiable {
+package enum HomeMetric: String, CaseIterable, Codable, Identifiable {
     case open = "미완료"
     case active = "진행 중"
     case blocked = "막힘"
@@ -15,20 +15,20 @@ enum HomeMetric: String, CaseIterable, Codable, Identifiable {
     case done = "완료"
     case all = "전체"
 
-    var id: Self { self }
+    package var id: Self { self }
 }
 
-struct HomeCard: Identifiable {
-    let ref: FollowRef
-    let status: String
-    let priority: String
-    let metrics: Set<HomeMetric>
-    let due: Date?
+package struct HomeCard: Identifiable {
+    package let ref: FollowRef
+    package let status: String
+    package let priority: String
+    package let metrics: Set<HomeMetric>
+    package let due: Date?
 
-    var id: String { ref.id }
-    var work: Work { ref.item.work }
+    package var id: String { ref.id }
+    package var work: Work { ref.item.work }
 
-    init(project: Project, item: PItem, config: SpanConfig?, checked: Date?, today: Date) {
+    package init(project: Project, item: PItem, config: SpanConfig?, checked: Date?, today: Date) {
         let span = project.dueSpan(item, config)
         ref = FollowRef(project: project, item: item, span: span)
         due = span?.end
@@ -66,15 +66,15 @@ struct HomeCard: Identifiable {
     }
 }
 
-struct HomeProject: Identifiable {
-    let project: Project
-    let cards: [HomeCard]
-    let counts: [HomeMetric: Int]
-    let hidden: Int
-    var id: String { project.id }
-    var canReview: Bool { hidden == 0 && !project.cardAccess.isPartial }
+package struct HomeProject: Identifiable {
+    package let project: Project
+    package let cards: [HomeCard]
+    package let counts: [HomeMetric: Int]
+    package let hidden: Int
+    package var id: String { project.id }
+    package var canReview: Bool { hidden == 0 && !project.cardAccess.isPartial }
 
-    init(_ project: Project, config: SpanConfig?, checked: Date?, today: Date = Day.today) {
+    package init(_ project: Project, config: SpanConfig?, checked: Date?, today: Date = Day.today) {
         self.project = project
         cards = project.items.filter { $0.work.kind != .hidden }.map {
             HomeCard(project: project, item: $0, config: config, checked: checked, today: today)
@@ -85,34 +85,52 @@ struct HomeProject: Identifiable {
         }
     }
 
-    func count(_ metric: HomeMetric) -> Int { counts[metric, default: 0] }
+    package func count(_ metric: HomeMetric) -> Int { counts[metric, default: 0] }
 }
 
-struct RepositoryRename: Equatable {
-    static let nodeID = "R_kgDOWSmMLQ"
-    let current: String
+package struct RepositoryRename: Equatable {
+    package static let nodeID = "R_kgDOWSmMLQ"
+    package let current: String
 
-    init?(repositories: [Repo]) {
+    package init?(repositories: [Repo]) {
         let matches = repositories.filter { UpdatePolicy.repositories.contains($0.nwo.lowercased()) }
         guard matches.count == 1, let repo = matches.first, repo.id == Self.nodeID else { return nil }
         current = repo.nwo
     }
 
-    func resolve(_ value: String) -> String {
+    package func resolve(_ value: String) -> String {
         UpdatePolicy.repositories.contains(value.lowercased()) ? current : value
     }
 }
 
-struct HomeFilter: Codable, Equatable {
-    var projectID = ""
-    var metric: HomeMetric = .open
-    var repo = ""
-    var assignee = ""
-    var priority = ""
-    var search = ""
-    var pinnedOnly = false
+package struct HomeFilter: Codable, Equatable {
 
-    func matches(_ card: HomeCard, pins: Set<String>) -> Bool {
+    package init(projectID: String = "", metric: HomeMetric = .open, repo: String = "", assignee: String = "", priority: String = "", search: String = "", pinnedOnly: Bool = false) {
+        self.projectID = projectID
+
+        self.metric = metric
+
+        self.repo = repo
+
+        self.assignee = assignee
+
+        self.priority = priority
+
+        self.search = search
+
+        self.pinnedOnly = pinnedOnly
+
+    }
+
+    package var projectID = ""
+    package var metric: HomeMetric = .open
+    package var repo = ""
+    package var assignee = ""
+    package var priority = ""
+    package var search = ""
+    package var pinnedOnly = false
+
+    package func matches(_ card: HomeCard, pins: Set<String>) -> Bool {
         let project = card.ref.project
         guard card.metrics.contains(metric),
               !pinnedOnly || pins.contains(project.id),
@@ -125,19 +143,29 @@ struct HomeFilter: Codable, Equatable {
     }
 }
 
-struct SavedHomeView: Identifiable, Codable {
-    let id: UUID
-    let name: String
-    let filter: HomeFilter
+package struct SavedHomeView: Identifiable, Codable {
+
+    package init(id: UUID, name: String, filter: HomeFilter) {
+        self.id = id
+
+        self.name = name
+
+        self.filter = filter
+
+    }
+
+    package let id: UUID
+    package let name: String
+    package let filter: HomeFilter
 }
 
 @MainActor
 @Observable
-final class HomePreferences {
+package final class HomePreferences {
     private struct Settings: Codable {
-        var pins = Set<String>()
-        var views: [SavedHomeView] = []
-        var checked: [String: Date] = [:]
+        package var pins = Set<String>()
+        package var views: [SavedHomeView] = []
+        package var checked: [String: Date] = [:]
     }
 
     private let defaults: UserDefaults
@@ -148,10 +176,10 @@ final class HomePreferences {
         }
     }
 
-    var filter = HomeFilter()
-    var showWork = false
+    package var filter = HomeFilter()
+    package var showWork = false
 
-    init(account: String = "", defaults: UserDefaults = .standard) {
+    package init(account: String = "", defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let key = account.isEmpty ? nil : "projectHome.\(account.lowercased())"
         self.key = key
@@ -159,15 +187,15 @@ final class HomePreferences {
             .flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
     }
 
-    var pins: Set<String> { settings.pins }
-    private(set) var repositoryRename: RepositoryRename?
+    package var pins: Set<String> { settings.pins }
+    package private(set) var repositoryRename: RepositoryRename?
 
-    func reconcileRepositories(_ repositories: [Repo]) {
+    package func reconcileRepositories(_ repositories: [Repo]) {
         repositoryRename = RepositoryRename(repositories: repositories)
         if let repositoryRename { filter.repo = repositoryRename.resolve(filter.repo) }
     }
 
-    var views: [SavedHomeView] {
+    package var views: [SavedHomeView] {
         guard let repositoryRename else { return settings.views }
         return settings.views.map { saved in
             var value = saved.filter
@@ -175,30 +203,30 @@ final class HomePreferences {
             return SavedHomeView(id: saved.id, name: saved.name, filter: value)
         }
     }
-    var checked: [String: Date] { settings.checked }
+    package var checked: [String: Date] { settings.checked }
 
-    func togglePin(_ id: String) {
+    package func togglePin(_ id: String) {
         if !settings.pins.insert(id).inserted { settings.pins.remove(id) }
     }
 
-    func review(_ rows: [HomeProject]) {
+    package func review(_ rows: [HomeProject]) {
         var checked = settings.checked
         for row in rows where row.canReview { checked[row.id] = row.project.loadedAt }
         settings.checked = checked
     }
 
-    func save(name: String) {
+    package func save(name: String) {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !views.contains(where: { $0.name == value }) else { return }
         settings.views.append(SavedHomeView(id: UUID(), name: value, filter: filter))
     }
 
-    func remove(_ id: UUID) {
+    package func remove(_ id: UUID) {
         settings.views.removeAll { $0.id == id }
     }
 
     /// 저장한 보기 이름을 바꾼다. 빈 이름과 다른 보기와 같은 이름은 받지 않는다.
-    func rename(_ id: UUID, to name: String) {
+    package func rename(_ id: UUID, to name: String) {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty,
               !settings.views.contains(where: { $0.id != id && $0.name == value }),
@@ -208,7 +236,7 @@ final class HomePreferences {
     }
 
     /// 저장한 보기를 한 칸 위(-1) 또는 아래(+1)로 옮긴다.
-    func moveView(_ id: UUID, by offset: Int) {
+    package func moveView(_ id: UUID, by offset: Int) {
         let ids = settings.views.map(\.id)
         guard let from = ids.firstIndex(of: id) else { return }
         let to = from + offset
@@ -217,28 +245,28 @@ final class HomePreferences {
     }
 
     /// 저장한 보기 순서를 바꾸고 계정별 UserDefaults에 남긴다.
-    func moveView(id: UUID, onto destinationID: UUID) {
+    package func moveView(id: UUID, onto destinationID: UUID) {
         let ids = settings.views.map(\.id.uuidString)
         guard let from = ids.firstIndex(of: id.uuidString),
               let to = ids.firstIndex(of: destinationID.uuidString) else { return }
         reorderViews(SidebarOrder.move(ids, from: from, to: to))
     }
 
-    func reorderViews(_ ids: [String]) {
+    package func reorderViews(_ ids: [String]) {
         let restored = SidebarOrder.restore(saved: ids, current: settings.views.map(\.id.uuidString))
         let map = Dictionary(uniqueKeysWithValues: settings.views.map { ($0.id.uuidString, $0) })
         settings.views = restored.compactMap { map[$0] }
     }
 
-    func open(_ value: HomeFilter) {
+    package func open(_ value: HomeFilter) {
         filter = value
         if let repositoryRename { filter.repo = repositoryRename.resolve(value.repo) }
         showWork = true
     }
 }
 
-extension AppStore {
-    var homeProjects: [HomeProject] {
+package extension AppStore {
+    package var homeProjects: [HomeProject] {
         let checked = home.checked
         return (projects ?? []).compactMap { summary -> HomeProject? in
             guard OrganizationFilter.matches(organizationFilter, owner: summary.owner),
@@ -248,7 +276,7 @@ extension AppStore {
         }
     }
 
-    var homeWarnings: [String] {
+    package var homeWarnings: [String] {
         var result: [String] = []
         var seen = Set<String>()
         for message in projectMessages where !LoadWarning.isAccessRestriction(message) && seen.insert(message).inserted {
