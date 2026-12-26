@@ -37,6 +37,7 @@ package final class IssueWorkspace {
     package let login: String
     private let client: GitHubClient
     private let onIssueSaved: ((String) -> Void)?
+    private let onListLoaded: (() -> Void)?
     package let relations: RelationWorkspace
     package var showingRelations = false
     package private(set) var relationHistory: [String] = []
@@ -73,11 +74,25 @@ package final class IssueWorkspace {
     private var loadedOrganization: String?
     package private(set) var retryPage = false
 
-    package init(client: GitHubClient, login: String, onIssueSaved: ((String) -> Void)? = nil) {
+    package init(client: GitHubClient, login: String, onIssueSaved: ((String) -> Void)? = nil,
+                 onListLoaded: (() -> Void)? = nil) {
         self.client = client
         self.relations = RelationWorkspace(client: client, onIssueSaved: onIssueSaved)
         self.login = login
         self.onIssueSaved = onIssueSaved
+        self.onListLoaded = onListLoaded
+    }
+
+    /// 디스크 캐시의 첫 페이지를 바로 보여 주고, 이후 조회가 실패해도 목록을 비우지 않는다.
+    package func restoreCachedList(rows: [DeskIssue], more: Bool, filter: IssueFilter) {
+        self.filter = filter
+        self.rows = rows
+        self.more = more
+        loaded = false
+        loadedRepo = filter.repo
+        loadedState = filter.state
+        loadedOrganization = organization
+        error = nil
     }
 
     private func visible(_ issue: DeskIssue) -> Bool {
@@ -162,6 +177,7 @@ package final class IssueWorkspace {
                 loaded = true
                 if !batch.more || !incoming.isEmpty { break }
             }
+            if loaded { onListLoaded?() }
         } catch {
             if request == listRequest && !LoadCancellation.shouldIgnore(error) {
                 retryPage = !reset || page > 1

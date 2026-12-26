@@ -837,6 +837,29 @@ package struct Repo: Identifiable, Hashable {
     package var openPRs: Int
     package let topics: [String]
 
+    package init(canCreateIssue: Bool, id: String, name: String, nwo: String, owner: String, desc: String, url: URL?,
+                 isPrivate: Bool, isArchived: Bool, isFork: Bool, stars: Int, pushed: Date?, language: String?,
+                 branch: String?, ci: String?, openIssues: Int, openPRs: Int, topics: [String]) {
+        self.canCreateIssue = canCreateIssue
+        self.id = id
+        self.name = name
+        self.nwo = nwo
+        self.owner = owner
+        self.desc = desc
+        self.url = url
+        self.isPrivate = isPrivate
+        self.isArchived = isArchived
+        self.isFork = isFork
+        self.stars = stars
+        self.pushed = pushed
+        self.language = language
+        self.branch = branch
+        self.ci = ci
+        self.openIssues = openIssues
+        self.openPRs = openPRs
+        self.topics = topics
+    }
+
     package init(_ n: RepoNode) {
         canCreateIssue = n.hasIssuesEnabled == true && n.viewerCanCreateIssues == true
         id = n.id
@@ -1022,6 +1045,20 @@ package struct ProjectSummary: Identifiable, Hashable {
     package let repos: [String]
     package let owner: String
 
+    package init(id: String, number: Int, title: String, desc: String, url: URL?, closed: Bool, updated: Date?,
+                 itemCount: Int, repos: [String], owner: String) {
+        self.id = id
+        self.number = number
+        self.title = title
+        self.desc = desc
+        self.url = url
+        self.closed = closed
+        self.updated = updated
+        self.itemCount = itemCount
+        self.repos = repos
+        self.owner = owner
+    }
+
     package init(_ n: ProjectSummaryNode, owner: String) {
         id = n.id
         number = n.number
@@ -1082,6 +1119,21 @@ package struct PItem: Identifiable, Hashable {
     package var texts: [String: String]
     package var numbers: [String: Double]
     package var iterationIDs: [String: String]
+
+    package init(id: String, type: String, work: Work, updated: Date?, single: [String: String], dates: [String: String],
+                 iters: [String: IterValue], texts: [String: String] = [:], numbers: [String: Double] = [:],
+                 iterationIDs: [String: String] = [:]) {
+        self.id = id
+        self.type = type
+        self.work = work
+        self.updated = updated
+        self.single = single
+        self.dates = dates
+        self.iters = iters
+        self.texts = texts
+        self.numbers = numbers
+        self.iterationIDs = iterationIDs
+    }
 
     package init(_ n: ItemNode) {
         id = n.id

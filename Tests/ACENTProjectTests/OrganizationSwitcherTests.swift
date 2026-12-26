@@ -51,6 +51,9 @@ final class OrganizationSwitcherTests: XCTestCase {
         XCTAssertFalse(OrganizationSwitcher.isVisible(auth: .checking))
         XCTAssertFalse(OrganizationSwitcher.isVisible(auth: .missing("로그인이 필요합니다")))
         XCTAssertFalse(OrganizationSwitcher.isVisible(auth: .disconnected("시간 초과")))
+        XCTAssertTrue(OrganizationSwitcher.isVisible(auth: .checking, hydrated: true))
+        XCTAssertTrue(OrganizationSwitcher.isVisible(auth: .disconnected("시간 초과"), hydrated: true))
+        XCTAssertFalse(OrganizationSwitcher.isVisible(auth: .missing(""), hydrated: true))
     }
 
     func testSwitcherStaysOnTheHeaderLeadingSide() {

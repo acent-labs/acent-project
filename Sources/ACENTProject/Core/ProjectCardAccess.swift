@@ -3,6 +3,12 @@ import Foundation
 package struct ProjectCardAccess: Hashable {
     package init() {}
 
+    package init(restricted: Set<String>, details: Set<Detail>, unavailable: Set<String>) {
+        self.restricted = restricted
+        self.details = details
+        self.unavailable = unavailable
+    }
+
     package enum Detail: String, CaseIterable {
         case checks = "PR 검사 결과"
         case review = "PR 리뷰"

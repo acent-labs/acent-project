@@ -45,6 +45,7 @@ package final class AppStore {
     package var section: AppSection? = .home {
         didSet {
             if section == .issues, oldValue != .issues { issueOrigin = oldValue ?? .dashboard }
+            if oldValue != section { scheduleCacheSave() }
         }
     }
     package private(set) var issueOrigin: AppSection = .dashboard
@@ -252,10 +253,28 @@ package final class AppStore {
     package var lastRefresh: Date?
     package var snapshots: [String: [Snapshot]]
     private let snapshotURL: URL
+    private let cacheDirectory: URL
+    /// 디스크 캐시로 마지막 작업 공간을 이미 보여 주고 있는지.
+    package private(set) var hydratedFromCache = false
+    /// 캐시된 목록이 있으면 연결 확인 중에도 본 화면을 보여 준다.
+    package var showsCachedWorkspace: Bool { hydratedFromCache && !login.isEmpty }
+    @ObservationIgnored private var restoredIssues: CachedIssuePage?
+    @ObservationIgnored private var boardOrder: [String] = []
+    @ObservationIgnored private var cacheSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var cacheWriteTask: Task<Void, Never>?
 
     package init(snapshotURL: URL = SnapshotStore.url, authDefaults: UserDefaults = .standard,
-         githubLogin: GitHubLogin? = GitHubLogin.configured(), deviceClipboard: DeviceCodeClipboard? = nil) {
+         githubLogin: GitHubLogin? = GitHubLogin.configured(), deviceClipboard: DeviceCodeClipboard? = nil,
+         cacheDirectory: URL? = nil) {
         self.snapshotURL = snapshotURL
+        if let cacheDirectory {
+            self.cacheDirectory = cacheDirectory
+        } else if snapshotURL.standardizedFileURL != SnapshotStore.url.standardizedFileURL {
+            self.cacheDirectory = snapshotURL.deletingLastPathComponent()
+                .appendingPathComponent("workspace-cache-\(snapshotURL.lastPathComponent)", isDirectory: true)
+        } else {
+            self.cacheDirectory = WorkspaceCacheStore.directory
+        }
         self.authDefaults = authDefaults
         self.savedFavorites = Set(authDefaults.stringArray(forKey: "favorites") ?? [])
         self.githubLogin = githubLogin
@@ -357,7 +376,56 @@ package final class AppStore {
     package func connectOnLaunch() async {
         guard !started else { return }
         started = true
+        await restoreCachedWorkspaceIfPossible()
         await connect()
+    }
+
+    /// 저장된 로그인과 캐시가 있으면 네트워크 확인 전에 마지막 화면을 복원한다.
+    private func restoreCachedWorkspaceIfPossible() async {
+        guard !authDefaults.bool(forKey: "authSignedOut") else { return }
+        guard let lastLogin = authDefaults.string(forKey: WorkspaceCacheStore.lastLoginKey), !lastLogin.isEmpty else { return }
+        guard await hasStoredCredential() else { return }
+        guard let cache = WorkspaceCacheStore.load(login: lastLogin, directory: cacheDirectory) else { return }
+        applyCache(cache)
+    }
+
+    private func hasStoredCredential() async -> Bool {
+        switch authSource {
+        case .github:
+            guard let githubLogin else { return false }
+            return (try? await githubLogin.restore()) != nil
+        case .auto, .gh, .pat:
+            let source = authSource
+            return await Task.detached { Auth.resolve(source) != nil }.value
+        }
+    }
+
+    private func applyCache(_ cache: WorkspaceCache) {
+        login = cache.login
+        displayName = cache.displayName
+        avatarURL = cache.avatarURL
+        authLabel = cache.authLabel
+        scopes = cache.scopes
+        orgs = cache.orgs.map(\.node)
+        projects = cache.projects.map(\.summary)
+        repos = cache.repos.map(\.repo)
+        dash = cache.dashboard?.dashboard
+        projectCache = Dictionary(uniqueKeysWithValues: cache.boards.map { ($0.id, $0.project) })
+        boardOrder = cache.boardOrder
+        restoredIssues = cache.issues
+        loadOrganizationFilter()
+        loadIgnoredWarningOrganizations()
+        loadSidebarProjectOrder()
+        loadHiddenSidebarProjects()
+        home = HomePreferences(account: login, defaults: authDefaults)
+        if let restored = WorkspaceCacheStore.decodeSection(cache.section) {
+            if case let .project(id) = restored, projectCache[id] == nil, !(projects ?? []).contains(where: { $0.id == id }) {
+                section = .home
+            } else {
+                section = restored
+            }
+        }
+        hydratedFromCache = true
     }
 
     private func beginConnection() -> UUID {
@@ -389,7 +457,8 @@ package final class AppStore {
         dashboardLoad = UUID()
         isRefreshing = false
         // 연결 안 됨 상태에서 다시 시도할 때는 띠를 유지하고 '연결 중' 화면으로 바꾸지 않는다.
-        if case .disconnected = auth {} else { auth = .checking }
+        // 캐시로 이미 화면을 보여 주는 동안에도 전체 화면 확인 중으로 되돌리지 않는다.
+        if case .disconnected = auth {} else if showsCachedWorkspace {} else { auth = .checking }
         return id
     }
 
@@ -421,7 +490,17 @@ package final class AppStore {
         githubLogin?.observe(authSource == .github ? reporter(for: id) : nil)
         // 같은 계정으로 다시 로그인하면 보던 화면을 유지한다 (#91). 데이터는 그래도 새로 받는다.
         let keep = who.login == login ? screen : nil
-        resetAccountData()
+        let sameAccount = who.login == login && !login.isEmpty
+        // 시작 직후 캐시 복원 뒤에만 목록을 유지한 채 다시 읽는다. 이후 재연결은 이전처럼 비우고 새로 받는다.
+        let preserve = sameAccount && hydratedFromCache && lastRefresh == nil
+        let keptSection = section
+        let keptIssues = preserve ? currentIssueSnapshot() : nil
+        if !sameAccount {
+            if !login.isEmpty { clearAccountCache(login) }
+            resetAccountData()
+        } else if !preserve {
+            resetAccountData()
+        }
         self.client = client
         login = who.login
         displayName = who.name
@@ -432,13 +511,13 @@ package final class AppStore {
         loadHiddenSidebarProjects()
         home = HomePreferences(account: login, defaults: authDefaults)
         workflows = WorkflowActions(client: client)
-        let issues = IssueWorkspace(client: client, login: who.login) { [weak self] issueID in
-            Task { await self?.refreshContainingProjects(issueID, connection: id) }
-        }
+        let issues = makeIssueWorkspace(client: client, login: who.login, connection: id)
         issues.organization = organizationFilter.selectedOrganization
+        if let keptIssues { issues.restoreCachedList(rows: keptIssues.rows.map(\.issue), more: keptIssues.more, filter: keptIssues.filter) }
         self.issues = issues
         scopes = who.scopes
         authLabel = label
+        if preserve { section = keptSection }
         if let keep {
             section = keep.section
             issueOrigin = keep.origin
@@ -447,11 +526,42 @@ package final class AppStore {
         }
         reconnectAttempts = 0
         auth = .ready
+        rememberLogin(who.login)
         if let keep {
             if let target = keep.pull { presentPull(target) }
             if let issueID = keep.issueID { Task { await issues.show(issueID) } }
         }
         await refreshAll()
+        if case let .project(projectID) = section {
+            _ = await loadProject(projectID, force: true)
+        }
+        scheduleCacheSave()
+    }
+
+    private func makeIssueWorkspace(client: GitHubClient, login: String, connection: UUID) -> IssueWorkspace {
+        IssueWorkspace(client: client, login: login, onIssueSaved: { [weak self] issueID in
+            Task { await self?.refreshContainingProjects(issueID, connection: connection) }
+        }, onListLoaded: { [weak self] in
+            self?.scheduleCacheSave()
+        })
+    }
+
+    private func currentIssueSnapshot() -> CachedIssuePage? {
+        if let issues, !issues.rows.isEmpty || issues.loaded {
+            return CachedIssuePage(rows: issues.rows, more: issues.more, filter: issues.filter, organization: issues.organization)
+        }
+        return restoredIssues
+    }
+
+    private func attachCachedIssuesIfNeeded(_ client: GitHubClient) {
+        guard issues == nil, !login.isEmpty else { return }
+        let workspace = makeIssueWorkspace(client: client, login: login, connection: connectionID)
+        workspace.organization = organizationFilter.selectedOrganization
+        if let page = restoredIssues {
+            workspace.organization = page.organization ?? workspace.organization
+            workspace.restoreCachedList(rows: page.rows.map(\.issue), more: page.more, filter: page.filter)
+        }
+        issues = workspace
     }
 
     private func resolved(_ source: AuthSource) async throws -> (GitHubClient, String)? {
@@ -485,6 +595,7 @@ package final class AppStore {
             else { resolved = try await self.resolved(src) }
             guard id == connectionID else { return }
             guard let (client, label) = resolved else {
+                clearHydratedWorkspace()
                 resetAccountData()
                 reconnectAttempts = 0
                 AuthLog.info("connect: no stored credential (source=\(src.rawValue))")
@@ -495,6 +606,7 @@ package final class AppStore {
                 }
                 return
             }
+            attachCachedIssuesIfNeeded(client)
             let who = try await client.whoami()
             guard id == connectionID else { return }
             AuthLog.info("connect ok: source=\(src.rawValue) login=\(who.login) scopes=\(who.scopes.map { "\($0.count)" } ?? "n/a")")
@@ -502,14 +614,17 @@ package final class AppStore {
         } catch {
             guard id == connectionID else { return }
             if LoadCancellation.shouldIgnore(error) { return }
-            resetAccountData()
             if Self.rejectsToken(error) {
                 // 토큰 거부(갱신·재확인 뒤에도 401)나 로그인 불가: 로그인 화면으로 간다.
+                if !login.isEmpty { clearAccountCache(login) }
+                clearHydratedWorkspace()
+                resetAccountData()
                 reconnectAttempts = 0
                 AuthLog.error("connect failed, sign-in needed: source=\(src.rawValue) reason=\(AuthLog.describe(error))")
                 auth = .missing(error.localizedDescription)
             } else {
                 // 네트워크·GitHub 일시 오류: 로그인 상태를 유지하고 자동으로 다시 시도한다 (#91).
+                if !showsCachedWorkspace { resetAccountData() }
                 let delay = Self.reconnectDelay(after: reconnectAttempts)
                 reconnectAttempts += 1
                 AuthLog.error("connect failed, keeping session: source=\(src.rawValue) attempt=\(reconnectAttempts) "
@@ -604,8 +719,11 @@ package final class AppStore {
         _ = beginConnection()
         if authSource == .github { await githubLogin?.clear() }
         if deletePATToken { Auth.deletePAT() }
+        if !login.isEmpty { clearAccountCache(login) }
+        clearHydratedWorkspace()
         resetAccountData()
         authDefaults.set(true, forKey: "authSignedOut")
+        authDefaults.removeObject(forKey: WorkspaceCacheStore.lastLoginKey)
         auth = .missing("")
     }
 
@@ -824,6 +942,86 @@ package final class AppStore {
         dismissCommandPalette()
         section = .home
         lastRefresh = nil
+        boardOrder = []
+        restoredIssues = nil
+    }
+
+    private func rememberLogin(_ login: String) {
+        authDefaults.set(login, forKey: WorkspaceCacheStore.lastLoginKey)
+    }
+
+    private func rememberBoard(_ id: String) {
+        boardOrder.removeAll { $0 == id }
+        boardOrder.append(id)
+        if boardOrder.count > WorkspaceCacheStore.maxBoards {
+            let evicted = boardOrder.prefix(boardOrder.count - WorkspaceCacheStore.maxBoards)
+            for old in evicted where projectCache[old] != nil && old != currentProjectID {
+                // 디스크에는 최근 보드만 남기고, 메모리 캐시는 화면이 쓰는 동안 유지한다.
+            }
+            boardOrder = Array(boardOrder.suffix(WorkspaceCacheStore.maxBoards))
+        }
+    }
+
+    private var currentProjectID: String? {
+        if case let .project(id) = section { return id }
+        return nil
+    }
+
+    private func currentCacheSnapshot() -> WorkspaceCache? {
+        guard !login.isEmpty else { return nil }
+        let boards = boardOrder.compactMap { projectCache[$0] }.map(CachedProject.init)
+        return WorkspaceCache(
+            login: login,
+            displayName: displayName,
+            avatarURL: avatarURL,
+            authLabel: authLabel,
+            scopes: scopes,
+            orgs: orgs.map(CachedOrg.init),
+            projects: (projects ?? []).map(CachedProjectSummary.init),
+            repos: (repos ?? []).map(CachedRepo.init),
+            dashboard: dash.map(CachedDashboard.init),
+            boards: boards,
+            boardOrder: boardOrder,
+            issues: currentIssueSnapshot(),
+            section: WorkspaceCacheStore.encodeSection(section)
+        )
+    }
+
+    private func scheduleCacheSave() {
+        guard !login.isEmpty, auth != .missing("") else { return }
+        if case .missing = auth { return }
+        cacheSaveTask?.cancel()
+        cacheSaveTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            self?.persistCacheNow()
+        }
+    }
+
+    private func persistCacheNow() {
+        guard let cache = currentCacheSnapshot() else { return }
+        let directory = cacheDirectory
+        cacheWriteTask = Task.detached {
+            WorkspaceCacheStore.save(cache, directory: directory)
+        }
+    }
+
+    /// 테스트가 디스크 기록을 기다릴 때 쓴다.
+    package func flushWorkspaceCache() async {
+        cacheSaveTask?.cancel()
+        persistCacheNow()
+        await cacheWriteTask?.value
+    }
+
+    private func clearAccountCache(_ login: String) {
+        cacheSaveTask?.cancel()
+        WorkspaceCacheStore.delete(login: login, directory: cacheDirectory)
+    }
+
+    private func clearHydratedWorkspace() {
+        hydratedFromCache = false
+        restoredIssues = nil
+        boardOrder = []
     }
 
     // MARK: 명령 팔레트 (#129)
@@ -1006,6 +1204,7 @@ package final class AppStore {
         }
         applyLoadWarningClassification()
         lastRefresh = Date()
+        scheduleCacheSave()
     }
 
     private func refreshIssues(_ id: UUID) async {
@@ -1235,7 +1434,9 @@ package final class AppStore {
             projectCache[id] = p
             projectErrors[id] = warning
             statusErrors[id] = nil
+            rememberBoard(id)
             if warning == nil && !access.isPartial { recordSnapshot(p) }
+            scheduleCacheSave()
             return p
         } catch {
             guard projectLoads[id] == request else { return nil }
@@ -1343,6 +1544,7 @@ package final class AppStore {
     package func changeStatus(_ card: StatusCard, to option: String) async {
         guard projectCache[card.projectID]?.explicitStatus?.id == card.fieldID else { return }
         await changeField(card, to: option)
+        scheduleCacheSave()
     }
 
     package func changeField(_ card: StatusCard, to value: String) async {

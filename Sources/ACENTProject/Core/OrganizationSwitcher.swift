@@ -9,8 +9,14 @@ package enum OrganizationSwitcher {
     package static let placement: OrganizationSwitcherPlacement = .headerLeading
 
     /// 로그인된 뒤에만 보여 준다. 확인 중·미로그인·연결 끊김에서는 숨긴다.
-    package static func isVisible(auth: AuthState) -> Bool {
-        auth == .ready
+    /// 캐시로 작업 공간을 이미 보여 주는 동안에는 조직 전환도 함께 둔다.
+    package static func isVisible(auth: AuthState, hydrated: Bool = false) -> Bool {
+        if auth == .ready { return true }
+        guard hydrated else { return false }
+        switch auth {
+        case .checking, .disconnected: return true
+        case .ready, .missing: return false
+        }
     }
 
     package struct Choice: Equatable, Hashable, Sendable {

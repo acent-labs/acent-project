@@ -30,15 +30,26 @@ struct ContentView: View {
                 case .disconnected:
                     VStack(spacing: 0) {
                         ConnectionBanner()
-                        ContentUnavailableView {
-                            Label(L10n.t("GitHub에 연결할 수 없습니다"), systemImage: "wifi.exclamationmark")
-                        } description: {
-                            Text(L10n.t("로그인은 유지됩니다. 연결되면 자동으로 다시 불러옵니다."))
+                        if store.showsCachedWorkspace {
+                            detail
+                        } else {
+                            ContentUnavailableView {
+                                Label(L10n.t("GitHub에 연결할 수 없습니다"), systemImage: "wifi.exclamationmark")
+                            } description: {
+                                Text(L10n.t("로그인은 유지됩니다. 연결되면 자동으로 다시 불러옵니다."))
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 case .checking:
-                    ProgressView(L10n.t("GitHub에 연결하는 중")).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if store.showsCachedWorkspace {
+                        VStack(spacing: 0) {
+                            CachedSyncBanner()
+                            detail
+                        }
+                    } else {
+                        ProgressView(L10n.t("GitHub에 연결하는 중")).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 case let .missing(msg):
                     ConnectView(message: msg)
                 }
@@ -57,7 +68,7 @@ struct ContentView: View {
                 }
             }
             // 창 제목 바로 옆, 헤더 왼쪽에 둔다. 사이드바를 접어도 같은 자리에서 조직을 고른다.
-            if OrganizationSwitcher.isVisible(auth: store.auth) {
+            if OrganizationSwitcher.isVisible(auth: store.auth, hydrated: store.showsCachedWorkspace) {
                 ToolbarItem(placement: .navigation) {
                     OrganizationSwitcherMenu()
                 }
@@ -260,9 +271,9 @@ struct Sidebar: View {
                 }
             }
             SidebarSection(title: L10n.t("프로젝트"))
-            if store.projects == nil, store.auth == .ready {
+            if store.projects == nil, store.auth == .ready || store.showsCachedWorkspace {
                 Text(L10n.t("불러오는 중")).font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
-            } else if case .disconnected = store.auth {
+            } else if case .disconnected = store.auth, store.projects == nil {
                 Text(L10n.t("연결 안 됨")).font(fonts.callout).foregroundStyle(Theme.fgMuted).padding(.horizontal, 10)
             } else if let err = store.projectsError, open.isEmpty {
                 Text(err).font(fonts.caption).foregroundStyle(Theme.danger).padding(.horizontal, 10)
@@ -548,6 +559,24 @@ private struct SidebarRow: View {
         } else {
             button
         }
+    }
+}
+
+/// 캐시로 먼저 연 뒤 GitHub 확인이 끝나기 전의 얇은 안내.
+struct CachedSyncBanner: View {
+    @Environment(\.deskFonts) private var fonts
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(L10n.t("GitHub에서 최신 내용을 확인하는 중"))
+                .font(fonts.caption)
+                .foregroundStyle(Theme.fgMuted)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Theme.bg)
     }
 }
 
