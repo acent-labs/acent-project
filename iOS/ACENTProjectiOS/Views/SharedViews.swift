@@ -5,7 +5,7 @@ struct OrganizationSwitcherMenu: View {
     @Environment(AppStore.self) private var store
 
     var body: some View {
-        if OrganizationSwitcher.isVisible(auth: store.auth) {
+        if OrganizationSwitcher.isVisible(auth: store.auth, hydrated: store.showsCachedWorkspace) {
             Menu {
                 ForEach(OrganizationSwitcher.choices(login: store.login, organizationLogins: store.orgs.map(\.login)), id: \.filter) { choice in
                     Button {

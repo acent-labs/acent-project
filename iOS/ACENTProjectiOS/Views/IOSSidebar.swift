@@ -100,7 +100,11 @@ struct MainShellView: View {
             compactSidebarOpen = false
         }
         .task {
+            restoreDestination()
             await store.loadPendingApprovals()
+        }
+        .onChange(of: destination) { _, value in
+            persistDestination(value)
         }
         .animation(.easeInOut(duration: 0.25), value: sidebarOpen)
         .animation(.easeInOut(duration: 0.25), value: isCompact)
@@ -185,6 +189,25 @@ struct MainShellView: View {
 
     private func closeCompactSidebar() {
         compactSidebarOpen = false
+    }
+
+    private func restoreDestination() {
+        switch store.section {
+        case .issues: destination = .issues
+        case let .project(id): destination = .project(id)
+        case .repos: destination = .pulls
+        default: break
+        }
+    }
+
+    private func persistDestination(_ value: IOSSidebarDestination) {
+        switch value {
+        case .projects: store.section = .home
+        case let .project(id): store.section = .project(id)
+        case .issues: store.section = .issues
+        case .pulls: store.section = .repos
+        case .settings: break
+        }
     }
 }
 
@@ -279,7 +302,7 @@ struct IOSSidebarView: View {
     @ViewBuilder
     private var projectRows: some View {
         let open = store.orderedSidebarProjects
-        if store.projects == nil, store.auth == .ready {
+        if store.projects == nil, store.auth == .ready || store.showsCachedWorkspace {
             Text(L10n.t("불러오는 중"))
                 .font(IOSFont.callout)
                 .foregroundStyle(IOSTheme.fgMuted)

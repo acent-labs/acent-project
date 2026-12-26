@@ -49,6 +49,7 @@ package extension L10n {
         "GitHub에 연결된 뒤에 새로고침할 수 있습니다.": "Connect to GitHub before refreshing.",
         "GitHub에 연결된 뒤에 항목을 추가할 수 있습니다.": "Connect to GitHub before adding items.",
         "GitHub에 연결하는 중": "Connecting to GitHub",
+        "GitHub에서 최신 내용을 확인하는 중": "Checking GitHub for updates",
         "GitHub에 연결할 수 없습니다": "Can’t Connect to GitHub",
         "GitHub에 연결할 수 없습니다.": "Can’t connect to GitHub.",
         "GitHub에 연결할 수 없습니다. 네트워크를 확인하고 다시 시도해 주세요.": "Can’t connect to GitHub. Check the network and try again.",

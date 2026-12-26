@@ -10,10 +10,17 @@ struct RootView: View {
         Group {
             switch store.auth {
             case .checking:
-                ProgressView(L10n.pick("연결 확인 중", "Checking connection"))
-                    .font(IOSFont.body)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(IOSTheme.bg)
+                if store.showsCachedWorkspace {
+                    VStack(spacing: 0) {
+                        CachedSyncBanner()
+                        MainShellView()
+                    }
+                } else {
+                    ProgressView(L10n.pick("연결 확인 중", "Checking connection"))
+                        .font(IOSFont.body)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(IOSTheme.bg)
+                }
             case .missing:
                 SignInView()
             case .disconnected(let reason):
@@ -30,6 +37,21 @@ struct RootView: View {
             }
         }
         .background(IOSTheme.bg)
+    }
+}
+
+struct CachedSyncBanner: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+            Text(L10n.t("GitHub에서 최신 내용을 확인하는 중"))
+                .font(IOSFont.caption)
+                .foregroundStyle(IOSTheme.fgMuted)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(IOSTheme.bgGrayTint)
     }
 }
 

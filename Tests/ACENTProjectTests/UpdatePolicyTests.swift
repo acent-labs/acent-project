@@ -21,6 +21,7 @@ final class UpdatePolicyTests: XCTestCase {
         XCTAssertEqual(Auth.service, "app.git-desk.mac")
         XCTAssertEqual(Auth.account, "github-token")
         XCTAssertTrue(SnapshotStore.url.path.hasSuffix("/GitDesk/snapshots.json"))
+        XCTAssertTrue(WorkspaceCacheStore.directory.path.hasSuffix("/GitDesk/cache"))
         XCTAssertNotNil(GitHubDeviceFlow.configured(info["GitDeskGitHubClientID"] as? String))
     }
 
