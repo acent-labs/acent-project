@@ -84,7 +84,6 @@ struct ProjectBoardView: View {
     let projectID: String
     @Binding var path: [ProjectRoute]
     var showsRootToolbar = false
-    @State private var statusFilter = ""
     @State private var loading = false
 
     var body: some View {
@@ -118,47 +117,14 @@ struct ProjectBoardView: View {
 
     @ViewBuilder
     private func board(_ project: Project) -> some View {
-        let field = project.statusField
-        let columns = columns(for: project, field: field)
-        VStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    FilterButton(title: L10n.t("전체"), active: statusFilter.isEmpty) { statusFilter = "" }
-                    ForEach(columns, id: \.id) { column in
-                        FilterButton(title: column.name, active: statusFilter == column.id) { statusFilter = column.id }
-                    }
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-            }
-            List {
-                ForEach(columns.filter { statusFilter.isEmpty || $0.id == statusFilter }, id: \.id) { column in
-                    Section(column.name) {
-                        let items = project.items.filter { item in
-                            let option = project.option(field, item)?.id ?? BoardDrag.unassignedID
-                            return option == column.id
-                        }
-                        if items.isEmpty {
-                            Text(L10n.pick("항목 없음", "No items")).foregroundStyle(IOSTheme.fgMuted)
-                        }
-                        ForEach(items) { item in
-                            Button {
-                                open(item, in: project)
-                            } label: {
-                                BoardCardRow(item: item)
-                            }
-                        }
-                    }
-                }
-            }
-            .iosThemedScrollBackground()
+        let columns = ProjectStatusGrouping.columns(for: project).map { column in
+            StatusBoardColumn(id: column.id, name: column.name, cards: column.items.map(StatusBoardCard.project))
         }
-    }
-
-    private func columns(for project: Project, field: PField?) -> [(id: String, name: String)] {
-        var result = (field?.options ?? []).map { (id: $0.id, name: $0.name) }
-        result.append((id: BoardDrag.unassignedID, name: L10n.t(BoardDrag.unassignedName)))
-        return result
+        StatusKanbanBoard(columns: columns, warning: store.projectErrors[project.id]) { card in
+            if let item = project.items.first(where: { $0.id == card.id }) {
+                open(item, in: project)
+            }
+        }
     }
 
     private func open(_ item: PItem, in project: Project) {
@@ -210,6 +176,7 @@ struct FilterButton: View {
         Button(action: action) {
             Text(title)
                 .font(IOSFont.caption.weight(.semibold))
+                .foregroundStyle(active ? IOSTheme.interactive : IOSTheme.fg)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(active ? IOSTheme.bgBlueTint : IOSTheme.bgGrayTint, in: Capsule())

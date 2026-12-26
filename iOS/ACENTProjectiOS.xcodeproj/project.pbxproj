@@ -16,6 +16,7 @@
 		9B0F7EE92B8A9AE13988A57C /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B6E9276C6DEF63C35C0E7B /* MainTabView.swift */; };
 		A5CDCC2FA9DE2F47038F7C4C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 00A283A30B099F31F9C10A5D /* Assets.xcassets */; };
 		BA805CD0D9AB033B52220A1E /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47C288C217F61C9F6BA1CC29 /* SignInView.swift */; };
+		C1D2E3F405162738495A6B7C /* StatusBoardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E3F405162738495A6B7C8D /* StatusBoardViews.swift */; };
 		DB753C377D8C9E3B09F5B74B /* ACENTProjectiOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F5C08BE06D254772A456402 /* ACENTProjectiOSApp.swift */; };
 		E4A6C3236C91C3DC7D7519B1 /* PullsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4709ADE8DBB6AB4CC2E35F55 /* PullsViews.swift */; };
 		F77CE8B58201E6E7479CE613 /* IOSTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0197F439ADFCE941CE2C52 /* IOSTheme.swift */; };
@@ -32,6 +33,7 @@
 		B2C3D4E5F60718293A4B5C6D /* IssueDetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueDetailViews.swift; sourceTree = "<group>"; };
 		4709ADE8DBB6AB4CC2E35F55 /* PullsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PullsViews.swift; sourceTree = "<group>"; };
 		47C288C217F61C9F6BA1CC29 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
+		D2E3F405162738495A6B7C8D /* StatusBoardViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBoardViews.swift; sourceTree = "<group>"; };
 		4C0197F439ADFCE941CE2C52 /* IOSTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSTheme.swift; sourceTree = "<group>"; };
 		5BFC9DA8C72DFED1CEA0F712 /* acent-project */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "acent-project"; path = ..; sourceTree = SOURCE_ROOT; };
 		917097C55C874EE327A272F3 /* IOSSidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSSidebar.swift; sourceTree = "<group>"; };
@@ -80,6 +82,7 @@
 				DA8704A80123367C30454371 /* SettingsViews.swift */,
 				09A2C0719951E63C251E4E7C /* SharedViews.swift */,
 				47C288C217F61C9F6BA1CC29 /* SignInView.swift */,
+				D2E3F405162738495A6B7C8D /* StatusBoardViews.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -198,6 +201,7 @@
 				5CD7AE0321C0BB559089A7AB /* SettingsViews.swift in Sources */,
 				FE0523EFC81BFF760A88A297 /* SharedViews.swift in Sources */,
 				BA805CD0D9AB033B52220A1E /* SignInView.swift in Sources */,
+				C1D2E3F405162738495A6B7C /* StatusBoardViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

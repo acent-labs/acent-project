@@ -17,7 +17,19 @@ struct ACENTProjectiOSApp: App {
                 .foregroundStyle(IOSTheme.fg)
                 .tint(IOSTheme.interactive)
                 .background(IOSTheme.bg)
-                .task { await store.connectOnLaunch() }
+                .task {
+                    #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("-ACENTStatusBoardPreview") {
+                        LanguageStore.shared.pin(.korean)
+                        store.applyStatusBoardPreview()
+                        if ProcessInfo.processInfo.arguments.contains("-ACENTStatusBoardPreviewIssues") {
+                            store.section = .issues
+                        }
+                        return
+                    }
+                    #endif
+                    await store.connectOnLaunch()
+                }
         }
     }
 }

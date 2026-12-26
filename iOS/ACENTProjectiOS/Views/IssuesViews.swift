@@ -15,6 +15,7 @@ struct IssuesTab: View {
                 }
             }
             .navigationTitle(L10n.t("이슈"))
+            .navigationBarTitleDisplayMode(.inline)
             .iosThemedNavigationBar()
             .toolbar { IOSRootToolbar() }
             .navigationDestination(for: IssueRoute.self) { route in
@@ -45,54 +46,110 @@ struct IssueListView: View {
     @State private var search = ""
 
     var body: some View {
-        List {
-            Section {
-                Picker(L10n.t("상태"), selection: $desk.filter.state) {
-                    ForEach(IssueStateFilter.allCases, id: \.self) { state in
-                        Text(L10n.t(state.rawValue)).tag(state)
-                    }
-                }
-                .pickerStyle(.segmented)
-                TextField(L10n.t("검색"), text: $search)
-                    .textInputAutocapitalization(.never)
-                    .onChange(of: search) { _, value in
-                        desk.filter.search = value
-                    }
-            }
+        VStack(spacing: 0) {
+            issueFilters
             if let error = desk.error {
-                Text(error).foregroundStyle(IOSTheme.danger)
+                Text(error)
+                    .font(IOSFont.caption)
+                    .foregroundStyle(IOSTheme.danger)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
             }
-            ForEach(desk.filter.groups(desk.rows), id: \.name) { group in
-                Section(group.name) {
-                    ForEach(group.rows) { issue in
-                        Button {
-                            path.append(.issue(issue.id))
-                        } label: {
-                            IssueRow(issue: issue)
-                        }
-                    }
-                }
-            }
-            if desk.more {
-                Button(L10n.t("더 보기")) { Task { await desk.load(reset: false) } }
+            StatusKanbanBoard(
+                columns: boardColumns,
+                canLoadMore: desk.more,
+                loadingMore: desk.loading,
+                onLoadMore: { Task { await desk.loadNextPage() } }
+            ) { card in
+                path.append(.issue(card.id))
             }
         }
-        .iosThemedScrollBackground()
         .overlay {
             if desk.loading && desk.rows.isEmpty { ProgressView() }
         }
-        .refreshable { await desk.refresh() }
+        .refreshable { await reloadBoard() }
         .task {
             search = desk.filter.search
             desk.organization = store.organizationFilter.selectedOrganization
-            await desk.loadIfNeeded()
+            if desk.filter.state != .all { desk.filter.state = .all }
+            if store.login != "preview" {
+                await openBoard()
+            }
         }
         .onChange(of: store.organizationFilter) { _, _ in
             desk.organization = store.organizationFilter.selectedOrganization
-            Task { await desk.load() }
+            Task { await reloadBoard() }
         }
-        .onChange(of: desk.filter.state) { _, _ in
-            Task { await desk.load() }
+        .onChange(of: desk.filter.repo) { _, _ in
+            Task { await reloadBoard() }
+        }
+        .onChange(of: search) { _, value in
+            desk.filter.search = value
+        }
+    }
+
+    private var issueFilters: some View {
+        HStack(spacing: 8) {
+            Menu {
+                Button(L10n.t("모든 저장소")) { desk.filter.repo = "" }
+                ForEach(store.visibleRepos.filter { !$0.isArchived }) { repo in
+                    Button(repo.nwo) { desk.filter.repo = repo.nwo }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(desk.filter.repo.isEmpty ? L10n.t("모든 저장소") : desk.filter.repo)
+                        .font(IOSFont.caption.weight(.semibold))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(IOSTheme.fg)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 36)
+                .background(IOSTheme.bgGrayTint, in: Capsule())
+            }
+            .accessibilityLabel(L10n.t("저장소 선택"))
+            TextField(L10n.t("검색"), text: $search)
+                .font(IOSFont.caption)
+                .textInputAutocapitalization(.never)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 36)
+                .background(IOSTheme.bgGrayTint, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+
+    private var boardColumns: [StatusBoardColumn] {
+        let issues = desk.rows.filter(desk.filter.matches)
+        let projects = store.projectCache.keys.compactMap { store.displayedProject($0) }
+        return IssueStatusGrouping.columns(issues: issues, projects: projects, repo: desk.filter.repo).map { column in
+            StatusBoardColumn(
+                id: column.id,
+                name: column.name,
+                cards: column.issues.map(StatusBoardCard.issue),
+                complete: !desk.more
+            )
+        }
+    }
+
+    private func openBoard() async {
+        await desk.loadBoardIfNeeded()
+        await loadLinkedProjects()
+    }
+
+    private func reloadBoard() async {
+        await desk.load()
+        await loadLinkedProjects()
+    }
+
+    private func loadLinkedProjects() async {
+        let repo = desk.filter.repo
+        let ids = (store.projects ?? []).filter { summary in
+            !summary.closed && (repo.isEmpty || summary.repos.contains(repo))
+        }.map(\.id)
+        for id in ids where store.projectCache[id] == nil {
+            _ = await store.loadProject(id)
         }
     }
 }
