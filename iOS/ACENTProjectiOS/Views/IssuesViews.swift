@@ -15,6 +15,7 @@ struct IssuesTab: View {
                 }
             }
             .navigationTitle(L10n.t("이슈"))
+            .navigationBarTitleDisplayMode(.inline)
             .iosThemedNavigationBar()
             .toolbar { IOSRootToolbar() }
             .navigationDestination(for: IssueRoute.self) { route in
@@ -83,31 +84,35 @@ struct IssueListView: View {
     }
 
     private var issueFilters: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Menu {
-                    Button(L10n.t("모든 저장소")) { desk.filter.repo = "" }
-                    ForEach(store.visibleRepos.filter { !$0.isArchived }) { repo in
-                        Button(repo.nwo) { desk.filter.repo = repo.nwo }
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text(desk.filter.repo.isEmpty ? L10n.t("모든 저장소") : desk.filter.repo)
-                            .font(IOSFont.caption.weight(.semibold))
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                    .foregroundStyle(IOSTheme.fg)
+        HStack(spacing: 8) {
+            Menu {
+                Button(L10n.t("모든 저장소")) { desk.filter.repo = "" }
+                ForEach(store.visibleRepos.filter { !$0.isArchived }) { repo in
+                    Button(repo.nwo) { desk.filter.repo = repo.nwo }
                 }
-                .accessibilityLabel(L10n.t("저장소 선택"))
-                Spacer()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(desk.filter.repo.isEmpty ? L10n.t("모든 저장소") : desk.filter.repo)
+                        .font(IOSFont.caption.weight(.semibold))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                }
+                .foregroundStyle(IOSTheme.fg)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 36)
+                .background(IOSTheme.bgGrayTint, in: Capsule())
             }
+            .accessibilityLabel(L10n.t("저장소 선택"))
             TextField(L10n.t("검색"), text: $search)
+                .font(IOSFont.caption)
                 .textInputAutocapitalization(.never)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 36)
+                .background(IOSTheme.bgGrayTint, in: RoundedRectangle(cornerRadius: 8))
         }
-        .padding(.horizontal)
-        .padding(.top, 8)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
     }
 
     private var boardColumns: [StatusBoardColumn] {

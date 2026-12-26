@@ -32,8 +32,8 @@ struct StatusKanbanBoard: View {
                     .font(IOSFont.caption)
                     .foregroundStyle(IOSTheme.warning)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
-                    .padding(.top, 8)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 4)
             }
             overview
             if isCompact {
@@ -48,7 +48,7 @@ struct StatusKanbanBoard: View {
 
     private var overview: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 ForEach(columns) { column in
                     Button {
                         focusedColumnID = column.id
@@ -56,18 +56,18 @@ struct StatusKanbanBoard: View {
                         Text("\(column.name) \(column.count)")
                             .font(IOSFont.caption.weight(.semibold))
                             .foregroundStyle(focusedColumnID == column.id ? IOSTheme.interactive : IOSTheme.fg)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            .padding(.horizontal, 8)
+                            .frame(minHeight: 36)
                             .background(focusedColumnID == column.id ? IOSTheme.bgBlueTint : IOSTheme.bgGrayTint, in: Capsule())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(column.name), \(column.count)")
                 }
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
         }
-        .frame(height: 48)
+        .frame(height: 44)
     }
 
     private var compactPager: some View {
@@ -92,8 +92,8 @@ struct StatusKanbanBoard: View {
                                 .id(column.id)
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
+                    .padding(.horizontal, 8)
+                    .padding(.bottom, 8)
                 }
                 .onChange(of: focusedColumnID) { _, id in
                     withAnimation { reader.scrollTo(id, anchor: .leading) }
@@ -133,7 +133,7 @@ struct StatusKanbanBoard: View {
                 }
             }
         }
-        .padding(10)
+        .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(IOSTheme.bgGrayTint, in: RoundedRectangle(cornerRadius: 12))
     }
