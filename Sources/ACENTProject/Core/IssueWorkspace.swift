@@ -193,13 +193,21 @@ package final class IssueWorkspace {
         await list
     }
 
-    /// 보드가 첫 페이지만 보고 다른 상태를 비우지 않도록 남은 페이지를 이어서 읽는다.
-    package func loadRemainingPages() async {
-        while active, more, error == nil {
-            let before = rows.count
-            await load(reset: false)
-            if rows.count == before { break }
+    /// 이슈 보드가 처음 열릴 때 캐시가 있으면 그대로 두고, 없을 때만 첫 페이지를 읽는다.
+    package func loadBoardIfNeeded() async {
+        if loaded, loadedRepo == filter.repo, loadedState == filter.state, loadedOrganization == organization {
+            return
         }
+        if !rows.isEmpty, loadedRepo == filter.repo, loadedState == filter.state {
+            loaded = true
+            return
+        }
+        await load()
+    }
+
+    /// 보드에서 더 보기를 누르면 다음 페이지만 읽는다.
+    package func loadNextPage() async {
+        await load(reset: false)
     }
 
     package func closeDetail() {

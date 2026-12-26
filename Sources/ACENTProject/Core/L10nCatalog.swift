@@ -186,6 +186,7 @@ package extension L10n {
         "댓글 저장을 확인하지 못했습니다.": "Couldn’t confirm the comment save.",
         "댓글을 등록했습니다.": "Comment posted.",
         "댓글을 모두 불러오지 못했습니다.": "Couldn’t load every comment.",
+        "더 보기": "Load More",
         "데이터 없음": "No Data",
         "동기화 중": "Syncing",
         "되돌리기": "Restore",

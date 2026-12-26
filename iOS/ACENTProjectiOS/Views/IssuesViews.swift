@@ -55,7 +55,12 @@ struct IssueListView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
             }
-            StatusKanbanBoard(columns: boardColumns) { card in
+            StatusKanbanBoard(
+                columns: boardColumns,
+                canLoadMore: desk.more,
+                loadingMore: desk.loading,
+                onLoadMore: { Task { await desk.loadNextPage() } }
+            ) { card in
                 path.append(.issue(card.id))
             }
         }
@@ -68,7 +73,7 @@ struct IssueListView: View {
             desk.organization = store.organizationFilter.selectedOrganization
             if desk.filter.state != .all { desk.filter.state = .all }
             if store.login != "preview" {
-                await reloadBoard()
+                await openBoard()
             }
         }
         .onChange(of: store.organizationFilter) { _, _ in
@@ -119,13 +124,22 @@ struct IssueListView: View {
         let issues = desk.rows.filter(desk.filter.matches)
         let projects = store.projectCache.keys.compactMap { store.displayedProject($0) }
         return IssueStatusGrouping.columns(issues: issues, projects: projects, repo: desk.filter.repo).map { column in
-            StatusBoardColumn(id: column.id, name: column.name, cards: column.issues.map(StatusBoardCard.issue))
+            StatusBoardColumn(
+                id: column.id,
+                name: column.name,
+                cards: column.issues.map(StatusBoardCard.issue),
+                complete: !desk.more
+            )
         }
+    }
+
+    private func openBoard() async {
+        await desk.loadBoardIfNeeded()
+        await loadLinkedProjects()
     }
 
     private func reloadBoard() async {
         await desk.load()
-        await desk.loadRemainingPages()
         await loadLinkedProjects()
     }
 
@@ -134,7 +148,7 @@ struct IssueListView: View {
         let ids = (store.projects ?? []).filter { summary in
             !summary.closed && (repo.isEmpty || summary.repos.contains(repo))
         }.map(\.id)
-        for id in ids {
+        for id in ids where store.projectCache[id] == nil {
             _ = await store.loadProject(id)
         }
     }

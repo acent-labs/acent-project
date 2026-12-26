@@ -13,13 +13,18 @@ struct StatusBoardColumn: Identifiable {
     let id: String
     let name: String
     let cards: [StatusBoardCard]
+    var complete: Bool = true
     var count: Int { cards.count }
+    var countLabel: String { IssueBoardLoad.countLabel(count, complete: complete) }
 }
 
 struct StatusKanbanBoard: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let columns: [StatusBoardColumn]
     var warning: String? = nil
+    var canLoadMore = false
+    var loadingMore = false
+    var onLoadMore: (() -> Void)? = nil
     let onOpen: (StatusBoardCard) -> Void
     @State private var focusedColumnID = ""
 
@@ -53,7 +58,7 @@ struct StatusKanbanBoard: View {
                     Button {
                         focusedColumnID = column.id
                     } label: {
-                        Text("\(column.name) \(column.count)")
+                        Text("\(column.name) \(column.countLabel)")
                             .font(IOSFont.caption.weight(.semibold))
                             .foregroundStyle(focusedColumnID == column.id ? IOSTheme.interactive : IOSTheme.fg)
                             .padding(.horizontal, 8)
@@ -61,7 +66,7 @@ struct StatusKanbanBoard: View {
                             .background(focusedColumnID == column.id ? IOSTheme.bgBlueTint : IOSTheme.bgGrayTint, in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(column.name), \(column.count)")
+                    .accessibilityLabel("\(column.name), \(column.countLabel)")
                 }
             }
             .padding(.horizontal, 12)
@@ -109,7 +114,7 @@ struct StatusKanbanBoard: View {
                     .font(IOSFont.callout.weight(.semibold))
                     .foregroundStyle(IOSTheme.fg)
                 Spacer()
-                Text("\(column.count)")
+                Text(column.countLabel)
                     .font(IOSFont.caption.weight(.semibold))
                     .foregroundStyle(IOSTheme.fgMuted)
             }
@@ -129,6 +134,24 @@ struct StatusKanbanBoard: View {
                             compactCard(card)
                         }
                         .buttonStyle(.plain)
+                    }
+                    if canLoadMore {
+                        Button {
+                            onLoadMore?()
+                        } label: {
+                            if loadingMore {
+                                ProgressView()
+                                    .frame(maxWidth: .infinity)
+                            } else {
+                                Text(L10n.t("더 보기"))
+                                    .font(IOSFont.caption.weight(.semibold))
+                                    .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(loadingMore)
+                        .padding(.vertical, 8)
+                        .onAppear { onLoadMore?() }
                     }
                 }
             }
