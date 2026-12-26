@@ -146,6 +146,7 @@ struct ProjectBoardView: View {
                 .padding(.horizontal)
                 .padding(.vertical, 8)
             }
+            .frame(height: 48)
             List {
                 ForEach(visible) { column in
                     Section {
@@ -281,6 +282,7 @@ struct FilterButton: View {
         Button(action: action) {
             Text(title)
                 .font(IOSFont.caption.weight(.semibold))
+                .foregroundStyle(active ? IOSTheme.interactive : IOSTheme.fg)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(active ? IOSTheme.bgBlueTint : IOSTheme.bgGrayTint, in: Capsule())

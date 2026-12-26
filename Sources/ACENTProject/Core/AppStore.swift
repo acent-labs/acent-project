@@ -1846,6 +1846,71 @@ package final class AppStore {
         snapshots[p.id] = list
         SnapshotStore.save(snapshots, to: snapshotURL)
     }
+
+    #if DEBUG
+    /// 시뮬레이터에서 상태별 프로젝트 목록을 확인할 때 쓰는 미리보기 데이터.
+    package func applyStatusBoardPreview() {
+        login = "preview"
+        authLabel = "Preview"
+        auth = .ready
+        let status = PField(id: "status", name: "Status", dataType: "SINGLE_SELECT", options: [
+            OptionNode(id: "backlog", name: "Backlog", color: "GRAY"),
+            OptionNode(id: "ready", name: "Ready", color: "BLUE"),
+            OptionNode(id: "doing", name: "In Progress", color: "YELLOW"),
+            OptionNode(id: "review", name: "In Review", color: "PURPLE"),
+            OptionNode(id: "done", name: "Done", color: "GREEN"),
+            OptionNode(id: "blocked", name: "Blocked", color: "RED")
+        ])
+        func card(_ id: String, _ number: Int, _ title: String, _ statusID: String?, kind: WorkKind = .issue) -> PItem {
+            var work = Work(placeholder: id, title: title, kind: kind)
+            work.repo = "acent-labs/acent-project"
+            work.number = number
+            work.state = statusID == "done" ? "CLOSED" : "OPEN"
+            var single: [String: String] = [:]
+            if let statusID { single[status.id] = statusID }
+            return PItem(id: id, type: kind == .pr ? "PULL_REQUEST" : "ISSUE", work: work, updated: Date(),
+                         single: single, dates: [:], iters: [:])
+        }
+        let items = [
+            card("i-175", 175, "프로젝트에서 이슈를 상태별로 보기", "backlog"),
+            card("i-172", 172, "계정별 디스크 캐시로 마지막 화면 보여 주기", "done"),
+            card("i-170", 170, "이슈 상세 메타데이터를 컴팩트 칩으로", "review"),
+            card("i-163", 163, "접고 펼칠 수 있는 사이드바", "doing"),
+            card("i-154", 154, "iOS 앱 타깃과 화면 추가", "ready"),
+            card("i-147", 147, "배포 환경 승인·거절", "blocked"),
+            card("i-2", 2, "제품 로드맵", nil),
+            card("p-173", 173, "디스크 캐시 시작 화면", "done", kind: .pr)
+        ]
+        let project = Project(id: "preview-project", number: 5, title: "ACENT Project", desc: "",
+                              url: URL(string: "https://github.com/orgs/acent-labs/projects/5"),
+                              closed: false, owner: "acent-labs", repos: ["acent-labs/acent-project"],
+                              fields: [status], items: items, viewerCanUpdate: true, loadedAt: Date())
+        projects = [ProjectSummary(id: project.id, number: 5, title: project.title, desc: "", url: project.url,
+                                   closed: false, updated: Date(), itemCount: items.count,
+                                   repos: project.repos, owner: project.owner)]
+        projectCache = [project.id: project]
+        let desk = IssueWorkspace(client: GitHubClient(token: "preview"), login: login)
+        desk.restoreCachedList(rows: items.filter { $0.work.kind == .issue }.map { item in
+            DeskIssue(
+                id: item.work.id, createdParent: nil,
+                repository: DeskIssue.Repository(id: "repo", nameWithOwner: item.work.repo ?? "acent-labs/acent-project",
+                                                 isArchived: false, viewerPermission: "WRITE"),
+                number: item.work.number ?? 0, title: item.work.title, body: "미리보기 이슈입니다.",
+                url: URL(string: "https://github.com/acent-labs/acent-project/issues/\(item.work.number ?? 0)")!,
+                state: item.work.state ?? "OPEN", updatedAt: "2026-12-26T00:00:00Z",
+                author: OptLoginNode(login: "preview"),
+                labels: Conn(nodes: [], pageInfo: nil, totalCount: 0),
+                assignees: Conn(nodes: [], pageInfo: nil, totalCount: 0),
+                milestone: nil, comments: CountNode(totalCount: 0), locked: false,
+                viewerCanUpdate: true, viewerCanAssign: true, viewerCanLabel: true,
+                viewerCanSetMilestone: true, viewerCanClose: true, viewerCanReopen: true
+            )
+        }, more: false, filter: IssueFilter(state: .all))
+        issues = desk
+        section = .project(project.id)
+        hydratedFromCache = true
+    }
+    #endif
 }
 
 /// ~/Library/Application Support/GitDesk/snapshots.json
