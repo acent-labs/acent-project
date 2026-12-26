@@ -44,6 +44,33 @@ final class IssueDetailMetadataTests: XCTestCase {
                        ["status", "priority", "notes", "points", "due", "sprint"])
     }
 
+    func testStatusAndPriorityDoNotShareAFieldWhenStatusIsMissing() throws {
+        let priorityOnly = try project(
+            id: "p1", title: "Alpha", issueID: "issue-1", itemID: "item-1",
+            fields: [
+                PField(id: "priority", name: "Priority", dataType: "SINGLE_SELECT", options: []),
+                PField(id: "stage", name: "Stage", dataType: "SINGLE_SELECT", options: []),
+                PField(id: "notes", name: "Notes", dataType: "TEXT", options: [])
+            ]
+        )
+        XCTAssertNil(IssueDetailMetadata.statusField(in: priorityOnly))
+        XCTAssertEqual(IssueDetailMetadata.priorityField(in: priorityOnly)?.id, "priority")
+        XCTAssertEqual(IssueDetailMetadata.coreProjectFields(in: priorityOnly).map(\.id), ["priority"])
+        XCTAssertEqual(IssueDetailMetadata.secondaryProjectFields(in: priorityOnly).map(\.id), ["stage", "notes"])
+
+        let unnamedSelect = try project(
+            id: "p2", title: "Beta", issueID: "issue-1", itemID: "item-2",
+            fields: [
+                PField(id: "lane", name: "Lane", dataType: "SINGLE_SELECT", options: []),
+                PField(id: "notes", name: "Notes", dataType: "TEXT", options: [])
+            ]
+        )
+        XCTAssertNil(IssueDetailMetadata.statusField(in: unnamedSelect))
+        XCTAssertNil(IssueDetailMetadata.priorityField(in: unnamedSelect))
+        XCTAssertTrue(IssueDetailMetadata.coreProjectFields(in: unnamedSelect).isEmpty)
+        XCTAssertEqual(IssueDetailMetadata.secondaryProjectFields(in: unnamedSelect).map(\.id), ["lane", "notes"])
+    }
+
     func testCoreAndSecondaryProjectFieldsSplitStatusAndPriority() throws {
         let project = try project(
             id: "p1", title: "Alpha", issueID: "issue-1", itemID: "item-1",
@@ -96,6 +123,37 @@ final class IssueDetailMetadataTests: XCTestCase {
         let cleared = issue.updating(milestone: .some(nil))
         XCTAssertEqual(IssueDetailMetadata.filledSecondaryCount(issue: cleared, links: links), 2)
         XCTAssertEqual(IssueDetailMetadata.filledSecondaryCount(issue: cleared, links: []), 0)
+    }
+
+    func testFilledSecondaryCountIgnoresPriorityWhenStatusFieldIsMissing() throws {
+        let issue = try decodeIssue().updating(milestone: .some(nil))
+        let json: [String: Any] = [
+            "id": "item-1", "type": "ISSUE", "isArchived": false,
+            "content": ["id": "issue-1", "title": "카드", "kind": "Issue", "state": "OPEN",
+                        "repository": ["nameWithOwner": "demo/app"], "number": 1],
+            "fieldValues": ["nodes": [
+                ["field": ["id": "priority"], "optionId": "p0"],
+                ["field": ["id": "notes"], "text": "hello"]
+            ]]
+        ]
+        let item = PItem(try JSONDecoder().decode(ItemNode.self, from: JSONSerialization.data(withJSONObject: json)))
+        let project = Project(
+            id: "p1", number: 1, title: "Alpha", desc: "", url: nil, closed: false, owner: "demo",
+            repos: ["demo/app"],
+            fields: [
+                PField(id: "priority", name: "Priority", dataType: "SINGLE_SELECT", options: [
+                    OptionNode(id: "p0", name: "P0", color: nil)
+                ]),
+                PField(id: "notes", name: "Notes", dataType: "TEXT", options: [])
+            ],
+            items: [item], viewerCanUpdate: true, loadedAt: Date()
+        )
+        XCTAssertNil(IssueDetailMetadata.statusField(in: project))
+        XCTAssertEqual(IssueDetailMetadata.priorityField(in: project)?.id, "priority")
+        XCTAssertEqual(
+            IssueDetailMetadata.filledSecondaryCount(issue: issue, links: [IssueProjectLink(project: project, item: item)]),
+            1
+        )
     }
 
     func testParsesTextNumberAndIterationFieldValues() throws {
