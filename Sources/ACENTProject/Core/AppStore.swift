@@ -1871,7 +1871,10 @@ package final class AppStore {
             return PItem(id: id, type: kind == .pr ? "PULL_REQUEST" : "ISSUE", work: work, updated: Date(),
                          single: single, dates: [:], iters: [:])
         }
-        let items = [
+        var items = (1...12).map { index in
+            card("backlog-\(index)", 500 + index, "백로그 항목 \(index)", "backlog")
+        }
+        items += [
             card("i-175", 175, "프로젝트에서 이슈를 상태별로 보기", "backlog"),
             card("i-172", 172, "계정별 디스크 캐시로 마지막 화면 보여 주기", "done"),
             card("i-170", 170, "이슈 상세 메타데이터를 컴팩트 칩으로", "review"),
@@ -1888,6 +1891,10 @@ package final class AppStore {
         projects = [ProjectSummary(id: project.id, number: 5, title: project.title, desc: "", url: project.url,
                                    closed: false, updated: Date(), itemCount: items.count,
                                    repos: project.repos, owner: project.owner)]
+        repos = [Repo(canCreateIssue: true, id: "repo", name: "acent-project", nwo: "acent-labs/acent-project",
+                      owner: "acent-labs", desc: "", url: nil, isPrivate: true, isArchived: false, isFork: false,
+                      stars: 0, pushed: nil, language: "Swift", branch: "main", ci: nil, openIssues: items.count,
+                      openPRs: 1, topics: [])]
         projectCache = [project.id: project]
         let desk = IssueWorkspace(client: GitHubClient(token: "preview"), login: login)
         desk.restoreCachedList(rows: items.filter { $0.work.kind == .issue }.map { item in

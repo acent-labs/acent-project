@@ -84,8 +84,6 @@ struct ProjectBoardView: View {
     let projectID: String
     @Binding var path: [ProjectRoute]
     var showsRootToolbar = false
-    @State private var statusFilter = ""
-    @State private var statusExpansion: [String: Bool] = [:]
     @State private var loading = false
 
     var body: some View {
@@ -119,117 +117,13 @@ struct ProjectBoardView: View {
 
     @ViewBuilder
     private func board(_ project: Project) -> some View {
-        let columns = ProjectStatusGrouping.columns(for: project)
-        let visible = ProjectStatusGrouping.visibleColumns(columns, filterID: statusFilter)
-        VStack(spacing: 0) {
-            if let warning = store.projectErrors[project.id] {
-                Text(warning)
-                    .font(IOSFont.caption)
-                    .foregroundStyle(IOSTheme.warning)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal)
-                    .padding(.top, 8)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    FilterButton(
-                        title: chipTitle(L10n.t("전체"), count: project.items.count),
-                        active: statusFilter.isEmpty
-                    ) { statusFilter = "" }
-                    ForEach(columns) { column in
-                        FilterButton(
-                            title: chipTitle(column.name, count: column.count),
-                            active: statusFilter == column.id
-                        ) { statusFilter = column.id }
-                    }
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-            }
-            .frame(height: 48)
-            List {
-                ForEach(visible) { column in
-                    Section {
-                        if isExpanded(column) {
-                            if column.items.isEmpty {
-                                Text(L10n.t("이 상태에 항목이 없습니다")).foregroundStyle(IOSTheme.fgMuted)
-                            }
-                            ForEach(column.items) { item in
-                                Button {
-                                    open(item, in: project)
-                                } label: {
-                                    BoardCardRow(item: item)
-                                }
-                            }
-                        }
-                    } header: {
-                        statusHeader(column)
-                    }
-                }
-            }
-            .iosThemedScrollBackground()
+        let columns = ProjectStatusGrouping.columns(for: project).map { column in
+            StatusBoardColumn(id: column.id, name: column.name, cards: column.items.map(StatusBoardCard.project))
         }
-        .onAppear { pruneFilter(columns: columns) }
-        .onChange(of: columns.map(\.id)) { _, _ in
-            pruneFilter(columns: columns)
-        }
-    }
-
-    private func statusHeader(_ column: ProjectStatusGrouping.Column) -> some View {
-        Button {
-            toggle(column.id)
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: isExpanded(column) ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(IOSTheme.fgMuted)
-                    .frame(width: 12)
-                Text(column.name)
-                    .font(IOSFont.callout.weight(.semibold))
-                    .foregroundStyle(IOSTheme.fg)
-                Spacer()
-                Text("\(column.count)")
-                    .font(IOSFont.caption.weight(.semibold))
-                    .foregroundStyle(IOSTheme.fgMuted)
+        StatusKanbanBoard(columns: columns, warning: store.projectErrors[project.id]) { card in
+            if let item = project.items.first(where: { $0.id == card.id }) {
+                open(item, in: project)
             }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(column.name), \(column.count)")
-        .accessibilityHint(isExpanded(column) ? L10n.t("접기") : L10n.t("펼치기"))
-        .disabled(!statusFilter.isEmpty)
-    }
-
-    private func chipTitle(_ name: String, count: Int) -> String {
-        "\(name) \(count)"
-    }
-
-    private func isExpanded(_ column: ProjectStatusGrouping.Column) -> Bool {
-        if !statusFilter.isEmpty { return true }
-        if let stored = statusExpansion[column.id] { return stored }
-        return column.count > 0
-    }
-
-    private func toggle(_ id: String) {
-        guard statusFilter.isEmpty else { return }
-        guard let project = store.displayedProject(projectID),
-              let column = ProjectStatusGrouping.columns(for: project).first(where: { $0.id == id })
-        else { return }
-        statusExpansion[id] = !isExpanded(column)
-    }
-
-    private func pruneFilter(columns: [ProjectStatusGrouping.Column]? = nil) {
-        guard !statusFilter.isEmpty else { return }
-        let ids: [String]
-        if let columns {
-            ids = columns.map(\.id)
-        } else if let project = store.displayedProject(projectID) {
-            ids = ProjectStatusGrouping.columns(for: project).map(\.id)
-        } else {
-            return
-        }
-        if !ids.contains(statusFilter) {
-            statusFilter = ""
         }
     }
 

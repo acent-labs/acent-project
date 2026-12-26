@@ -193,6 +193,15 @@ package final class IssueWorkspace {
         await list
     }
 
+    /// 보드가 첫 페이지만 보고 다른 상태를 비우지 않도록 남은 페이지를 이어서 읽는다.
+    package func loadRemainingPages() async {
+        while active, more, error == nil {
+            let before = rows.count
+            await load(reset: false)
+            if rows.count == before { break }
+        }
+    }
+
     package func closeDetail() {
         showingRelations = false
         relationHistory = []
