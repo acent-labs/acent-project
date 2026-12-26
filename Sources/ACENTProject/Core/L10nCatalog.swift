@@ -13,6 +13,7 @@ package extension L10n {
 
     package static let english: [String: String] = [
         "#번호, 소유자/저장소#번호 또는 GitHub 이슈 URL": "#number, owner/repo#number, or a GitHub issue URL",
+        "+ 라벨": "+ Label",
         "7일 내 마감": "Due in 7 Days",
         "7일 안에 마감": "Due in 7 Days",
         "7일간 변경 없음": "No Change in 7 Days",
@@ -556,6 +557,7 @@ package extension L10n {
         "종료": "End",
         "종료 필드": "End Field",
         "텍스트": "Text",
+        "텍스트를 입력해 주세요.": "Enter text.",
         "즐겨찾기": "Favorite",
         "즐겨찾기 (이 Mac에만 저장)": "Favorite (saved on this Mac only)",
         "즐겨찾기 해제": "Remove Favorite",
@@ -610,6 +612,7 @@ package extension L10n {
         "표시할 수 있는 관계를 확인하지 못했습니다.": "Couldn’t load visible relationships.",
         "표시할 프로젝트가 없습니다": "No projects to show",
         "프로젝트": "Projects",
+        "프로젝트 필드": "Project Fields",
         "프로젝트 권한 없음 (설정 참고)": "No project access (see Settings)",
         "프로젝트 또는 소유자 검색": "Search projects or owners",
         "프로젝트 불러오는 중": "Loading projects",

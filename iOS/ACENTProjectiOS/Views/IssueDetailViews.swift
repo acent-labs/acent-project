@@ -8,29 +8,18 @@ struct IssueMetadataEditor: View {
     var projectID: String?
 
     @State private var picker: IssueField?
-    @State private var projectPicker: ProjectFieldPick?
-    @State private var textDraft = ""
-    @State private var dateDraft = Date()
-    @State private var fieldProblem: String?
-    @State private var showMoreProperties = false
+    @State private var showProperties = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            coreGrid
-            labelsRow
-            morePropertiesToggle
-            if showMoreProperties {
-                secondaryGrid
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            coreChipRow
+            labelsAndPropertiesRow
             if desk.saving {
                 ProgressView(L10n.t("이슈 속성을 저장하는 중"))
                     .font(IOSFont.caption)
             }
             if let error = desk.saveError {
                 Text(error).font(IOSFont.caption).foregroundStyle(IOSTheme.danger)
-            }
-            if let fieldProblem {
-                Text(fieldProblem).font(IOSFont.caption).foregroundStyle(IOSTheme.danger)
             }
             ForEach(projectLinks) { link in
                 if let error = store.statusErrors[link.project.id] {
@@ -41,8 +30,8 @@ struct IssueMetadataEditor: View {
         .sheet(item: $picker) { field in
             IssueFieldPickerSheet(desk: desk, issue: currentIssue, field: field)
         }
-        .sheet(item: $projectPicker) { pick in
-            projectEditor(pick)
+        .sheet(isPresented: $showProperties) {
+            IssuePropertiesSheet(desk: desk, issue: issue, projectID: projectID)
         }
         .task(id: issue.id) {
             await store.loadProjects(forIssue: issue.id, preferredProjectID: projectID)
@@ -57,235 +46,395 @@ struct IssueMetadataEditor: View {
         IssueDetailMetadata.filledSecondaryCount(issue: currentIssue, links: projectLinks)
     }
 
-    private var coreGrid: some View {
-        LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 8) {
-            stateCell
+    private var currentIssue: DeskIssue {
+        desk.details[issue.id] ?? issue
+    }
+
+    private var coreChipRow: some View {
+        IOSWrapLayout(spacing: 6) {
+            stateChip
             ForEach(projectLinks) { link in
                 if let status = IssueDetailMetadata.statusField(in: link.project) {
-                    projectCell(link, field: status, title: coreTitle(L10n.t("진행 현황"), link: link))
+                    projectSelectChip(
+                        link,
+                        field: status,
+                        icon: "clock",
+                        tint: IOSTheme.info,
+                        fill: IOSTheme.bgBlueTint
+                    )
                 }
             }
-            metadataCell(field: .assignees, title: L10n.t("담당자"), value: assigneeText)
+            assigneeChip
             ForEach(projectLinks) { link in
                 if let priority = IssueDetailMetadata.priorityField(in: link.project) {
-                    projectCell(link, field: priority, title: coreTitle(L10n.t("우선순위"), link: link))
+                    projectSelectChip(
+                        link,
+                        field: priority,
+                        icon: "flag.fill",
+                        tint: IOSTheme.warning,
+                        fill: IOSTheme.warningFill
+                    )
                 }
             }
         }
     }
 
-    private var secondaryGrid: some View {
-        LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 8) {
-            metadataCell(
-                field: .milestone,
-                title: L10n.t("마일스톤"),
-                value: currentIssue.milestone?.name ?? L10n.t("없음")
-            )
-            ForEach(projectLinks) { link in
-                ForEach(IssueDetailMetadata.secondaryProjectFields(in: link.project)) { field in
-                    projectCell(link, field: field, title: coreTitle(field.name, link: link))
+    private var labelsAndPropertiesRow: some View {
+        IOSWrapLayout(spacing: 6) {
+            if currentIssue.labels.list.isEmpty {
+                Button {
+                    picker = .labels
+                } label: {
+                    InlineMetaChip(
+                        value: L10n.t("+ 라벨"),
+                        tint: IOSTheme.interactive,
+                        fill: IOSTheme.bgGrayTint,
+                        bordered: true,
+                        showsChevron: false
+                    )
                 }
+                .buttonStyle(.plain)
+                .disabled(!currentIssue.canEdit(.labels) || desk.saving)
+                .accessibilityLabel(L10n.t("라벨 편집"))
+            } else {
+                ForEach(currentIssue.labels.list) { LabelChip(label: $0) }
+                Button {
+                    picker = .labels
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(IOSTheme.interactive)
+                        .frame(width: 28, height: 28)
+                        .background(IOSTheme.bgGrayTint, in: Capsule())
+                        .overlay(Capsule().strokeBorder(IOSTheme.divider, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .disabled(!currentIssue.canEdit(.labels) || desk.saving)
+                .accessibilityLabel(L10n.t("라벨 편집"))
             }
+            Button {
+                showProperties = true
+            } label: {
+                InlineMetaChip(
+                    icon: "ellipsis",
+                    value: L10n.propertiesChip(filled: filledSecondaryCount),
+                    tint: IOSTheme.interactive,
+                    fill: IOSTheme.bgGrayTint,
+                    bordered: true,
+                    showsChevron: false
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L10n.propertiesChip(filled: filledSecondaryCount))
         }
     }
 
-    private var gridColumns: [GridItem] {
-        [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
-    }
-
-    private var morePropertiesToggle: some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.2)) {
-                showMoreProperties.toggle()
+    private var stateChip: some View {
+        let open = currentIssue.open
+        return Menu {
+            Button {
+                if !open { Task { await desk.toggleState(currentIssue) } }
+            } label: {
+                if open {
+                    Label(L10n.t("열림"), systemImage: "checkmark")
+                } else {
+                    Text(L10n.t("열림"))
+                }
+            }
+            Button {
+                if open { Task { await desk.toggleState(currentIssue) } }
+            } label: {
+                if open {
+                    Text(L10n.t("이슈 닫기"))
+                } else {
+                    Label(L10n.t("닫힘"), systemImage: "checkmark")
+                }
             }
         } label: {
-            HStack(spacing: 6) {
-                Text(L10n.moreProperties(filled: filledSecondaryCount, expanded: showMoreProperties))
-                    .font(IOSFont.caption.weight(.semibold))
-                    .foregroundStyle(IOSTheme.interactive)
-                Spacer()
-                Image(systemName: showMoreProperties ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(IOSTheme.fgMuted)
-            }
-            .padding(.vertical, 4)
+            InlineMetaChip(
+                showsDot: true,
+                value: open ? L10n.t("열림") : L10n.t("닫힘"),
+                tint: open ? IOSTheme.success : IOSTheme.fgMuted,
+                fill: open ? IOSTheme.successFill : IOSTheme.bgGrayTint
+            )
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.moreProperties(filled: filledSecondaryCount, expanded: showMoreProperties))
+        .disabled(!currentIssue.canSetState || desk.saving)
+        .accessibilityLabel(open ? L10n.t("열림") : L10n.t("닫힘"))
     }
 
-    private func coreTitle(_ title: String, link: IssueProjectLink) -> String {
-        projectLinks.count > 1 ? "\(title) · \(link.project.title)" : title
+    private var assigneeChip: some View {
+        Button {
+            picker = .assignees
+        } label: {
+            InlineMetaChip(
+                icon: "person",
+                value: assigneeChipText,
+                tint: IOSTheme.fg,
+                fill: IOSTheme.bgGrayTint,
+                bordered: true
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(!currentIssue.canEdit(.assignees) || desk.saving)
+        .accessibilityLabel(L10n.t("담당자"))
+    }
+
+    private var assigneeChipText: String {
+        let names = currentIssue.assignees.list.map(\.name)
+        if names.isEmpty { return L10n.t("담당자") }
+        return names.map { "@" + $0 }.joined(separator: ", ")
+    }
+
+    @ViewBuilder
+    private func projectSelectChip(
+        _ link: IssueProjectLink,
+        field: PField,
+        icon: String,
+        tint: Color,
+        fill: Color
+    ) -> some View {
+        let value = chipValue(link.item.displayValue(for: field) ?? L10n.t("미지정"), link: link)
+        let editable = store.issueProjectFieldTarget(link.project, link.item, field) != nil
+        if editable {
+            Menu {
+                projectSelectMenu(link, field: field)
+            } label: {
+                InlineMetaChip(icon: icon, value: value, tint: tint, fill: fill)
+            }
+            .disabled(desk.saving)
+            .accessibilityLabel("\(link.project.title) \(field.name)")
+        } else {
+            InlineMetaChip(icon: icon, value: value, tint: tint, fill: fill, showsChevron: false)
+                .accessibilityLabel("\(link.project.title) \(field.name)")
+        }
+    }
+
+    @ViewBuilder
+    private func projectSelectMenu(_ link: IssueProjectLink, field: PField) -> some View {
+        let selected = link.item.single[field.id]
+        Button(L10n.t("미지정")) {
+            Task { await saveProject(link, field: field, raw: nil) }
+        }
+        ForEach(field.options) { option in
+            Button {
+                Task { await saveProject(link, field: field, raw: option.id) }
+            } label: {
+                if selected == option.id {
+                    Label(option.name, systemImage: "checkmark")
+                } else {
+                    Text(option.name)
+                }
+            }
+        }
+    }
+
+    private func chipValue(_ value: String, link: IssueProjectLink) -> String {
+        projectLinks.count > 1 ? "\(value) · \(link.project.title)" : value
+    }
+
+    private func saveProject(_ link: IssueProjectLink, field: PField, raw: String?) async {
+        guard let project = store.displayedProject(link.project.id),
+              let item = project.items.first(where: { $0.id == link.item.id }),
+              let card = store.issueProjectFieldTarget(project, item, field)
+        else { return }
+        await store.changeIssueProjectField(card, raw: raw)
+    }
+}
+
+private struct IssuePropertiesSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Bindable var desk: IssueWorkspace
+    let issue: DeskIssue
+    var projectID: String?
+
+    @State private var picker: IssueField?
+    @State private var projectPicker: ProjectFieldPick?
+    @State private var textDraft = ""
+    @State private var dateDraft = Date()
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    sectionHeader(L10n.t("이슈 속성"))
+                    milestoneRow
+                    ForEach(projectLinks) { link in
+                        let fields = IssueDetailMetadata.secondaryProjectFields(in: link.project)
+                        if !fields.isEmpty {
+                            sectionHeader(projectSectionTitle(link))
+                            ForEach(fields) { field in
+                                projectFieldRow(link, field: field)
+                            }
+                        }
+                    }
+                    if desk.saving {
+                        ProgressView(L10n.t("이슈 속성을 저장하는 중"))
+                            .font(IOSFont.caption)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                    }
+                    if let error = desk.saveError {
+                        Text(error)
+                            .font(IOSFont.caption)
+                            .foregroundStyle(IOSTheme.danger)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                    }
+                }
+                .padding(.bottom, 24)
+            }
+            .iosCanvasBackground()
+            .navigationTitle(L10n.t("속성"))
+            .navigationBarTitleDisplayMode(.inline)
+            .iosThemedNavigationBar()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(L10n.t("완료")) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .sheet(item: $picker) { field in
+            IssueFieldPickerSheet(desk: desk, issue: currentIssue, field: field)
+        }
+        .sheet(item: $projectPicker) { pick in
+            ProjectFieldEditorSheet(
+                pick: pick,
+                textDraft: $textDraft,
+                dateDraft: $dateDraft
+            )
+        }
+    }
+
+    private var projectLinks: [IssueProjectLink] {
+        store.projectLinks(forIssue: issue.id, preferredProjectID: projectID)
     }
 
     private var currentIssue: DeskIssue {
         desk.details[issue.id] ?? issue
     }
 
-    private var assigneeText: String {
-        let names = currentIssue.assignees.list.map(\.name)
-        return names.isEmpty ? L10n.t("없음") : names.map { "@" + $0 }.joined(separator: ", ")
+    private func projectSectionTitle(_ link: IssueProjectLink) -> String {
+        projectLinks.count > 1 ? "\(L10n.t("프로젝트 필드")) · \(link.project.title)" : L10n.t("프로젝트 필드")
     }
 
-    private var stateCell: some View {
-        Button {
-            Task { await desk.toggleState(currentIssue) }
-        } label: {
-            MetadataGridCell(
-                title: L10n.t("상태"),
-                value: currentIssue.open ? L10n.t("열림") : L10n.t("닫힘"),
-                tint: currentIssue.open ? IOSTheme.success : IOSTheme.fgMuted,
-                editable: currentIssue.canSetState && !desk.saving
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(!currentIssue.canSetState || desk.saving)
-        .accessibilityLabel(currentIssue.open ? L10n.t("이슈 닫기") : L10n.t("다시 열기"))
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(IOSFont.caption.weight(.semibold))
+            .foregroundStyle(IOSTheme.fgMuted)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 6)
     }
 
-    private var labelsRow: some View {
-        Button {
-            picker = .labels
-        } label: {
-            IOSWrapLayout(spacing: 6) {
-                Text(L10n.t("라벨"))
-                    .font(IOSFont.caption)
-                    .foregroundStyle(IOSTheme.fgMuted)
-                if currentIssue.labels.list.isEmpty {
-                    MetadataChip(title: L10n.t("라벨"), value: L10n.t("없음"), editable: currentIssue.canEdit(.labels))
-                } else {
-                    ForEach(currentIssue.labels.list) { LabelChip(label: $0) }
-                }
-                if currentIssue.canEdit(.labels) {
-                    Image(systemName: "plus.circle")
-                        .font(IOSFont.caption)
-                        .foregroundStyle(IOSTheme.interactive)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .disabled(!currentIssue.canEdit(.labels) || desk.saving)
-        .accessibilityLabel(L10n.t("라벨 편집"))
-    }
-
-    private func metadataCell(field: IssueField, title: String, value: String) -> some View {
-        Button {
-            picker = field
-        } label: {
-            MetadataGridCell(
-                title: title,
-                value: value,
-                editable: currentIssue.canEdit(field) && !desk.saving
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(!currentIssue.canEdit(field) || desk.saving)
-    }
-
-    private func projectCell(_ link: IssueProjectLink, field: PField, title: String) -> some View {
-        let value = link.item.displayValue(for: field) ?? L10n.t("미지정")
-        let editable = store.issueProjectFieldTarget(link.project, link.item, field) != nil
+    private var milestoneRow: some View {
+        let filled = currentIssue.milestone != nil
         return Button {
-            projectPicker = ProjectFieldPick(link: link, field: field)
-            textDraft = link.item.storedValue(for: field) ?? ""
-            if field.dataType == "DATE", let raw = link.item.dates[field.id], let day = Fmt.day(raw) {
-                dateDraft = day
-            } else {
-                dateDraft = Date()
-            }
+            picker = .milestone
         } label: {
-            MetadataGridCell(title: title, value: value, editable: editable)
+            propertyRow(
+                label: L10n.t("마일스톤"),
+                value: currentIssue.milestone?.name ?? L10n.t("미지정"),
+                filled: filled,
+                showsChevron: currentIssue.canEdit(.milestone)
+            )
         }
         .buttonStyle(.plain)
-        .disabled(!editable)
-        .accessibilityLabel("\(link.project.title) \(title)")
+        .disabled(!currentIssue.canEdit(.milestone) || desk.saving)
     }
 
     @ViewBuilder
-    private func projectEditor(_ pick: ProjectFieldPick) -> some View {
-        let field = pick.field
-        NavigationStack {
-            Group {
-                switch field.dataType {
-                case "SINGLE_SELECT":
-                    optionList(pick, options: field.options, selected: pick.link.item.single[field.id])
-                case "ITERATION":
-                    optionList(pick, options: field.iterations, selected: pick.link.item.iterationIDs[field.id])
-                case "DATE":
-                    Form {
-                        DatePicker(field.name, selection: $dateDraft, displayedComponents: .date)
-                        Button(L10n.t("저장")) {
-                            Task { await saveProject(pick, raw: Fmt.dayString(dateDraft)) }
-                        }
-                        Button(L10n.t("필드 비우기"), role: .destructive) {
-                            Task { await saveProject(pick, raw: nil) }
-                        }
-                    }
-                    .iosThemedScrollBackground()
-                default:
-                    Form {
-                        TextField(field.dataType == "NUMBER" ? L10n.t("숫자") : L10n.t("텍스트"), text: $textDraft)
-                            .keyboardType(field.dataType == "NUMBER" ? .decimalPad : .default)
-                        Button(L10n.t("저장")) {
-                            Task { await saveProject(pick, raw: textDraft) }
-                        }
-                        Button(L10n.t("필드 비우기"), role: .destructive) {
-                            Task { await saveProject(pick, raw: nil) }
-                        }
-                    }
-                    .iosThemedScrollBackground()
-                }
-            }
-            .iosCanvasBackground()
-            .navigationTitle(field.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .iosThemedNavigationBar()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("취소")) { projectPicker = nil }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-
-    private func optionList(_ pick: ProjectFieldPick, options: [OptionNode], selected: String?) -> some View {
-        List {
-            Button(L10n.t("미지정")) {
-                Task { await saveProject(pick, raw: nil) }
-            }
-            ForEach(options) { option in
-                Button {
-                    Task { await saveProject(pick, raw: option.id) }
+    private func projectFieldRow(_ link: IssueProjectLink, field: PField) -> some View {
+        let display = link.item.displayValue(for: field)
+        let filled = !(display?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        let value = filled ? (display ?? L10n.t("미지정")) : L10n.t("미지정")
+        let editable = store.issueProjectFieldTarget(link.project, link.item, field) != nil && !desk.saving
+        if field.dataType == "SINGLE_SELECT" || field.dataType == "ITERATION" {
+            if editable {
+                Menu {
+                    projectOptionMenu(link, field: field)
                 } label: {
-                    HStack {
-                        Text(option.name).foregroundStyle(IOSTheme.fg)
-                        Spacer()
-                        if selected == option.id {
-                            Image(systemName: "checkmark").foregroundStyle(IOSTheme.interactive)
-                        }
-                    }
+                    propertyRow(label: field.name, value: value, filled: filled, showsChevron: true)
+                }
+            } else {
+                propertyRow(label: field.name, value: value, filled: filled, showsChevron: false)
+            }
+        } else {
+            Button {
+                projectPicker = ProjectFieldPick(link: link, field: field)
+                textDraft = link.item.storedValue(for: field) ?? ""
+                if field.dataType == "DATE", let raw = link.item.dates[field.id], let day = Fmt.day(raw) {
+                    dateDraft = day
+                } else {
+                    dateDraft = Date()
+                }
+            } label: {
+                propertyRow(label: field.name, value: value, filled: filled, showsChevron: editable)
+            }
+            .buttonStyle(.plain)
+            .disabled(!editable)
+        }
+    }
+
+    @ViewBuilder
+    private func projectOptionMenu(_ link: IssueProjectLink, field: PField) -> some View {
+        let options = field.dataType == "ITERATION" ? field.iterations : field.options
+        let selected = field.dataType == "ITERATION" ? link.item.iterationIDs[field.id] : link.item.single[field.id]
+        Button(L10n.t("미지정")) {
+            Task { await saveProject(link, field: field, raw: nil) }
+        }
+        ForEach(options) { option in
+            Button {
+                Task { await saveProject(link, field: field, raw: option.id) }
+            } label: {
+                if selected == option.id {
+                    Label(option.name, systemImage: "checkmark")
+                } else {
+                    Text(option.name)
                 }
             }
         }
-        .iosThemedScrollBackground()
     }
 
-    private func saveProject(_ pick: ProjectFieldPick, raw: String?) async {
-        guard let project = store.displayedProject(pick.link.project.id),
-              let item = project.items.first(where: { $0.id == pick.link.item.id }),
-              let card = store.issueProjectFieldTarget(project, item, pick.field)
-        else {
-            projectPicker = nil
-            return
+    private func propertyRow(label: String, value: String, filled: Bool, showsChevron: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(label)
+                    .font(IOSFont.callout)
+                    .foregroundStyle(IOSTheme.fgMuted)
+                    .lineLimit(1)
+                Text(":")
+                    .font(IOSFont.callout)
+                    .foregroundStyle(IOSTheme.fgMuted)
+                Text(value)
+                    .font(IOSFont.callout)
+                    .foregroundStyle(filled ? IOSTheme.fg : IOSTheme.fgSubtle)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                if showsChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(IOSTheme.fgSubtle)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            Rectangle()
+                .fill(IOSTheme.divider)
+                .frame(height: 1)
+                .padding(.leading, 16)
         }
-        if pick.field.dataType == "NUMBER", let raw, ProjectFieldWrite.parse(field: pick.field, raw: raw) == nil {
-            fieldProblem = L10n.t("숫자를 입력해 주세요.")
-            return
-        }
-        fieldProblem = nil
+        .contentShape(Rectangle())
+    }
+
+    private func saveProject(_ link: IssueProjectLink, field: PField, raw: String?) async {
+        guard let project = store.displayedProject(link.project.id),
+              let item = project.items.first(where: { $0.id == link.item.id }),
+              let card = store.issueProjectFieldTarget(project, item, field)
+        else { return }
         await store.changeIssueProjectField(card, raw: raw)
-        projectPicker = nil
     }
 }
 
@@ -293,6 +442,79 @@ private struct ProjectFieldPick: Identifiable {
     var id: String { link.id + "/" + field.id }
     let link: IssueProjectLink
     let field: PField
+}
+
+private struct ProjectFieldEditorSheet: View {
+    @Environment(AppStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let pick: ProjectFieldPick
+    @Binding var textDraft: String
+    @Binding var dateDraft: Date
+    @State private var problem: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if pick.field.dataType == "DATE" {
+                    DatePicker(pick.field.name, selection: $dateDraft, displayedComponents: .date)
+                    Button(L10n.t("저장")) {
+                        Task { await save(raw: Fmt.dayString(dateDraft)) }
+                    }
+                    Button(L10n.t("필드 비우기"), role: .destructive) {
+                        Task { await save(raw: nil) }
+                    }
+                } else {
+                    TextField(pick.field.dataType == "NUMBER" ? L10n.t("숫자") : L10n.t("텍스트"), text: $textDraft)
+                        .keyboardType(pick.field.dataType == "NUMBER" ? .decimalPad : .default)
+                    Button(L10n.t("저장")) {
+                        Task { await save(raw: textDraft) }
+                    }
+                    Button(L10n.t("필드 비우기"), role: .destructive) {
+                        Task { await save(raw: nil) }
+                    }
+                }
+                if let problem {
+                    Text(problem).font(IOSFont.caption).foregroundStyle(IOSTheme.danger)
+                }
+            }
+            .iosThemedScrollBackground()
+            .navigationTitle(pick.field.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .iosThemedNavigationBar()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.t("취소")) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func save(raw: String?) async {
+        guard let project = store.displayedProject(pick.link.project.id),
+              let item = project.items.first(where: { $0.id == pick.link.item.id }),
+              let card = store.issueProjectFieldTarget(project, item, pick.field)
+        else {
+            dismiss()
+            return
+        }
+        if let raw, ProjectFieldWrite.parse(field: pick.field, raw: raw) == nil {
+            if pick.field.dataType == "NUMBER" {
+                problem = L10n.t("숫자를 입력해 주세요.")
+            } else {
+                problem = L10n.t("텍스트를 입력해 주세요.")
+            }
+            return
+        }
+        problem = nil
+        await store.changeIssueProjectField(card, raw: raw)
+        if let error = store.statusErrors[pick.link.project.id] {
+            problem = error
+            return
+        }
+        dismiss()
+    }
 }
 
 struct IssueFieldPickerSheet: View {

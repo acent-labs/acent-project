@@ -75,71 +75,47 @@ struct LabelChip: View {
         Text(label.name)
             .font(IOSFont.caption.weight(.semibold))
             .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .frame(height: 28)
             .foregroundStyle(color)
             .background(color.opacity(0.16), in: Capsule())
     }
 }
 
-struct MetadataChip: View {
-    let title: String
-    var value: String
+struct InlineMetaChip: View {
+    var icon: String? = nil
+    var showsDot = false
+    let value: String
     var tint: Color = IOSTheme.fg
-    var editable = false
+    var fill: Color = IOSTheme.bgGrayTint
+    var bordered = false
+    var showsChevron = true
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(title)
-                .foregroundStyle(IOSTheme.fgMuted)
+            if showsDot {
+                Circle().fill(tint).frame(width: 7, height: 7)
+            } else if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+            }
             Text(value)
-                .foregroundStyle(tint)
                 .lineLimit(1)
-            if editable {
+            if showsChevron {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(IOSTheme.fgMuted)
+                    .opacity(0.72)
             }
         }
-        .font(IOSFont.caption)
+        .font(IOSFont.caption.weight(.semibold))
+        .foregroundStyle(tint)
         .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(IOSTheme.bgGrayTint, in: Capsule())
-    }
-}
-
-struct MetadataGridCell: View {
-    let title: String
-    var value: String
-    var tint: Color = IOSTheme.fg
-    var editable = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(IOSFont.caption)
-                .foregroundStyle(IOSTheme.fgMuted)
-                .lineLimit(1)
-            HStack(spacing: 4) {
-                Text(value)
-                    .font(IOSFont.callout)
-                    .foregroundStyle(tint)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                if editable {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(IOSTheme.fgMuted)
-                }
+        .frame(height: 28)
+        .background(fill, in: Capsule())
+        .overlay {
+            if bordered {
+                Capsule().strokeBorder(IOSTheme.divider, lineWidth: 1)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-        .background(IOSTheme.bgGrayTint, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(IOSTheme.border.opacity(0.7))
-        )
     }
 }
 

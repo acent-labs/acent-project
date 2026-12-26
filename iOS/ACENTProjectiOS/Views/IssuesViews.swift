@@ -164,6 +164,10 @@ struct IssueDetailView: View {
                 Text(issue.title).font(IOSFont.title).foregroundStyle(IOSTheme.fg)
                 Text(issue.repo).font(IOSFont.caption).foregroundStyle(IOSTheme.fgMuted)
                 IssueMetadataEditor(desk: desk, issue: issue, projectID: projectID)
+                Rectangle()
+                    .fill(IOSTheme.divider)
+                    .frame(height: 1)
+                    .padding(.top, 2)
             }
             Section(L10n.t("본문")) {
                 MarkdownBody(text: issue.body ?? "", repository: issue.repo)

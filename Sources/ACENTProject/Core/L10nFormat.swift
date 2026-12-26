@@ -100,6 +100,10 @@ package extension L10n {
         return t("속성 더보기")
     }
 
+    package static func propertiesChip(filled: Int) -> String {
+        filled > 0 ? pick("속성 \(filled)", "Properties \(filled)") : t("속성")
+    }
+
     package static func linkedPulls(_ count: Int) -> String {
         pick("연결된 PR \(count)", count == 1 ? "1 linked pull request" : "\(count) linked pull requests")
     }

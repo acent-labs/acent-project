@@ -45,15 +45,19 @@ package enum IssueDetailMetadata {
         project.fields.filter { editableProjectTypes.contains($0.dataType) }
     }
 
+    /// 상세 상단 Status 칩. 이름이 Status/상태인 필드만 쓰고, 다른 SingleSelect로 대체하지 않는다.
     package static func statusField(in project: Project) -> PField? {
-        project.explicitStatus ?? project.statusField
+        project.explicitStatus
     }
 
+    /// 상세 상단 Priority 칩. Status와 같은 필드면 돌려주지 않는다.
     package static func priorityField(in project: Project) -> PField? {
-        project.priorityField
+        guard let priority = project.priorityField else { return nil }
+        if priority.id == statusField(in: project)?.id { return nil }
+        return priority
     }
 
-    /// Status와 Priority는 상세 상단 그리드에 두고, 나머지 편집 필드는 접는다.
+    /// Status와 Priority는 상세 상단 칩에 두고, 나머지 편집 필드는 Half-Sheet에 둔다.
     package static func isCoreProjectField(_ field: PField, in project: Project) -> Bool {
         field.id == statusField(in: project)?.id || field.id == priorityField(in: project)?.id
     }
@@ -73,7 +77,7 @@ package enum IssueDetailMetadata {
         return !value.isEmpty
     }
 
-    /// 접힌 추가 속성 중 값이 있는 개수. 마일스톤과 Status·Priority 이외 프로젝트 필드를 센다.
+    /// Half-Sheet 추가 속성 중 값이 있는 개수. 마일스톤과 Status·Priority 이외 프로젝트 필드를 센다.
     package static func filledSecondaryCount(issue: DeskIssue, links: [IssueProjectLink]) -> Int {
         var count = issue.milestone == nil ? 0 : 1
         for link in links {
