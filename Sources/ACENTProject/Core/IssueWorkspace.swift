@@ -198,7 +198,7 @@ package final class IssueWorkspace {
         if loaded, loadedRepo == filter.repo, loadedState == filter.state, loadedOrganization == organization {
             return
         }
-        if !rows.isEmpty, loadedRepo == filter.repo, loadedState == filter.state {
+        if !rows.isEmpty, loadedRepo == filter.repo, loadedState == filter.state, loadedOrganization == organization {
             loaded = true
             return
         }

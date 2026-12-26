@@ -1912,7 +1912,7 @@ package final class AppStore {
                 viewerCanUpdate: true, viewerCanAssign: true, viewerCanLabel: true,
                 viewerCanSetMilestone: true, viewerCanClose: true, viewerCanReopen: true
             )
-        }, more: false, filter: IssueFilter(state: .all))
+        }, more: true, filter: IssueFilter(state: .all))
         issues = desk
         section = .project(project.id)
         hydratedFromCache = true

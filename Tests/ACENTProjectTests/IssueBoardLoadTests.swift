@@ -99,6 +99,27 @@ final class IssueBoardLoadTests: XCTestCase {
         XCTAssertEqual(pages, [])
     }
 
+    func testCachedRowsReloadWhenOrganizationChanges() async throws {
+        let server = BoardPageServer()
+        let desk = IssueWorkspace(client: server.client, login: "tester")
+        desk.filter.state = .all
+        desk.organization = "other"
+        let cached = try JSONDecoder().decode(DeskIssue.self, from: JSONSerialization.data(withJSONObject: [
+            "id": "cached", "repository": ["nameWithOwner": "demo/A", "id": "repo-A", "isArchived": false],
+            "number": 9, "title": "Cached", "body": "", "url": "https://github.com/demo/A/issues/9",
+            "state": "OPEN", "author": ["login": "tester"], "updatedAt": "2026-12-26T00:00:00Z",
+            "labels": ["nodes": []], "assignees": ["nodes": []], "comments": ["totalCount": 0],
+            "locked": false, "viewerCanUpdate": true, "viewerCanAssign": true, "viewerCanLabel": true,
+            "viewerCanSetMilestone": true, "viewerCanClose": true, "viewerCanReopen": true
+        ] as [String: Any]))
+        desk.restoreCachedList(rows: [cached], more: true, filter: desk.filter)
+        desk.organization = "demo"
+        await desk.loadBoardIfNeeded()
+        XCTAssertEqual(desk.rows.map(\.id), ["A", "B"])
+        let pages = await server.listPages
+        XCTAssertEqual(pages, [1])
+    }
+
     func testConcurrentLoadMoreDoesNotStartASecondRequest() async throws {
         let server = BoardPageServer()
         let desk = IssueWorkspace(client: server.client, login: "tester")

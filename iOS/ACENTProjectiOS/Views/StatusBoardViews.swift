@@ -151,7 +151,6 @@ struct StatusKanbanBoard: View {
                         .buttonStyle(.plain)
                         .disabled(loadingMore)
                         .padding(.vertical, 8)
-                        .onAppear { onLoadMore?() }
                     }
                 }
             }
