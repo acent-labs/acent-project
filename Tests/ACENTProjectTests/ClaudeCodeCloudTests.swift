@@ -30,9 +30,11 @@ final class ClaudeCodeCloudTests: XCTestCase {
         let webPrompt = try XCTUnwrap(webItems["prompt"])
         XCTAssertTrue(webPrompt.contains("acent-labs/acent-project#177"))
         XCTAssertTrue(webPrompt.contains("Closes acent-labs/acent-project#177"))
-        XCTAssertTrue(webPrompt.contains("초안 Pull Request"))
+        XCTAssertTrue(webPrompt.contains("acent-claude-req-177"))
+        XCTAssertTrue(webPrompt.contains("gh api repos/acent-labs/acent-project/pulls"))
         XCTAssertTrue(webPrompt.contains("ACENT-CLAUDE-REQUEST: req-177"))
         XCTAssertTrue(webPrompt.contains("병합하지 마세요"))
+        XCTAssertFalse(webPrompt.contains("초안을 해제"))
         XCTAssertFalse(web.absoluteString.contains("+"))
 
         let mobile = try XCTUnwrap(ClaudeCodeCloud.sessionURL(
@@ -91,12 +93,14 @@ final class ClaudeCodeCloudTests: XCTestCase {
         XCTAssertTrue(prompt.contains(issueURL.absoluteString))
         XCTAssertTrue(prompt.contains("Closes acent-labs/acent-project#177"))
         XCTAssertTrue(prompt.contains("ACENT-CLAUDE-REQUEST: req-177"))
-        XCTAssertTrue(prompt.contains("초안을 해제해 일반 PR로 바꾸세요"))
+        XCTAssertTrue(prompt.contains("acent-claude-req-177"))
+        XCTAssertTrue(prompt.contains("gh api repos/acent-labs/acent-project/pulls"))
+        XCTAssertTrue(prompt.contains("초안이 아닌 일반 Pull Request"))
         XCTAssertTrue(prompt.contains("병합하지 마세요"))
         XCTAssertFalse(prompt.contains(body))
     }
 
-    func testEnglishPromptAsksForADraftPullRequestWithoutMerging() {
+    func testEnglishPromptAsksForABranchThenARegularPullRequestWithoutMerging() {
         LanguageStore.shared.pin(.english)
         let prompt = ClaudeCodeCloud.prompt(
             repository: "acent-labs/acent-project",
@@ -109,10 +113,13 @@ final class ClaudeCodeCloudTests: XCTestCase {
         )
         XCTAssertTrue(prompt.contains("Implement GitHub issue acent-labs/acent-project#177."))
         XCTAssertTrue(prompt.contains("Closes acent-labs/acent-project#177"))
-        XCTAssertTrue(prompt.contains("draft pull request"))
+        XCTAssertTrue(prompt.contains("acent-claude-req-177"))
+        XCTAssertTrue(prompt.contains("gh api repos/acent-labs/acent-project/pulls"))
+        XCTAssertTrue(prompt.contains("regular non-draft pull request"))
         XCTAssertTrue(prompt.contains("ACENT-CLAUDE-REQUEST: req-177"))
         XCTAssertTrue(prompt.contains("Do not merge."))
         XCTAssertFalse(prompt.contains("병합"))
+        XCTAssertFalse(prompt.contains("ready for review"))
     }
 
     func testCatalogHasClaudeImplementationStrings() {

@@ -1856,10 +1856,9 @@ package final class AppStore {
         guard ClaudeImplementation.shouldRefresh(request, force: force) else { return }
         guard let client else { return }
         do {
-            let pulls = try await client.claudeImplementationPulls(for: request)
+            let snapshot = try await client.claudeImplementationSnapshot(for: request)
             guard var current = claudeImplementations[issue.id], current.id == request.id else { return }
-            let matched = ClaudeImplementation.match(request: current, pulls: pulls)
-            current = ClaudeImplementation.applying(matched, to: current)
+            current = ClaudeImplementation.applying(snapshot, to: current)
             claudeImplementations[issue.id] = current
             persistClaudeImplementations()
             claudeImplementationRevision += 1
@@ -2016,12 +2015,9 @@ package final class AppStore {
             startedAt: Date(timeIntervalSince1970: 1_798_300_000))
         switch raw {
         case "inProgress":
-            request.pullNumber = 180
-            request.pullID = "preview-pr-180"
-            request.pullTitle = "Claude 구현 초안"
-            request.pullURL = URL(string: "https://github.com/acent-labs/acent-project/pull/180")
-            request.pullState = "OPEN"
-            request.pullIsDraft = true
+            request.branchName = request.expectedBranch
+            request.branchURL = ClaudeImplementation.branchURL(
+                repository: request.repository, branch: request.expectedBranch)
         case "implemented":
             request.pullNumber = 180
             request.pullID = "preview-pr-180"

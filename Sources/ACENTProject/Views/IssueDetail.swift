@@ -474,6 +474,9 @@ private struct ClaudeImplementationStatusRow: View {
                     if request.pullNumber != nil {
                         Button(L10n.t("해당 PR 열기")) { openPull(request) }
                             .buttonStyle(ACENTLinkButtonStyle())
+                    } else if request.branchURL != nil {
+                        Button(L10n.t("해당 브랜치 열기")) { store.open(request.branchURL) }
+                            .buttonStyle(ACENTLinkButtonStyle())
                     }
                 }
                 Text(request.status.detail)
@@ -482,6 +485,8 @@ private struct ClaudeImplementationStatusRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let reference = request.pullReference {
                     Text(reference).font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                } else if let branch = request.branchName {
+                    Text(branch).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                 }
             }
             .accessibilityElement(children: .combine)

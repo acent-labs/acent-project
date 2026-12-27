@@ -321,6 +321,13 @@ private struct ClaudeImplementationStatusBlock: View {
                     if let reference = request.pullReference {
                         Text(reference).font(IOSFont.caption).foregroundStyle(IOSTheme.fgMuted)
                     }
+                } else if let branchURL = request.branchURL {
+                    Button(L10n.t("해당 브랜치 열기")) { store.open(branchURL) }
+                        .font(IOSFont.callout.weight(.semibold))
+                        .foregroundStyle(IOSTheme.interactive)
+                    if let branch = request.branchName {
+                        Text(branch).font(IOSFont.caption).foregroundStyle(IOSTheme.fgMuted)
+                    }
                 }
             }
             .padding(.top, 4)

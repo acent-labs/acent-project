@@ -93,18 +93,15 @@ package enum ClaudeCodeCloud {
     package static func trackingInstructions(repository: String, number: Int, requestID: String) -> [String] {
         let reference = "\(repository)#\(number)"
         let marker = ClaudeImplementation.marker(for: requestID)
+        let branch = ClaudeImplementation.branchName(for: requestID)
         return [
             L10n.pick(
-                "작업을 시작하자마자 브랜치를 만들고 커밋을 푸시한 뒤, 이 이슈와 연결된 초안 Pull Request를 열어 주세요.",
-                "As soon as you start, create a branch, push a commit, and open a draft pull request linked to this issue."
+                "작업을 시작하자마자 \(branch) 브랜치를 만들고, 커밋 메시지에 \(marker) 를 넣은 뒤 바로 푸시하세요. 이 단계에서는 PR을 열지 마세요.",
+                "As soon as you start, create branch \(branch), put \(marker) in the commit message, and push immediately. Do not open a pull request yet."
             ),
             L10n.pick(
-                "초안 PR 본문에 Closes \(reference) 와 \(marker) 를 넣으세요.",
-                "Put Closes \(reference) and \(marker) in the draft pull request body."
-            ),
-            L10n.pick(
-                "구현하는 동안 PR은 초안으로 유지하세요. 구현을 마치면 초안을 해제해 일반 PR로 바꾸세요. 병합하지 마세요.",
-                "Keep the pull request as a draft while you work. When implementation is finished, mark the draft ready for review. Do not merge."
+                "구현을 마치면 gh pr 대신 gh api repos/\(repository)/pulls 로 초안이 아닌 일반 Pull Request를 여세요. head는 \(branch), PR 본문에는 Closes \(reference) 와 \(marker) 를 넣으세요. 병합하지 마세요.",
+                "When implementation is finished, open a regular non-draft pull request with gh api repos/\(repository)/pulls, not gh pr. Use head \(branch) and put Closes \(reference) and \(marker) in the body. Do not merge."
             )
         ]
     }
