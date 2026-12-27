@@ -169,77 +169,85 @@ final class ClaudeGitAuthTests: XCTestCase {
 #if os(macOS)
 private final class HeaderProbeServer: @unchecked Sendable {
     let port: Int
-    private let process: Process
-    private let logURL: URL
+    private let listener: Int32
+    private let condition = NSCondition()
+    private var authorization: String?
 
-    private init(port: Int, process: Process, logURL: URL) {
+    private init(listener: Int32, port: Int) {
+        self.listener = listener
         self.port = port
-        self.process = process
-        self.logURL = logURL
     }
 
     static func start() throws -> HeaderProbeServer {
-        let logURL = FileManager.default.temporaryDirectory.appendingPathComponent("git-auth-\(UUID().uuidString).log")
-        let portURL = FileManager.default.temporaryDirectory.appendingPathComponent("git-auth-\(UUID().uuidString).port")
-        FileManager.default.createFile(atPath: logURL.path, contents: Data())
-        let script = """
-        import http.server, socketserver, sys
-        log_path, port_path = sys.argv[1], sys.argv[2]
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                auth = self.headers.get("Authorization", "")
-                with open(log_path, "a", encoding="utf-8") as handle:
-                    handle.write(auth + "\\n")
-                self.send_response(401)
-                self.send_header("WWW-Authenticate", "Basic realm=\\"git\\"")
-                self.end_headers()
-            def log_message(self, format, *args):
-                return
-        socketserver.TCPServer.allow_reuse_address = True
-        with socketserver.TCPServer(("127.0.0.1", 0), Handler) as httpd:
-            with open(port_path, "w", encoding="utf-8") as handle:
-                handle.write(str(httpd.server_address[1]))
-            httpd.serve_forever()
-        """
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = ["-c", script, logURL.path, portURL.path]
-        process.standardOutput = Pipe()
-        process.standardError = Pipe()
-        try process.run()
-
-        let deadline = Date().addingTimeInterval(3)
-        var port: Int?
-        while Date() < deadline {
-            if let text = try? String(contentsOf: portURL, encoding: .utf8), let value = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                port = value
-                break
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        var address = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        address.sin_len = UInt8(length)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let listening = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(listener, $0, length) == 0
+                    && listen(listener, 8) == 0
+                    && getsockname(listener, $0, &length) == 0
             }
-            Thread.sleep(forTimeInterval: 0.05)
         }
-        try? FileManager.default.removeItem(at: portURL)
-        guard let port else {
-            process.terminate()
-            throw NSError(domain: "ClaudeGitAuthTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "probe server did not start"])
+        guard listening else {
+            let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+            close(listener)
+            throw POSIXError(code)
         }
-        return HeaderProbeServer(port: port, process: process, logURL: logURL)
+        let server = HeaderProbeServer(listener: listener, port: Int(UInt16(bigEndian: address.sin_port)))
+        Thread.detachNewThread { server.serve() }
+        return server
     }
 
     func waitForAuthorization(timeout: TimeInterval) -> String? {
         let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if let text = try? String(contentsOf: logURL, encoding: .utf8) {
-                let line = text.split(separator: "\n").map(String.init).first { !$0.isEmpty }
-                if let line { return line }
-            }
-            Thread.sleep(forTimeInterval: 0.05)
-        }
-        return nil
+        condition.lock()
+        defer { condition.unlock() }
+        while authorization == nil, condition.wait(until: deadline) {}
+        return authorization
     }
 
     func stop() {
-        if process.isRunning { process.terminate() }
-        try? FileManager.default.removeItem(at: logURL)
+        shutdown(listener, SHUT_RDWR)
+        close(listener)
+    }
+
+    private func serve() {
+        while true {
+            let connection = accept(listener, nil, nil)
+            guard connection >= 0 else { return }
+            var enabled: Int32 = 1
+            setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout<Int32>.size))
+            record(readRequest(connection))
+            let response = Array("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"git\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+            _ = write(connection, response, response.count)
+            close(connection)
+        }
+    }
+
+    private func readRequest(_ connection: Int32) -> String {
+        var request = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while request.range(of: Data("\r\n\r\n".utf8)) == nil {
+            let count = read(connection, &buffer, buffer.count)
+            guard count > 0 else { break }
+            request.append(contentsOf: buffer.prefix(count))
+        }
+        return String(decoding: request, as: UTF8.self)
+    }
+
+    private func record(_ request: String) {
+        let header = "authorization:"
+        guard let line = request.components(separatedBy: "\r\n").first(where: { $0.lowercased().hasPrefix(header) }) else { return }
+        condition.lock()
+        if authorization == nil {
+            authorization = line.dropFirst(header.count).trimmingCharacters(in: .whitespaces)
+        }
+        condition.broadcast()
+        condition.unlock()
     }
 }
 #endif
