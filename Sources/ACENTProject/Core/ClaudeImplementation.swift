@@ -64,11 +64,17 @@ package struct ClaudeImplementationRequest: Codable, Equatable, Identifiable, Se
     package var pullState: String?
     package var pullIsDraft: Bool?
     package var lastCheckedAt: Date?
+    /// CLI가 돌려준 클라우드 세션. 없으면 이전 웹 요청이거나 아직 시작 전이다.
+    package var sessionID: String?
+    package var sessionURL: URL?
+    /// 프로세스는 시작됐지만 세션 URL을 확인하지 못했다. 자동으로 다시 시작하지 않는다.
+    package var launchUnconfirmed: Bool?
 
     package init(id: String = UUID().uuidString, login: String, issueID: String, repository: String,
                  issueNumber: Int, startedAt: Date = Date(), branchName: String? = nil, branchURL: URL? = nil,
                  pullNumber: Int? = nil, pullID: String? = nil, pullTitle: String? = nil, pullURL: URL? = nil,
-                 pullState: String? = nil, pullIsDraft: Bool? = nil, lastCheckedAt: Date? = nil) {
+                 pullState: String? = nil, pullIsDraft: Bool? = nil, lastCheckedAt: Date? = nil,
+                 sessionID: String? = nil, sessionURL: URL? = nil, launchUnconfirmed: Bool? = nil) {
         self.id = id
         self.login = login
         self.issueID = issueID
@@ -84,6 +90,9 @@ package struct ClaudeImplementationRequest: Codable, Equatable, Identifiable, Se
         self.pullState = pullState
         self.pullIsDraft = pullIsDraft
         self.lastCheckedAt = lastCheckedAt
+        self.sessionID = sessionID
+        self.sessionURL = sessionURL
+        self.launchUnconfirmed = launchUnconfirmed
     }
 
     package var marker: String { ClaudeImplementation.marker(for: id) }

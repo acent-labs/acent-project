@@ -125,6 +125,12 @@ package struct GitHubClient: Sendable {
         active.withLock { $0 = false }
     }
 
+    /// 저장소 클론처럼 GitHub API 밖에서 쓰는 현재 토큰. 호출한 쪽은 로그에 남기지 않는다.
+    package func accessToken() async throws -> String {
+        try checkConnection()
+        return try await bearer()
+    }
+
     private func checkConnection() throws {
         try Task.checkCancellation()
         guard active.withLock({ $0 }) else { throw CancellationError() }

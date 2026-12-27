@@ -128,6 +128,7 @@ final class ClaudeCodeCloudTests: XCTestCase {
             L10n.english["Claude Code 클라우드를 열고 구현 프롬프트를 채웁니다. 내용을 확인한 뒤 Claude에서 보내세요."],
             "Opens Claude Code cloud with an implementation prompt. Review it, then send in Claude."
         )
+        XCTAssertEqual(L10n.english["세션 열기"], "Open session")
     }
 
     private func queryItems(_ url: URL) -> [String: String] {
