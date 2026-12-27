@@ -61,10 +61,13 @@ final class ClaudeCloudLaunchTests: XCTestCase {
 
     func testCloudArgumentsPassPromptWithoutShellAndOptionalRef() {
         let prompt = "Implement issue; rm -rf / && echo pwned"
-        XCTAssertEqual(ClaudeCloudLaunch.arguments(prompt: prompt, baseRef: nil), ["--cloud", prompt])
         XCTAssertEqual(
-            ClaudeCloudLaunch.arguments(prompt: prompt, baseRef: "main"),
-            ["--cloud", prompt, "--ref", "main"]
+            ClaudeCloudLaunch.arguments(prompt: prompt, baseRef: nil, forwardHomeSettings: false),
+            ["--cloud", prompt, "--forward-home-settings", "false"]
+        )
+        XCTAssertEqual(
+            ClaudeCloudLaunch.arguments(prompt: prompt, baseRef: "main", forwardHomeSettings: true),
+            ["--cloud", prompt, "--ref", "main", "--forward-home-settings", "true"]
         )
     }
 
@@ -88,6 +91,36 @@ final class ClaudeCloudLaunchTests: XCTestCase {
         )
     }
 
+    func testCursorMovesDoNotGlueOnboardingWords() {
+        let raw = "Welcome\u{001B}[9Gto\u{001B}[12GClaude\u{001B}[19GCode\r\nLet's\u{001B}[8Gget\u{001B}[12Gstarted."
+        XCTAssertTrue(ClaudeCloudOutput.looksLikeOnboarding(raw))
+        XCTAssertTrue(ClaudeCloudOutput.stripANSI(raw).contains("Welcome to Claude Code")
+                      || ClaudeCloudOutput.stripANSI(raw).contains("Let's get started"))
+    }
+
+    func testParsesOSC8SessionHyperlinkAndIgnoresOnboardingURL() {
+        let raw = "\u{001B}]8;;https://claude.ai/code/session_osc8\u{0007}Open\u{001B}]8;;\u{0007}"
+        XCTAssertEqual(
+            ClaudeCloudOutput.sessionURL(in: raw, hyperlinks: ["https://claude.ai/code/session_osc8"])?.absoluteString,
+            "https://claude.ai/code/session_osc8"
+        )
+        XCTAssertNil(ClaudeCloudOutput.acceptedSessionURL("https://claude.ai/code/onboarding?magic=env-setup"))
+    }
+
+    func testTrustSelectionUsesReconstructedSelectedLine() {
+        var screen = ClaudeTerminalScreen(rows: 8, cols: 80)
+        screen.feed(Data("Trust this repository?\r\n❯ No, continue without trusting the repository\r\n  Yes, I trust this repository and my home folder\r\n".utf8))
+        XCTAssertEqual(screen.selectedLine()?.contains("No, continue without trusting the repository"), true)
+        XCTAssertTrue(ClaudeCloudOutput.looksLikeTrustPrompt(screen.text()))
+    }
+
+    func testSettingsPromptIsDetectedWithoutTreatingItAsOnboarding() {
+        let text = "Without this, cloud sessions keep their own default settings\nYes, send my settings"
+        XCTAssertTrue(ClaudeCloudOutput.looksLikeSettingsPrompt(text))
+        XCTAssertFalse(ClaudeCloudOutput.looksLikeOnboarding(text))
+        XCTAssertEqual(ClaudeCloudOutput.classifyFailure(text, exitCode: nil), .needsSettingsChoice)
+    }
+
     func testManagedRepositoryStaysInsideAppCache() {
         let root = URL(fileURLWithPath: "/tmp/acent-cache")
         let directory = ClaudeManagedRepository.directory(
@@ -108,6 +141,8 @@ final class ClaudeCloudLaunchTests: XCTestCase {
         XCTAssertEqual(env.launcher.launches.count, 1)
         XCTAssertEqual(env.launcher.launches[0].executable, "/tmp/fake-claude")
         XCTAssertEqual(env.launcher.launches[0].arguments.first, "--cloud")
+        XCTAssertTrue(env.launcher.launches[0].arguments.contains("--forward-home-settings"))
+        XCTAssertTrue(env.launcher.launches[0].arguments.contains("false"))
         XCTAssertTrue(env.launcher.launches[0].arguments[1].contains("acent-labs/acent-project#182"))
         XCTAssertEqual(env.launcher.launches[0].directory, env.preparer.directory)
         XCTAssertEqual(env.preparer.prepares.first?.repository, "acent-labs/acent-project")
@@ -168,6 +203,41 @@ final class ClaudeCloudLaunchTests: XCTestCase {
         XCTAssertEqual(
             env.store.claudeLaunchError(for: env.issue),
             "저장소 acent-labs/acent-project 를 준비하지 못했습니다."
+        )
+        XCTAssertNil(env.store.claudeImplementation(for: env.issue))
+    }
+
+    func testDefiniteLaunchFailureDoesNotLeaveAwaitingStart() async throws {
+        let env = try makeStore()
+        env.launcher.result = .failed(.cli("Claude Code가 클라우드 세션을 시작하지 못했습니다."))
+        env.store.claudeCloudLauncher = env.launcher
+        env.store.claudeRepositoryPreparer = env.preparer
+        await env.store.startClaudeCloudImplementation(for: env.issue)
+        XCTAssertNil(env.store.claudeImplementation(for: env.issue))
+        XCTAssertEqual(env.store.claudeLaunchError(for: env.issue), "Claude Code가 클라우드 세션을 시작하지 못했습니다.")
+    }
+
+    func testUnconfirmedLaunchCanBeRetriedOnlyAfterExplicitRecovery() async throws {
+        let env = try makeStore()
+        env.launcher.result = .failed(.unconfirmed)
+        env.store.claudeCloudLauncher = env.launcher
+        env.store.claudeRepositoryPreparer = env.preparer
+        await env.store.startClaudeCloudImplementation(for: env.issue)
+        XCTAssertEqual(env.store.claudeImplementation(for: env.issue)?.launchUnconfirmed, true)
+        await env.store.startClaudeCloudImplementation(for: env.issue)
+        XCTAssertEqual(env.launcher.launches.count, 1)
+        env.launcher.result = .started(
+            ClaudeCloudLaunchSuccess(
+                sessionID: "session_retry",
+                sessionURL: URL(string: "https://claude.ai/code/session_retry"),
+                output: "ok"
+            )
+        )
+        await env.store.startClaudeCloudImplementation(for: env.issue, allowUnconfirmedRetry: true)
+        XCTAssertEqual(env.launcher.launches.count, 2)
+        XCTAssertEqual(
+            env.store.claudeImplementation(for: env.issue)?.sessionURL?.absoluteString,
+            "https://claude.ai/code/session_retry"
         )
     }
 

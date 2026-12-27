@@ -7,12 +7,14 @@ import Darwin
 package enum ClaudeCloudLaunch {
     package static let timeout: TimeInterval = 90
     package static let settleAfterURL: TimeInterval = 1.2
+    package static let unknownPromptGrace: TimeInterval = 4
 
-    package static func arguments(prompt: String, baseRef: String?) -> [String] {
+    package static func arguments(prompt: String, baseRef: String?, forwardHomeSettings: Bool) -> [String] {
         var args = ["--cloud", prompt]
         if let baseRef, !baseRef.isEmpty {
             args.append(contentsOf: ["--ref", baseRef])
         }
+        args.append(contentsOf: ["--forward-home-settings", forwardHomeSettings ? "true" : "false"])
         return args
     }
 }
@@ -31,6 +33,8 @@ package enum ClaudeCloudLaunchFailure: Equatable, Sendable {
     case missingCLI
     case notSignedIn
     case needsSetup
+    case needsSettingsChoice
+    case unknownPrompt(String)
     case repository(String)
     case cli(String)
     case unconfirmed
@@ -43,12 +47,23 @@ package enum ClaudeCloudLaunchFailure: Equatable, Sendable {
             return L10n.t("Claude Code에 로그인되어 있지 않습니다. 터미널에서 claude auth login 으로 로그인한 뒤 다시 시도하세요.")
         case .needsSetup:
             return L10n.t("Claude Code 첫 설정이 끝나지 않았습니다. 터미널에서 claude 를 한 번 실행해 설정을 마친 뒤 다시 시도하세요.")
+        case .needsSettingsChoice:
+            return L10n.t("클라우드 세션에 이 Mac의 Claude 설정을 보낼지 선택하세요.")
+        case .unknownPrompt(let detail):
+            return detail
         case .repository(let detail):
             return detail
         case .cli(let detail):
             return detail
         case .unconfirmed:
             return L10n.t("클라우드 세션이 시작됐는지 확인하지 못했습니다. 중복 실행을 막기 위해 자동으로 다시 시작하지 않습니다.")
+        }
+    }
+
+    package var isDefinitePreSessionFailure: Bool {
+        switch self {
+        case .unconfirmed: return false
+        default: return true
         }
     }
 }
@@ -114,33 +129,219 @@ package enum ClaudeCLILocator {
     }
 }
 
-package enum ClaudeCloudOutput {
-    package static func stripANSI(_ text: String) -> String {
-        let pattern = #"\u{001B}\[[0-9;?]*[ -/]*[@-~]|\u{001B}\][^\u{0007}]*\u{0007}|\u{001B}[@-Z\\-_]"#
-        return text.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
-            .replacingOccurrences(of: "\r", with: "\n")
+/// PTY 출력을 화면 글자로 되돌린다. 커서 이동을 지우기만 하면 단어가 붙는다.
+package struct ClaudeTerminalScreen: Sendable {
+    package var rows: Int
+    package var cols: Int
+    private var grid: [[Character]]
+    private var row = 0
+    private var col = 0
+    private var pending = Data()
+    package private(set) var hyperlinks: [String] = []
+
+    package init(rows: Int = 40, cols: Int = 240) {
+        self.rows = rows
+        self.cols = cols
+        self.grid = Array(repeating: Array(repeating: " ", count: cols), count: rows)
     }
 
-    package static func sessionURL(in raw: String) -> URL? {
-        let text = stripANSI(raw)
-        let patterns = [
-            #"https://claude\.ai/code/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+"#,
-            #"https://claude\.ai/code\?[^ \n]+"#
-        ]
-        for pattern in patterns {
-            if let range = text.range(of: pattern, options: .regularExpression) {
-                let value = String(text[range]).trimmingCharacters(in: CharacterSet(charactersIn: ".,);]>\"'"))
-                if let url = URL(string: value), url.host == "claude.ai" { return url }
+    package mutating func feed(_ data: Data) {
+        pending.append(data)
+        consume()
+    }
+
+    package func text() -> String {
+        grid.map { String($0).replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression) }
+            .joined(separator: "\n")
+    }
+
+    package func selectedLine() -> String? {
+        text().split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+            .first { $0.contains("❯") }
+    }
+
+    private mutating func consume() {
+        var index = pending.startIndex
+        while index < pending.endIndex {
+            let byte = pending[index]
+            if byte == 0x1B {
+                guard let next = pending.index(index, offsetBy: 1, limitedBy: pending.endIndex),
+                      next < pending.endIndex else { break }
+                let kind = pending[next]
+                if kind == 0x5B { // CSI
+                    guard let end = csiEnd(from: next) else { break }
+                    applyCSI(pending[pending.index(after: next)...end])
+                    index = pending.index(after: end)
+                    continue
+                }
+                if kind == 0x5D { // OSC
+                    guard let end = oscEnd(from: next) else { break }
+                    applyOSC(pending[pending.index(after: next)..<end])
+                    index = oscAdvance(end)
+                    continue
+                }
+                index = pending.index(after: next)
+                continue
+            }
+            if byte == 0x0D {
+                col = 0
+            } else if byte == 0x0A {
+                row = min(rows - 1, row + 1)
+            } else if byte == 0x08 {
+                col = max(0, col - 1)
+            } else if byte >= 0x20 {
+                let slice = pending[index...]
+                if let scalarEnd = utf8End(slice) {
+                    let chars = String(decoding: pending[index..<scalarEnd], as: UTF8.self)
+                    for ch in chars { put(ch) }
+                    index = scalarEnd
+                    continue
+                } else {
+                    break
+                }
+            }
+            index = pending.index(after: index)
+        }
+        pending.removeSubrange(pending.startIndex..<index)
+    }
+
+    private func csiEnd(from next: Data.Index) -> Data.Index? {
+        var i = pending.index(after: next)
+        while i < pending.endIndex {
+            let b = pending[i]
+            if (0x40...0x7E).contains(b) { return i }
+            i = pending.index(after: i)
+        }
+        return nil
+    }
+
+    private func oscEnd(from next: Data.Index) -> Data.Index? {
+        var i = pending.index(after: next)
+        while i < pending.endIndex {
+            if pending[i] == 0x07 { return i }
+            if pending[i] == 0x1B,
+               pending.index(after: i) < pending.endIndex,
+               pending[pending.index(after: i)] == 0x5C {
+                return i
+            }
+            i = pending.index(after: i)
+        }
+        return nil
+    }
+
+    private func oscAdvance(_ end: Data.Index) -> Data.Index {
+        if pending[end] == 0x07 { return pending.index(after: end) }
+        return pending.index(end, offsetBy: 2, limitedBy: pending.endIndex) ?? pending.endIndex
+    }
+
+    private func utf8End(_ slice: Data.SubSequence) -> Data.Index? {
+        guard let first = slice.first else { return slice.startIndex }
+        let length: Int
+        if first < 0x80 { length = 1 }
+        else if first & 0xE0 == 0xC0 { length = 2 }
+        else if first & 0xF0 == 0xE0 { length = 3 }
+        else if first & 0xF8 == 0xF0 { length = 4 }
+        else { return slice.index(after: slice.startIndex) }
+        guard slice.count >= length else { return nil }
+        return slice.index(slice.startIndex, offsetBy: length)
+    }
+
+    private mutating func applyCSI(_ body: Data.SubSequence) {
+        guard let last = body.last else { return }
+        let params = String(decoding: body.dropLast(), as: UTF8.self)
+            .split(separator: ";", omittingEmptySubsequences: false)
+            .map { Int($0) ?? 0 }
+        func n(_ i: Int, _ fallback: Int) -> Int {
+            guard i < params.count, params[i] != 0 else { return fallback }
+            return params[i]
+        }
+        switch last {
+        case 0x41: row = max(0, row - n(0, 1)) // A
+        case 0x42: row = min(rows - 1, row + n(0, 1)) // B
+        case 0x43: col = min(cols - 1, col + n(0, 1)) // C
+        case 0x44: col = max(0, col - n(0, 1)) // D
+        case 0x47: col = min(cols - 1, max(0, n(0, 1) - 1)) // G
+        case 0x48, 0x66: // H f
+            row = min(rows - 1, max(0, n(0, 1) - 1))
+            col = min(cols - 1, max(0, n(1, 1) - 1))
+        case 0x4A: // J
+            if n(0, 0) == 2 {
+                grid = Array(repeating: Array(repeating: " ", count: cols), count: rows)
+                row = 0
+                col = 0
+            }
+        case 0x4B: // K
+            if col < cols {
+                for c in col..<cols { grid[row][c] = " " }
+            }
+        default:
+            break
+        }
+    }
+
+    private mutating func applyOSC(_ body: Data.SubSequence) {
+        let text = String(decoding: body, as: UTF8.self)
+        if text.hasPrefix("8;") {
+            let parts = text.split(separator: ";", maxSplits: 2, omittingEmptySubsequences: false)
+            if parts.count == 3 {
+                let url = String(parts[2])
+                if !url.isEmpty { hyperlinks.append(url) }
             }
         }
-        if let id = sessionID(in: text) {
+    }
+
+    private mutating func put(_ ch: Character) {
+        guard row >= 0, row < rows, col >= 0, col < cols else { return }
+        grid[row][col] = ch
+        col += 1
+        if col >= cols {
+            col = 0
+            row = min(rows - 1, row + 1)
+        }
+    }
+}
+
+package enum ClaudeCloudOutput {
+    package static func stripANSI(_ text: String) -> String {
+        var screen = ClaudeTerminalScreen()
+        screen.feed(Data(text.utf8))
+        let rendered = screen.text()
+        if rendered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let pattern = #"\u{001B}\[[0-9;?]*[ -/]*[@-~]|\u{001B}\][^\u{0007}\u{001B}]*(?:\u{0007}|\u{001B}\\)|\u{001B}[@-Z\\-_]"#
+            return text.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+                .replacingOccurrences(of: "\r", with: "\n")
+        }
+        return rendered
+    }
+
+    package static func sessionURL(in raw: String, hyperlinks: [String] = []) -> URL? {
+        for link in hyperlinks {
+            if let url = acceptedSessionURL(link) { return url }
+        }
+        let text = stripANSI(raw) + "\n" + raw
+        let patterns = [
+            #"https://claude\.ai/code/(?:session_|cse_)[A-Za-z0-9]+[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*"#,
+            #"https://claude\.ai/code/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+"#
+        ]
+        for pattern in patterns {
+            let regex = try? NSRegularExpression(pattern: pattern)
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            let matches = regex?.matches(in: text, range: range) ?? []
+            for match in matches {
+                guard let swiftRange = Range(match.range, in: text) else { continue }
+                let value = String(text[swiftRange]).trimmingCharacters(in: CharacterSet(charactersIn: ".,);]>\"'"))
+                if let url = acceptedSessionURL(value) { return url }
+            }
+        }
+        if let id = sessionID(in: raw) {
             return URL(string: "https://claude.ai/code/\(id)")
         }
         return nil
     }
 
     package static func sessionID(in raw: String) -> String? {
-        let text = stripANSI(raw)
+        let text = stripANSI(raw) + "\n" + raw
         let patterns = [#"session_[A-Za-z0-9]+"#, #"cse_[A-Za-z0-9]+"#]
         for pattern in patterns {
             if let range = text.range(of: pattern, options: .regularExpression) {
@@ -148,6 +349,16 @@ package enum ClaudeCloudOutput {
             }
         }
         return nil
+    }
+
+    package static func acceptedSessionURL(_ value: String) -> URL? {
+        guard let url = URL(string: value), url.host == "claude.ai" else { return nil }
+        let path = url.path.lowercased()
+        if path.contains("/onboarding") || path.contains("/artifact") || path.contains("/routines") {
+            return nil
+        }
+        if path == "/code" || path == "/code/" { return nil }
+        return url
     }
 
     package static func looksLikeOnboarding(_ raw: String) -> Bool {
@@ -159,16 +370,39 @@ package enum ClaudeCloudOutput {
 
     package static func looksLikeTrustPrompt(_ raw: String) -> Bool {
         let text = stripANSI(raw)
-        return text.contains("Is this a directory you created or one you trust?")
+        return text.contains("Quick safety check")
+            || text.contains("Trust this folder?")
+            || text.contains("Trust this repository?")
+            || text.contains("Yes, I trust this repository")
             || text.contains("Yes, trust this repository")
-            || text.contains("Quick safety check")
-            || text.contains("Yes, I trust this folder")
+            || text.contains("No, continue without trusting the repository")
+    }
+
+    package static func looksLikeSettingsPrompt(_ raw: String) -> Bool {
+        let text = stripANSI(raw)
+        return text.contains("Yes, send my settings")
+            || text.contains("cloud sessions keep their own default settings")
+    }
+
+    package static func looksLikeInteractivePrompt(_ raw: String) -> Bool {
+        let text = stripANSI(raw)
+        return text.contains("❯")
+            && (text.contains("Enter") || text.contains("enter to") || text.contains("to navigate")
+                || text.contains("Yes,") || text.contains("No,"))
+    }
+
+    package static func looksLikeSessionCreate(_ raw: String) -> Bool {
+        let text = stripANSI(raw)
+        return text.contains("Creating cloud session")
+            || text.contains("Type your message while the session is set up")
+            || sessionURL(in: raw) != nil
     }
 
     package static func classifyFailure(_ raw: String, exitCode: Int32?) -> ClaudeCloudLaunchFailure {
         let text = stripANSI(raw)
         let lower = text.lowercased()
         if looksLikeOnboarding(text) { return .needsSetup }
+        if looksLikeSettingsPrompt(text) { return .needsSettingsChoice }
         if lower.contains("not logged in")
             || lower.contains("claude auth login")
             || lower.contains("cloud sessions need a claude.ai")
@@ -179,10 +413,15 @@ package enum ClaudeCloudOutput {
         if text.contains("interactive terminal") {
             return .cli(L10n.t("Claude Code 클라우드 세션을 시작하려면 터미널이 필요합니다. 앱이 CLI를 다시 실행하지 못했습니다."))
         }
+        if text.contains("Couldn't create cloud session") || text.contains("Unable to create cloud session") {
+            return .cli(L10n.t("Claude Code가 클라우드 세션을 시작하지 못했습니다."))
+        }
+        if looksLikeSessionCreate(raw) {
+            return .unconfirmed
+        }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
-            let snippet = String(trimmed.suffix(400))
-            return .cli(snippet)
+            return .cli(String(trimmed.suffix(400)))
         }
         if let exitCode, exitCode != 0 {
             return .cli(L10n.t("Claude Code가 클라우드 세션을 시작하지 못했습니다."))
@@ -399,10 +638,13 @@ enum ClaudePTYLauncher {
         close(slave)
 
         var collected = Data()
+        var screen = ClaudeTerminalScreen()
         var answeredTrust = false
-        let deadline = Date().addingTimeInterval(ClaudeCloudLaunch.timeout)
+        let startedAt = Date()
+        let deadline = startedAt.addingTimeInterval(ClaudeCloudLaunch.timeout)
         var foundURL: URL?
         var foundAt: Date?
+        var promptSeenAt: Date?
 
         while Date() < deadline {
             var fds = pollfd(fd: master, events: Int16(POLLIN), revents: 0)
@@ -411,65 +653,97 @@ enum ClaudePTYLauncher {
                 var buffer = [UInt8](repeating: 0, count: 4096)
                 let count = read(master, &buffer, buffer.count)
                 if count > 0 {
-                    collected.append(contentsOf: buffer.prefix(count))
+                    let chunk = Data(buffer.prefix(count))
+                    collected.append(chunk)
+                    screen.feed(chunk)
                 } else if count == 0 {
                     break
                 }
             }
-            let text = String(decoding: collected, as: UTF8.self)
-            if ClaudeCloudOutput.looksLikeOnboarding(text) {
-                process.terminate()
+            let raw = String(decoding: collected, as: UTF8.self)
+            let visible = screen.text()
+            if ClaudeCloudOutput.looksLikeOnboarding(visible) || ClaudeCloudOutput.looksLikeOnboarding(raw) {
+                stop(process)
                 return .failed(.needsSetup)
             }
-            if !answeredTrust, ClaudeCloudOutput.looksLikeTrustPrompt(text) {
-                answerTrustPrompt(master: master, output: text)
+            if ClaudeCloudOutput.looksLikeSettingsPrompt(visible) || ClaudeCloudOutput.looksLikeSettingsPrompt(raw) {
+                stop(process)
+                return .failed(.needsSettingsChoice)
+            }
+            if !answeredTrust, ClaudeCloudOutput.looksLikeTrustPrompt(visible) || ClaudeCloudOutput.looksLikeTrustPrompt(raw) {
+                answerTrustPrompt(master: master, screen: screen)
                 answeredTrust = true
             }
-            if foundURL == nil, let url = ClaudeCloudOutput.sessionURL(in: text) {
+            if foundURL == nil, let url = ClaudeCloudOutput.sessionURL(in: raw, hyperlinks: screen.hyperlinks)
+                ?? ClaudeCloudOutput.sessionURL(in: visible, hyperlinks: screen.hyperlinks) {
                 foundURL = url
                 foundAt = Date()
             }
             if let foundAt, Date().timeIntervalSince(foundAt) >= ClaudeCloudLaunch.settleAfterURL {
                 break
             }
+            let waitingPrompt = foundURL == nil
+                && !answeredTrust
+                && (ClaudeCloudOutput.looksLikeInteractivePrompt(visible) || ClaudeCloudOutput.looksLikeInteractivePrompt(raw))
+                && !ClaudeCloudOutput.looksLikeSessionCreate(visible)
+            if waitingPrompt {
+                if promptSeenAt == nil { promptSeenAt = Date() }
+                if let promptSeenAt, Date().timeIntervalSince(promptSeenAt) >= ClaudeCloudLaunch.unknownPromptGrace {
+                    stop(process)
+                    return .failed(.unknownPrompt(L10n.t("Claude Code가 앱에서 처리할 수 없는 확인을 요청했습니다. 터미널에서 claude 를 한 번 실행해 필요한 설정을 마친 뒤 다시 시도하세요.")))
+                }
+            } else {
+                promptSeenAt = nil
+            }
             if !process.isRunning { break }
         }
 
         let output = String(decoding: collected, as: UTF8.self)
-        if process.isRunning {
-            process.terminate()
-            process.waitUntilExit()
-        }
+        stop(process)
 
-        if let url = foundURL ?? ClaudeCloudOutput.sessionURL(in: output) {
+        if let url = foundURL
+            ?? ClaudeCloudOutput.sessionURL(in: output, hyperlinks: screen.hyperlinks)
+            ?? ClaudeCloudOutput.sessionURL(in: screen.text(), hyperlinks: screen.hyperlinks) {
             return .started(ClaudeCloudLaunchSuccess(
-                sessionID: ClaudeCloudOutput.sessionID(in: output),
+                sessionID: ClaudeCloudOutput.sessionID(in: output) ?? ClaudeCloudOutput.sessionID(in: screen.text()),
                 sessionURL: url,
-                output: ClaudeCloudOutput.stripANSI(output)
+                output: screen.text()
             ))
         }
-        if process.terminationStatus != 0 || !ClaudeCloudOutput.stripANSI(output).isEmpty {
-            let failure = ClaudeCloudOutput.classifyFailure(output, exitCode: process.terminationStatus)
-            if case .unconfirmed = failure, process.isRunning == false, collected.isEmpty {
-                return .failed(.unconfirmed)
+        if ClaudeCloudOutput.looksLikeSessionCreate(screen.text()) || ClaudeCloudOutput.looksLikeSessionCreate(output) {
+            return .failed(.unconfirmed)
+        }
+        if Date() >= deadline, process.terminationStatus == 0 || collected.isEmpty == false {
+            let failure = ClaudeCloudOutput.classifyFailure(screen.text().isEmpty ? output : screen.text(), exitCode: process.terminationStatus)
+            if case .cli = failure, ClaudeCloudOutput.looksLikeSessionCreate(output) == false, process.isRunning == false {
+                return .failed(failure)
             }
-            if case .unconfirmed = failure {
-                return .failed(.unconfirmed)
-            }
+            if case .unconfirmed = failure { return .failed(.unconfirmed) }
             return .failed(failure)
         }
-        return .failed(.unconfirmed)
+        return .failed(ClaudeCloudOutput.classifyFailure(screen.text().isEmpty ? output : screen.text(), exitCode: process.terminationStatus))
     }
 
-    /// 앱이 준비한 저장소이므로 신뢰 확인만 대신 고른다. 다른 대화는 건드리지 않는다.
-    private static func answerTrustPrompt(master: Int32, output: String) {
-        let text = ClaudeCloudOutput.stripANSI(output)
-        let highlightedYes = text.split(separator: "\n").contains { line in
-            let value = String(line)
-            return (value.contains("❯") || value.contains(">"))
-                && (value.contains("Yes, trust") || value.contains("Yes, I trust") || value.contains("Yes, proceed"))
+    private static func stop(_ process: Process) {
+        guard process.isRunning else { return }
+        process.terminate()
+        let deadline = Date().addingTimeInterval(2)
+        while process.isRunning && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
         }
-        if !highlightedYes {
+        if process.isRunning {
+            kill(process.processIdentifier, SIGKILL)
+        }
+        process.waitUntilExit()
+    }
+
+    /// 앱이 준비한 저장소이므로 신뢰 확인만 대신 고른다. 선택된 줄은 화면을 복원해 읽는다.
+    static func answerTrustPrompt(master: Int32, screen: ClaudeTerminalScreen) {
+        let selected = screen.selectedLine() ?? ""
+        let yesSelected = selected.contains("Yes, I trust")
+            || selected.contains("Yes, trust")
+            || selected.contains("Yes, proceed")
+        if !yesSelected {
             writeAll(master, Array("\u{001B}[B".utf8))
         }
         writeAll(master, [0x0D])

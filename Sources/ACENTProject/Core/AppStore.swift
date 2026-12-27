@@ -67,6 +67,10 @@ package final class AppStore {
     package private(set) var claudeLaunchingIssueIDs: Set<String> = []
     /// 이슈별 Claude 시작 오류. 다시 누르면 지운다.
     package private(set) var claudeLaunchErrors: [String: String] = [:]
+    /// 설정 전달 여부를 앱에서 고르게 할 이슈.
+    package private(set) var claudeSettingsChoiceIssueIDs: Set<String> = []
+    /// 확인되지 않은 시작을 사용자가 다시 시도할 수 있게 한 이슈.
+    package private(set) var claudeUnconfirmedIssueIDs: Set<String> = []
     @ObservationIgnored package var claudeCloudLauncher: any ClaudeCloudLaunching = LiveClaudeCloudLauncher()
     @ObservationIgnored package var claudeRepositoryPreparer: any ClaudeRepositoryPreparing = LiveClaudeRepositoryPreparer()
 
@@ -961,6 +965,8 @@ package final class AppStore {
         claudeImplementations = [:]
         claudeLaunchingIssueIDs = []
         claudeLaunchErrors = [:]
+        claudeSettingsChoiceIssueIDs = []
+        claudeUnconfirmedIssueIDs = []
         claudeImplementationRevision += 1
     }
 
@@ -1862,17 +1868,46 @@ package final class AppStore {
         claudeLaunchingIssueIDs.contains(issue.id)
     }
 
+    package func needsClaudeSettingsChoice(for issue: DeskIssue) -> Bool {
+        claudeSettingsChoiceIssueIDs.contains(issue.id)
+    }
+
+    package func canRetryUnconfirmedClaudeLaunch(for issue: DeskIssue) -> Bool {
+        claudeUnconfirmedIssueIDs.contains(issue.id) || claudeImplementations[issue.id]?.launchUnconfirmed == true
+    }
+
+    package func chooseClaudeHomeSettings(for issue: DeskIssue, send: Bool) {
+        claudeSettingsChoiceIssueIDs.remove(issue.id)
+        Task { await startClaudeCloudImplementation(for: issue, forwardHomeSettings: send, allowUnconfirmedRetry: true) }
+    }
+
+    package func retryUnconfirmedClaudeLaunch(for issue: DeskIssue) {
+        claudeUnconfirmedIssueIDs.remove(issue.id)
+        if var request = claudeImplementations[issue.id] {
+            request.launchUnconfirmed = false
+            claudeImplementations[issue.id] = request
+            persistClaudeImplementations()
+        }
+        Task { await startClaudeCloudImplementation(for: issue, allowUnconfirmedRetry: true) }
+    }
+
     /// 버튼 한 번으로 저장소를 준비하고 `claude --cloud`를 실행한다. 브라우저나 터미널은 열지 않는다.
-    package func startClaudeCloudImplementation(for issue: DeskIssue) async {
+    package func startClaudeCloudImplementation(
+        for issue: DeskIssue,
+        forwardHomeSettings: Bool = false,
+        allowUnconfirmedRetry: Bool = false
+    ) async {
         #if os(macOS)
         if claudeLaunchingIssueIDs.contains(issue.id) { return }
         if let existing = claudeImplementations[issue.id] {
-            if existing.launchUnconfirmed == true { return }
+            if existing.launchUnconfirmed == true, !allowUnconfirmedRetry { return }
             if existing.sessionURL != nil, !existing.status.isSettled { return }
             if existing.status == .inProgress || existing.status == .implemented { return }
         }
+        let previous = claudeImplementations[issue.id]
         claudeLaunchingIssueIDs.insert(issue.id)
         claudeLaunchErrors[issue.id] = nil
+        claudeSettingsChoiceIssueIDs.remove(issue.id)
         claudeImplementationRevision += 1
         defer {
             claudeLaunchingIssueIDs.remove(issue.id)
@@ -1892,7 +1927,8 @@ package final class AppStore {
             return
         }
 
-        let request = startClaudeImplementation(for: issue)
+        let request = ClaudeImplementationRequest(
+            login: login, issueID: issue.id, repository: issue.repo, issueNumber: issue.number)
         do {
             let token = try await client?.accessToken()
             var branch = repos?.first(where: { $0.nwo.caseInsensitiveCompare(issue.repo) == .orderedSame })?.branch
@@ -1916,29 +1952,52 @@ package final class AppStore {
                 requestID: request.id,
                 truncated: false
             )
-            let arguments = ClaudeCloudLaunch.arguments(prompt: prompt, baseRef: branch)
+            let arguments = ClaudeCloudLaunch.arguments(
+                prompt: prompt, baseRef: branch, forwardHomeSettings: forwardHomeSettings)
             let result = await claudeCloudLauncher.launch(
                 executable: executable, arguments: arguments, directory: directory)
-            guard var current = claudeImplementations[issue.id], current.id == request.id else { return }
             switch result {
             case .started(let success):
+                var current = request
                 current.sessionID = success.sessionID
                 current.sessionURL = success.sessionURL
                 current.launchUnconfirmed = false
                 claudeImplementations[issue.id] = current
                 persistClaudeImplementations()
+                claudeUnconfirmedIssueIDs.remove(issue.id)
             case .failed(let failure):
+                if case .needsSettingsChoice = failure {
+                    restoreClaudeRequest(previous, for: issue.id)
+                    claudeSettingsChoiceIssueIDs.insert(issue.id)
+                    claudeLaunchErrors[issue.id] = failure.message
+                    return
+                }
                 if case .unconfirmed = failure {
+                    var current = request
                     current.launchUnconfirmed = true
                     claudeImplementations[issue.id] = current
                     persistClaudeImplementations()
+                    claudeUnconfirmedIssueIDs.insert(issue.id)
+                    claudeLaunchErrors[issue.id] = failure.message
+                    return
                 }
+                restoreClaudeRequest(previous, for: issue.id)
                 claudeLaunchErrors[issue.id] = failure.message
             }
         } catch {
+            restoreClaudeRequest(previous, for: issue.id)
             claudeLaunchErrors[issue.id] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
         #endif
+    }
+
+    private func restoreClaudeRequest(_ previous: ClaudeImplementationRequest?, for issueID: String) {
+        if let previous {
+            claudeImplementations[issueID] = previous
+        } else {
+            claudeImplementations.removeValue(forKey: issueID)
+        }
+        persistClaudeImplementations()
     }
 
     @discardableResult

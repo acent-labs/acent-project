@@ -26,11 +26,7 @@ package enum ClaudeImplementationStatus: String, Codable, Equatable, Sendable {
     package var detail: String {
         switch self {
         case .awaitingStart:
-            #if os(iOS)
             return L10n.t("Claude에서 보내기를 눌렀는지는 앱이 알 수 없습니다. 요청 브랜치가 보이면 진행 중으로 바뀝니다.")
-            #else
-            return L10n.t("요청 브랜치가 보이면 진행 중으로 바뀝니다.")
-            #endif
         case .inProgress:
             return L10n.t("요청 브랜치가 푸시되었습니다. 구현이 끝나면 일반 PR이 열립니다.")
         case .implemented:

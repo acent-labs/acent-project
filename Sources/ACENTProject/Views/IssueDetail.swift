@@ -481,6 +481,24 @@ private struct ClaudeImplementationStatusRow: View {
                     .foregroundStyle(Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if store.needsClaudeSettingsChoice(for: issue) {
+                HStack(spacing: Space.sm) {
+                    Button(L10n.t("설정 보내지 않고 시작")) {
+                        store.chooseClaudeHomeSettings(for: issue, send: false)
+                    }
+                    .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
+                    Button(L10n.t("이 Mac 설정 보내기")) {
+                        store.chooseClaudeHomeSettings(for: issue, send: true)
+                    }
+                    .buttonStyle(ACENTButtonStyle(.ghost, size: .sm))
+                }
+            }
+            if store.canRetryUnconfirmedClaudeLaunch(for: issue) {
+                Button(L10n.t("세션이 시작되지 않았으면 다시 시도")) {
+                    store.retryUnconfirmedClaudeLaunch(for: issue)
+                }
+                .buttonStyle(ACENTLinkButtonStyle())
+            }
             if let request = store.claudeImplementation(for: issue) {
                 HStack(spacing: Space.sm) {
                     Text(L10n.t("Claude 구현")).font(fonts.caption).foregroundStyle(Theme.fgMuted)
