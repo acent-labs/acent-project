@@ -34,6 +34,7 @@ final class ClaudeCodeCloudTests: XCTestCase {
         XCTAssertTrue(webPrompt.contains("gh api repos/acent-labs/acent-project/pulls"))
         XCTAssertTrue(webPrompt.contains("ACENT-CLAUDE-REQUEST: req-177"))
         XCTAssertTrue(webPrompt.contains("병합하지 마세요"))
+        XCTAssertTrue(webPrompt.contains("처음에는 PR을 열지 마세요"))
         XCTAssertFalse(webPrompt.contains("초안을 해제"))
         XCTAssertFalse(web.absoluteString.contains("+"))
 
@@ -95,7 +96,7 @@ final class ClaudeCodeCloudTests: XCTestCase {
         XCTAssertTrue(prompt.contains("ACENT-CLAUDE-REQUEST: req-177"))
         XCTAssertTrue(prompt.contains("acent-claude-req-177"))
         XCTAssertTrue(prompt.contains("gh api repos/acent-labs/acent-project/pulls"))
-        XCTAssertTrue(prompt.contains("초안이 아닌 일반 Pull Request"))
+        XCTAssertTrue(prompt.contains("일반 Pull Request"))
         XCTAssertTrue(prompt.contains("병합하지 마세요"))
         XCTAssertFalse(prompt.contains(body))
     }
@@ -115,7 +116,7 @@ final class ClaudeCodeCloudTests: XCTestCase {
         XCTAssertTrue(prompt.contains("Closes acent-labs/acent-project#177"))
         XCTAssertTrue(prompt.contains("acent-claude-req-177"))
         XCTAssertTrue(prompt.contains("gh api repos/acent-labs/acent-project/pulls"))
-        XCTAssertTrue(prompt.contains("regular non-draft pull request"))
+        XCTAssertTrue(prompt.contains("regular pull request"))
         XCTAssertTrue(prompt.contains("ACENT-CLAUDE-REQUEST: req-177"))
         XCTAssertTrue(prompt.contains("Do not merge."))
         XCTAssertFalse(prompt.contains("병합"))
@@ -128,6 +129,11 @@ final class ClaudeCodeCloudTests: XCTestCase {
             L10n.english["Claude Code 클라우드를 열고 구현 프롬프트를 채웁니다. 내용을 확인한 뒤 Claude에서 보내세요."],
             "Opens Claude Code cloud with an implementation prompt. Review it, then send in Claude."
         )
+        XCTAssertEqual(
+            L10n.english["설치된 Claude Code로 이 이슈의 클라우드 구현을 시작합니다."],
+            "Starts cloud implementation of this issue with the installed Claude Code."
+        )
+        XCTAssertEqual(L10n.english["세션 열기"], "Open session")
     }
 
     private func queryItems(_ url: URL) -> [String: String] {

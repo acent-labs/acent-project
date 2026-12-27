@@ -96,12 +96,12 @@ package enum ClaudeCodeCloud {
         let branch = ClaudeImplementation.branchName(for: requestID)
         return [
             L10n.pick(
-                "작업을 시작하자마자 \(branch) 브랜치를 만들고, 커밋 메시지에 \(marker) 를 넣은 뒤 바로 푸시하세요. 이 단계에서는 PR을 열지 마세요.",
-                "As soon as you start, create branch \(branch), put \(marker) in the commit message, and push immediately. Do not open a pull request yet."
+                "작업을 시작하면 \(branch) 브랜치를 만들고, 커밋 메시지에 \(marker) 를 넣은 뒤 푸시해 주세요. 처음에는 PR을 열지 마세요.",
+                "When you start, create branch \(branch), put \(marker) in the commit message, and push. Do not open a pull request yet."
             ),
             L10n.pick(
-                "구현을 마치면 gh pr 대신 gh api repos/\(repository)/pulls 로 초안이 아닌 일반 Pull Request를 여세요. head는 \(branch), PR 본문에는 Closes \(reference) 와 \(marker) 를 넣으세요. 병합하지 마세요.",
-                "When implementation is finished, open a regular non-draft pull request with gh api repos/\(repository)/pulls, not gh pr. Use head \(branch) and put Closes \(reference) and \(marker) in the body. Do not merge."
+                "구현을 마치면 gh pr 대신 gh api repos/\(repository)/pulls 로 일반 Pull Request를 열어 주세요. head는 \(branch)이고, 본문에는 Closes \(reference) 와 \(marker) 를 넣어 주세요. 병합하지 마세요.",
+                "When implementation is finished, open a regular pull request with gh api repos/\(repository)/pulls, not gh pr. Use head \(branch) and put Closes \(reference) and \(marker) in the body. Do not merge."
             )
         ]
     }

@@ -26,7 +26,11 @@ package enum ClaudeImplementationStatus: String, Codable, Equatable, Sendable {
     package var detail: String {
         switch self {
         case .awaitingStart:
+            #if os(iOS)
             return L10n.t("Claude에서 보내기를 눌렀는지는 앱이 알 수 없습니다. 요청 브랜치가 보이면 진행 중으로 바뀝니다.")
+            #else
+            return L10n.t("요청 브랜치가 보이면 진행 중으로 바뀝니다.")
+            #endif
         case .inProgress:
             return L10n.t("요청 브랜치가 푸시되었습니다. 구현이 끝나면 일반 PR이 열립니다.")
         case .implemented:
@@ -64,11 +68,17 @@ package struct ClaudeImplementationRequest: Codable, Equatable, Identifiable, Se
     package var pullState: String?
     package var pullIsDraft: Bool?
     package var lastCheckedAt: Date?
+    /// CLI가 돌려준 클라우드 세션. 없으면 이전 웹 요청이거나 아직 시작 전이다.
+    package var sessionID: String?
+    package var sessionURL: URL?
+    /// 프로세스는 시작됐지만 세션 URL을 확인하지 못했다. 자동으로 다시 시작하지 않는다.
+    package var launchUnconfirmed: Bool?
 
     package init(id: String = UUID().uuidString, login: String, issueID: String, repository: String,
                  issueNumber: Int, startedAt: Date = Date(), branchName: String? = nil, branchURL: URL? = nil,
                  pullNumber: Int? = nil, pullID: String? = nil, pullTitle: String? = nil, pullURL: URL? = nil,
-                 pullState: String? = nil, pullIsDraft: Bool? = nil, lastCheckedAt: Date? = nil) {
+                 pullState: String? = nil, pullIsDraft: Bool? = nil, lastCheckedAt: Date? = nil,
+                 sessionID: String? = nil, sessionURL: URL? = nil, launchUnconfirmed: Bool? = nil) {
         self.id = id
         self.login = login
         self.issueID = issueID
@@ -84,6 +94,9 @@ package struct ClaudeImplementationRequest: Codable, Equatable, Identifiable, Se
         self.pullState = pullState
         self.pullIsDraft = pullIsDraft
         self.lastCheckedAt = lastCheckedAt
+        self.sessionID = sessionID
+        self.sessionURL = sessionURL
+        self.launchUnconfirmed = launchUnconfirmed
     }
 
     package var marker: String { ClaudeImplementation.marker(for: id) }

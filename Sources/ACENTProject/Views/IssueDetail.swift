@@ -176,8 +176,9 @@ struct IssueDetail: View {
                     store.openClaudeCode(for: row)
                 }
                 .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
-                .help(L10n.t("Claude Code 클라우드를 열고 구현 프롬프트를 채웁니다. 내용을 확인한 뒤 Claude에서 보내세요."))
-                .accessibilityHint(L10n.t("Claude Code 클라우드를 열고 구현 프롬프트를 채웁니다. 내용을 확인한 뒤 Claude에서 보내세요."))
+                .disabled(store.isLaunchingClaude(for: row))
+                .help(L10n.t("설치된 Claude Code로 이 이슈의 클라우드 구현을 시작합니다."))
+                .accessibilityHint(L10n.t("설치된 Claude Code로 이 이슈의 클라우드 구현을 시작합니다."))
                 if row.editable {
                     Button(L10n.t("편집")) {
                         desk.saveError = nil
@@ -465,12 +466,30 @@ private struct ClaudeImplementationStatusRow: View {
 
     var body: some View {
         let _ = store.claudeImplementationRevision
-        if let request = store.claudeImplementation(for: issue) {
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
+            if store.isLaunchingClaude(for: issue) {
+                HStack(spacing: Space.sm) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.t("Claude 클라우드 세션을 시작하는 중"))
+                        .font(fonts.caption)
+                        .foregroundStyle(Theme.fgMuted)
+                }
+            }
+            if let error = store.claudeLaunchError(for: issue) {
+                Text(error)
+                    .font(fonts.caption)
+                    .foregroundStyle(Theme.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let request = store.claudeImplementation(for: issue) {
                 HStack(spacing: Space.sm) {
                     Text(L10n.t("Claude 구현")).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                     Tag(text: request.status.label, tone: tone(request.status), dot: true)
                     Spacer()
+                    if let sessionURL = request.sessionURL {
+                        Button(L10n.t("세션 열기")) { store.open(sessionURL) }
+                            .buttonStyle(ACENTLinkButtonStyle())
+                    }
                     if request.pullNumber != nil {
                         Button(L10n.t("해당 PR 열기")) { openPull(request) }
                             .buttonStyle(ACENTLinkButtonStyle())
@@ -489,9 +508,9 @@ private struct ClaudeImplementationStatusRow: View {
                     Text(branch).font(fonts.caption).foregroundStyle(Theme.fgMuted)
                 }
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("\(L10n.t("Claude 구현")) \(request.status.label)")
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(L10n.t("Claude 구현")) \(store.claudeImplementation(for: issue)?.status.label ?? "")")
     }
 
     private func tone(_ status: ClaudeImplementationStatus) -> TagTone {

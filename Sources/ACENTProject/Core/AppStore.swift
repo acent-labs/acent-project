@@ -63,6 +63,12 @@ package final class AppStore {
     /// 계정별 Claude 구현 요청. 시작 시 GitHub를 부르지 않고 저장된 상태만 올린다.
     package private(set) var claudeImplementations: [String: ClaudeImplementationRequest] = [:]
     package private(set) var claudeImplementationRevision = 0
+    /// 이슈별로 Claude 클라우드 시작이 진행 중인지.
+    package private(set) var claudeLaunchingIssueIDs: Set<String> = []
+    /// 이슈별 Claude 시작 오류. 다시 누르면 지운다.
+    package private(set) var claudeLaunchErrors: [String: String] = [:]
+    @ObservationIgnored package var claudeCloudLauncher: any ClaudeCloudLaunching = LiveClaudeCloudLauncher()
+    @ObservationIgnored package var claudeRepositoryPreparer: any ClaudeRepositoryPreparing = LiveClaudeRepositoryPreparer()
 
     /// 보드·표·간트 카드. 이슈·PR은 상세를 바로 열고, 초안은 속성 시트를 연다.
     package func openProjectItem(_ ref: FollowRef) {
@@ -531,6 +537,9 @@ package final class AppStore {
         }
         reconnectAttempts = 0
         auth = .ready
+        // auth가 ready가 된 뒤 refreshAll이 끝나기 전에 화면이 ready를 볼 수 있다.
+        // 재연결 표시는 연결이 확인된 시점에 바로 끈다.
+        if id == connectionID { reconnecting = false }
         rememberLogin(who.login)
         if let keep {
             if let target = keep.pull { presentPull(target) }
@@ -950,6 +959,8 @@ package final class AppStore {
         boardOrder = []
         restoredIssues = nil
         claudeImplementations = [:]
+        claudeLaunchingIssueIDs = []
+        claudeLaunchErrors = [:]
         claudeImplementationRevision += 1
     }
 
@@ -1833,10 +1844,101 @@ package final class AppStore {
         claudeImplementations[issue.id]
     }
 
-    /// Claude Code 클라우드를 열고 이슈 구현 프롬프트와 저장소를 채운다. 세션 시작 여부는 앱이 알 수 없다.
+    /// iPhone·iPad는 기존처럼 채워진 Claude 링크를 연다. macOS는 CLI로 클라우드 세션을 시작한다.
     package func openClaudeCode(for issue: DeskIssue) {
+        #if os(macOS)
+        Task { await startClaudeCloudImplementation(for: issue) }
+        #else
         let request = startClaudeImplementation(for: issue)
         open(ClaudeCodeCloud.sessionURL(for: issue, requestID: request.id))
+        #endif
+    }
+
+    package func claudeLaunchError(for issue: DeskIssue) -> String? {
+        claudeLaunchErrors[issue.id]
+    }
+
+    package func isLaunchingClaude(for issue: DeskIssue) -> Bool {
+        claudeLaunchingIssueIDs.contains(issue.id)
+    }
+
+    /// 버튼 한 번으로 저장소를 준비하고 `claude --cloud`를 실행한다. 브라우저나 터미널은 열지 않는다.
+    package func startClaudeCloudImplementation(for issue: DeskIssue) async {
+        #if os(macOS)
+        if claudeLaunchingIssueIDs.contains(issue.id) { return }
+        if let existing = claudeImplementations[issue.id] {
+            if existing.launchUnconfirmed == true { return }
+            if existing.sessionURL != nil, !existing.status.isSettled { return }
+            if existing.status == .inProgress || existing.status == .implemented { return }
+        }
+        claudeLaunchingIssueIDs.insert(issue.id)
+        claudeLaunchErrors[issue.id] = nil
+        claudeImplementationRevision += 1
+        defer {
+            claudeLaunchingIssueIDs.remove(issue.id)
+            claudeImplementationRevision += 1
+        }
+
+        guard let executable = claudeCloudLauncher.locateExecutable() else {
+            claudeLaunchErrors[issue.id] = ClaudeCloudLaunchFailure.missingCLI.message
+            return
+        }
+        guard let authStatus = await claudeCloudLauncher.authStatus(executable: executable) else {
+            claudeLaunchErrors[issue.id] = L10n.t("Claude Code 로그인 상태를 확인하지 못했습니다.")
+            return
+        }
+        guard authStatus.loggedIn else {
+            claudeLaunchErrors[issue.id] = ClaudeCloudLaunchFailure.notSignedIn.message
+            return
+        }
+
+        let request = startClaudeImplementation(for: issue)
+        do {
+            let token = try await client?.accessToken()
+            var branch = repos?.first(where: { $0.nwo.caseInsensitiveCompare(issue.repo) == .orderedSame })?.branch
+            if branch == nil || branch?.isEmpty == true, let client {
+                struct RepoDefault: Decodable { let default_branch: String }
+                branch = try await client.get("repos/\(issue.repo)", as: RepoDefault.self).default_branch
+            }
+            let directory = try await claudeRepositoryPreparer.prepare(
+                repository: issue.repo,
+                login: login,
+                defaultBranch: branch,
+                token: token,
+                root: cacheDirectory
+            )
+            let prompt = ClaudeCodeCloud.prompt(
+                repository: issue.repo,
+                number: issue.number,
+                title: issue.title,
+                body: issue.body ?? "",
+                issueURL: issue.url,
+                requestID: request.id,
+                truncated: false
+            )
+            let arguments = ClaudeCloudLaunch.arguments(prompt: prompt, baseRef: branch)
+            let result = await claudeCloudLauncher.launch(
+                executable: executable, arguments: arguments, directory: directory)
+            guard var current = claudeImplementations[issue.id], current.id == request.id else { return }
+            switch result {
+            case .started(let success):
+                current.sessionID = success.sessionID
+                current.sessionURL = success.sessionURL
+                current.launchUnconfirmed = false
+                claudeImplementations[issue.id] = current
+                persistClaudeImplementations()
+            case .failed(let failure):
+                if case .unconfirmed = failure {
+                    current.launchUnconfirmed = true
+                    claudeImplementations[issue.id] = current
+                    persistClaudeImplementations()
+                }
+                claudeLaunchErrors[issue.id] = failure.message
+            }
+        } catch {
+            claudeLaunchErrors[issue.id] = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+        #endif
     }
 
     @discardableResult
@@ -2013,6 +2115,8 @@ package final class AppStore {
             id: "preview-claude-request", login: "preview", issueID: issueID,
             repository: "acent-labs/acent-project", issueNumber: 175,
             startedAt: Date(timeIntervalSince1970: 1_798_300_000))
+        request.sessionURL = URL(string: "https://claude.ai/code/session_preview")
+        request.sessionID = "session_preview"
         switch raw {
         case "inProgress":
             request.branchName = request.expectedBranch
