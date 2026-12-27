@@ -166,3 +166,4 @@ SwiftUI 네이티브 앱이고, 현재 팀 환경에 맞춰 Apple Silicon / macO
 [MIT](LICENSE). 기본 UI 글꼴은 Apple SD Gothic Neo입니다. 앱에 함께 들어 있는 Pretendard는 선택 글꼴로 남겨 두며 [SIL Open Font License 1.1](Sources/ACENTProject/Resources/Fonts/Pretendard-OFL.txt)을 따릅니다.
 
 ACENT, ACENT Project 이름과 로고(앱 아이콘·워드마크)는 ACENT Co., Ltd.의 상표입니다. MIT 라이선스는 이 상표를 쓸 권한을 주지 않습니다. 코드를 고쳐 배포할 때는 다른 이름과 아이콘을 쓰세요.
+<!-- claude-cloud-launch-test -->
