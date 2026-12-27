@@ -4,6 +4,7 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppStore.self) private var store
     @Environment(LanguageStore.self) private var language
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         let _ = language.language
@@ -37,6 +38,11 @@ struct RootView: View {
             }
         }
         .background(IOSTheme.bg)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await store.refreshVisibleClaudeImplementations() }
+            }
+        }
     }
 }
 

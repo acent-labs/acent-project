@@ -4,6 +4,7 @@ import XCTest
 @MainActor
 final class ClaudeCodeCloudTests: XCTestCase {
     private let issueURL = URL(string: "https://github.com/acent-labs/acent-project/issues/177")!
+    private let requestID = "req-177"
 
     override func tearDown() {
         LanguageStore.shared.pin(.korean)
@@ -18,6 +19,7 @@ final class ClaudeCodeCloudTests: XCTestCase {
             title: "Claude로 구현",
             body: "본문",
             issueURL: issueURL,
+            requestID: requestID,
             surface: .web
         ))
         XCTAssertEqual(web.scheme, "https")
@@ -28,6 +30,8 @@ final class ClaudeCodeCloudTests: XCTestCase {
         let webPrompt = try XCTUnwrap(webItems["prompt"])
         XCTAssertTrue(webPrompt.contains("acent-labs/acent-project#177"))
         XCTAssertTrue(webPrompt.contains("Closes acent-labs/acent-project#177"))
+        XCTAssertTrue(webPrompt.contains("초안 Pull Request"))
+        XCTAssertTrue(webPrompt.contains("ACENT-CLAUDE-REQUEST: req-177"))
         XCTAssertTrue(webPrompt.contains("병합하지 마세요"))
         XCTAssertFalse(web.absoluteString.contains("+"))
 
@@ -37,6 +41,7 @@ final class ClaudeCodeCloudTests: XCTestCase {
             title: "Claude로 구현",
             body: "본문",
             issueURL: issueURL,
+            requestID: requestID,
             surface: .mobile
         ))
         XCTAssertEqual(mobile.path, "/code/new")
@@ -53,6 +58,7 @@ final class ClaudeCodeCloudTests: XCTestCase {
             title: "로그인 버그 #12 & 재시도",
             body: "특수문자: 한글, emoji 🙂, 줄바꿈\n다음 줄 & <tag>",
             issueURL: URL(string: "https://github.com/acme/web-app/issues/12")!,
+            requestID: requestID,
             surface: .web
         ))
         let raw = url.absoluteString
@@ -67,7 +73,7 @@ final class ClaudeCodeCloudTests: XCTestCase {
         XCTAssertEqual(queryItems(url)["repositories"], "acme/web app")
     }
 
-    func testLongIssueBodyKeepsURLWithinLimitAndPointsToTheIssue() throws {
+    func testLongIssueBodyKeepsURLWithinLimitAndTrackingInstructions() throws {
         LanguageStore.shared.pin(.korean)
         let body = String(repeating: "한글 본문과 special & chars #99\n", count: 800)
         let url = try XCTUnwrap(ClaudeCodeCloud.sessionURL(
@@ -76,6 +82,7 @@ final class ClaudeCodeCloudTests: XCTestCase {
             title: "아주 긴 이슈",
             body: body,
             issueURL: issueURL,
+            requestID: requestID,
             surface: .mobile
         ))
         XCTAssertLessThanOrEqual(url.absoluteString.count, ClaudeCodeCloud.maxURLLength)
@@ -83,10 +90,13 @@ final class ClaudeCodeCloudTests: XCTestCase {
         XCTAssertTrue(prompt.contains("본문이 길어 일부만 넣었습니다"))
         XCTAssertTrue(prompt.contains(issueURL.absoluteString))
         XCTAssertTrue(prompt.contains("Closes acent-labs/acent-project#177"))
+        XCTAssertTrue(prompt.contains("ACENT-CLAUDE-REQUEST: req-177"))
+        XCTAssertTrue(prompt.contains("초안을 해제해 일반 PR로 바꾸세요"))
+        XCTAssertTrue(prompt.contains("병합하지 마세요"))
         XCTAssertFalse(prompt.contains(body))
     }
 
-    func testEnglishPromptAsksForAPullRequestWithoutMerging() {
+    func testEnglishPromptAsksForADraftPullRequestWithoutMerging() {
         LanguageStore.shared.pin(.english)
         let prompt = ClaudeCodeCloud.prompt(
             repository: "acent-labs/acent-project",
@@ -94,10 +104,13 @@ final class ClaudeCodeCloudTests: XCTestCase {
             title: "Open Claude Code",
             body: "Details",
             issueURL: issueURL,
+            requestID: requestID,
             truncated: false
         )
         XCTAssertTrue(prompt.contains("Implement GitHub issue acent-labs/acent-project#177."))
         XCTAssertTrue(prompt.contains("Closes acent-labs/acent-project#177"))
+        XCTAssertTrue(prompt.contains("draft pull request"))
+        XCTAssertTrue(prompt.contains("ACENT-CLAUDE-REQUEST: req-177"))
         XCTAssertTrue(prompt.contains("Do not merge."))
         XCTAssertFalse(prompt.contains("병합"))
     }

@@ -209,7 +209,15 @@ struct IssueDetailView: View {
         .navigationTitle(desk?.details[issueID]?.reference ?? L10n.t("이슈"))
         .navigationBarTitleDisplayMode(.inline)
         .iosThemedNavigationBar()
-        .task { await desk?.show(issueID) }
+        .task(id: issueID) {
+            await desk?.show(issueID)
+            guard let issue = desk?.details[issueID] ?? desk?.rows.first(where: { $0.id == issueID }) else { return }
+            await store.refreshClaudeImplementation(for: issue, force: true)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(ClaudeImplementation.pollInterval))
+                await store.refreshClaudeImplementation(for: issue)
+            }
+        }
         .navigationDestination(isPresented: $pullPath) {
             if let pull = desk?.openedLinkedPull {
                 PullDetailView(workspace: pull)
@@ -233,6 +241,7 @@ struct IssueDetailView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(L10n.t("Claude Code 클라우드를 열고 구현 프롬프트를 채웁니다. 내용을 확인한 뒤 Claude에서 보내세요."))
+                ClaudeImplementationStatusBlock(desk: desk, issue: issue, pullPath: $pullPath)
                 Rectangle()
                     .fill(IOSTheme.divider)
                     .frame(height: 1)
@@ -274,5 +283,49 @@ struct IssueDetailView: View {
             }
         }
         .iosThemedScrollBackground()
+    }
+}
+
+private struct ClaudeImplementationStatusBlock: View {
+    @Environment(AppStore.self) private var store
+    let desk: IssueWorkspace
+    let issue: DeskIssue
+    @Binding var pullPath: Bool
+
+    var body: some View {
+        let _ = store.claudeImplementationRevision
+        if let request = store.claudeImplementation(for: issue) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(L10n.t("Claude 구현"))
+                        .font(IOSFont.caption.weight(.semibold))
+                        .foregroundStyle(IOSTheme.fgMuted)
+                    TagChip(text: request.status.label)
+                    Spacer()
+                }
+                Text(request.status.detail)
+                    .font(IOSFont.caption)
+                    .foregroundStyle(IOSTheme.fgMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if request.pullNumber != nil {
+                    Button(L10n.t("해당 PR 열기")) {
+                        if let id = request.pullID, let number = request.pullNumber {
+                            desk.openTrackedPull(id: id, repo: request.repository, number: number)
+                            pullPath = true
+                        } else {
+                            store.open(request.pullURL)
+                        }
+                    }
+                    .font(IOSFont.callout.weight(.semibold))
+                    .foregroundStyle(IOSTheme.interactive)
+                    if let reference = request.pullReference {
+                        Text(reference).font(IOSFont.caption).foregroundStyle(IOSTheme.fgMuted)
+                    }
+                }
+            }
+            .padding(.top, 4)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(L10n.t("Claude 구현")) \(request.status.label)")
+        }
     }
 }

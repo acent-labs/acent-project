@@ -27,13 +27,14 @@ package enum ClaudeCodeCloud {
         return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
 
-    package static func sessionURL(for issue: DeskIssue, surface: Surface = currentSurface) -> URL? {
+    package static func sessionURL(for issue: DeskIssue, requestID: String, surface: Surface = currentSurface) -> URL? {
         sessionURL(
             repository: issue.repo,
             number: issue.number,
             title: issue.title,
             body: issue.body ?? "",
             issueURL: issue.url,
+            requestID: requestID,
             surface: surface
         )
     }
@@ -44,12 +45,14 @@ package enum ClaudeCodeCloud {
         title: String,
         body: String,
         issueURL: URL,
+        requestID: String,
         surface: Surface
     ) -> URL? {
         let repo = repository.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !repo.isEmpty, number > 0 else { return nil }
 
-        let full = prompt(repository: repo, number: number, title: title, body: body, issueURL: issueURL, truncated: false)
+        let full = prompt(repository: repo, number: number, title: title, body: body, issueURL: issueURL,
+                          requestID: requestID, truncated: false)
         if let url = makeURL(prompt: full, repository: repo, surface: surface),
            url.absoluteString.count <= maxURLLength {
             return url
@@ -68,6 +71,7 @@ package enum ClaudeCodeCloud {
                 title: title,
                 body: prefix,
                 issueURL: issueURL,
+                requestID: requestID,
                 truncated: mid < characters.count
             )
             guard let url = makeURL(prompt: text, repository: repo, surface: surface) else { return nil }
@@ -80,8 +84,29 @@ package enum ClaudeCodeCloud {
         }
         if let best { return best }
 
-        let fallback = prompt(repository: repo, number: number, title: title, body: "", issueURL: issueURL, truncated: !body.isEmpty)
+        let fallback = prompt(repository: repo, number: number, title: title, body: "", issueURL: issueURL,
+                              requestID: requestID, truncated: !body.isEmpty)
         return makeURL(prompt: fallback, repository: repo, surface: surface)
+    }
+
+    /// 본문보다 앞에 두어, 긴 본문을 줄여도 상태 추적 요청이 남는다.
+    package static func trackingInstructions(repository: String, number: Int, requestID: String) -> [String] {
+        let reference = "\(repository)#\(number)"
+        let marker = ClaudeImplementation.marker(for: requestID)
+        return [
+            L10n.pick(
+                "작업을 시작하자마자 브랜치를 만들고 커밋을 푸시한 뒤, 이 이슈와 연결된 초안 Pull Request를 열어 주세요.",
+                "As soon as you start, create a branch, push a commit, and open a draft pull request linked to this issue."
+            ),
+            L10n.pick(
+                "초안 PR 본문에 Closes \(reference) 와 \(marker) 를 넣으세요.",
+                "Put Closes \(reference) and \(marker) in the draft pull request body."
+            ),
+            L10n.pick(
+                "구현하는 동안 PR은 초안으로 유지하세요. 구현을 마치면 초안을 해제해 일반 PR로 바꾸세요. 병합하지 마세요.",
+                "Keep the pull request as a draft while you work. When implementation is finished, mark the draft ready for review. Do not merge."
+            )
+        ]
     }
 
     package static func prompt(
@@ -90,6 +115,7 @@ package enum ClaudeCodeCloud {
         title: String,
         body: String,
         issueURL: URL,
+        requestID: String,
         truncated: Bool
     ) -> String {
         let reference = "\(repository)#\(number)"
@@ -100,6 +126,7 @@ package enum ClaudeCodeCloud {
             ),
             L10n.pick("제목: \(title)", "Title: \(title)")
         ]
+        lines.append(contentsOf: trackingInstructions(repository: repository, number: number, requestID: requestID))
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             lines.append(L10n.pick("본문:", "Body:"))
@@ -111,10 +138,6 @@ package enum ClaudeCodeCloud {
                 "The issue body was shortened. Read the rest on the issue."
             ))
         }
-        lines.append(L10n.pick(
-            "구현한 뒤 Pull Request를 열어 주세요. PR 본문에 Closes \(reference) 을 넣고 병합하지 마세요.",
-            "Then open a pull request that references this issue with Closes \(reference). Do not merge."
-        ))
         lines.append(L10n.pick("이슈: \(issueURL.absoluteString)", "Issue: \(issueURL.absoluteString)"))
         return lines.joined(separator: "\n")
     }

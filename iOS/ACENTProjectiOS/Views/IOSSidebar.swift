@@ -103,6 +103,9 @@ struct MainShellView: View {
             restoreDestination()
             await store.loadPendingApprovals()
         }
+        .onChange(of: store.section) { _, _ in
+            restoreDestination()
+        }
         .onChange(of: destination) { _, value in
             persistDestination(value)
         }
@@ -192,6 +195,17 @@ struct MainShellView: View {
     }
 
     private func restoreDestination() {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if args.contains("-ACENTIssueDetailPreview") {
+            destination = .issues
+            return
+        }
+        if args.contains("-ACENTProjectIssueDetailPreview") {
+            destination = .project("preview-project")
+            return
+        }
+        #endif
         switch store.section {
         case .issues: destination = .issues
         case let .project(id): destination = .project(id)
