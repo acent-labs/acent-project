@@ -462,6 +462,36 @@ package enum ClaudeManagedRepository {
     }
 }
 
+/// GitHub Git HTTPS는 REST API와 달리 Bearer를 받지 않는다. 토큰은 프로세스 환경에만 둔다.
+package enum ClaudeGitAuth {
+    package static func extraHeader(for token: String) -> String {
+        let encoded = Data("x-access-token:\(token)".utf8).base64EncodedString()
+        return "AUTHORIZATION: basic \(encoded)"
+    }
+
+    package static func apply(token: String?, to environment: inout [String: String]) {
+        environment["GIT_TERMINAL_PROMPT"] = "0"
+        environment["GIT_ASKPASS"] = "/usr/bin/false"
+        environment["GCM_INTERACTIVE"] = "never"
+        environment.removeValue(forKey: "GIT_CONFIG_COUNT")
+        environment.removeValue(forKey: "GIT_CONFIG_KEY_0")
+        environment.removeValue(forKey: "GIT_CONFIG_VALUE_0")
+        guard let token, !token.isEmpty else { return }
+        environment["GIT_CONFIG_COUNT"] = "1"
+        environment["GIT_CONFIG_KEY_0"] = "http.extraHeader"
+        environment["GIT_CONFIG_VALUE_0"] = extraHeader(for: token)
+    }
+
+    package static func environment(
+        token: String?,
+        base: [String: String] = ProcessInfo.processInfo.environment
+    ) -> [String: String] {
+        var env = base
+        apply(token: token, to: &env)
+        return env
+    }
+}
+
 package struct LiveClaudeRepositoryPreparer: ClaudeRepositoryPreparing {
     package init() {}
 
@@ -510,16 +540,7 @@ package struct LiveClaudeRepositoryPreparer: ClaudeRepositoryPreparing {
         process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         process.arguments = arguments
         process.currentDirectoryURL = directory
-        var env = ProcessInfo.processInfo.environment
-        env["GIT_TERMINAL_PROMPT"] = "0"
-        env["GIT_ASKPASS"] = "/usr/bin/false"
-        env["GCM_INTERACTIVE"] = "never"
-        if let token, !token.isEmpty {
-            env["GIT_CONFIG_COUNT"] = "1"
-            env["GIT_CONFIG_KEY_0"] = "http.extraHeader"
-            env["GIT_CONFIG_VALUE_0"] = "AUTHORIZATION: bearer \(token)"
-        }
-        process.environment = env
+        process.environment = ClaudeGitAuth.environment(token: token)
         let out = Pipe(), err = Pipe()
         process.standardOutput = out
         process.standardError = err
