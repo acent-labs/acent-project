@@ -2169,7 +2169,7 @@ package final class AppStore {
     package func seedClaudeImplementationPreview(issueID: String) {
         let args = ProcessInfo.processInfo.arguments
         let raw = args.first(where: { $0.hasPrefix("-ACENTClaudeStatus=") })?
-            .replacingOccurrences(of: "-ACENTClaudeStatus=", with: "") ?? "awaitingStart"
+            .replacingOccurrences(of: "-ACENTClaudeStatus=", with: "") ?? "started"
         var request = ClaudeImplementationRequest(
             id: "preview-claude-request", login: "preview", issueID: issueID,
             repository: "acent-labs/acent-project", issueNumber: 175,
@@ -2177,6 +2177,9 @@ package final class AppStore {
         request.sessionURL = URL(string: "https://claude.ai/code/session_preview")
         request.sessionID = "session_preview"
         switch raw {
+        case "awaitingStart":
+            request.sessionURL = nil
+            request.sessionID = nil
         case "inProgress":
             request.branchName = request.expectedBranch
             request.branchURL = ClaudeImplementation.branchURL(
