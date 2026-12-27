@@ -108,6 +108,13 @@ struct ContentView: View {
                 .environment(store)
         }
         .task {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-ACENTIssueDetailPreview") {
+                LanguageStore.shared.pin(.korean)
+                store.applyIssueDetailPreview()
+                return
+            }
+            #endif
             await store.connectOnLaunch()
             // 10분마다 자동 새로고침
             while !Task.isCancelled {

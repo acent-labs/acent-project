@@ -74,6 +74,8 @@ struct IssueListView: View {
             if desk.filter.state != .all { desk.filter.state = .all }
             if store.login != "preview" {
                 await openBoard()
+            } else if path.isEmpty, let id = desk.selectedID {
+                path = [.issue(id)]
             }
         }
         .onChange(of: store.organizationFilter) { _, _ in
@@ -221,6 +223,16 @@ struct IssueDetailView: View {
                 Text(issue.title).font(IOSFont.title).foregroundStyle(IOSTheme.fg)
                 Text(issue.repo).font(IOSFont.caption).foregroundStyle(IOSTheme.fgMuted)
                 IssueMetadataEditor(desk: desk, issue: issue, projectID: projectID)
+                Button {
+                    store.openClaudeCode(for: issue)
+                } label: {
+                    Label(L10n.t("Claude로 구현"), systemImage: "chevron.left.forwardslash.chevron.right")
+                        .font(IOSFont.callout.weight(.semibold))
+                        .foregroundStyle(IOSTheme.interactive)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(L10n.t("Claude Code 클라우드를 열고 구현 프롬프트를 채웁니다. 내용을 확인한 뒤 Claude에서 보내세요."))
                 Rectangle()
                     .fill(IOSTheme.divider)
                     .frame(height: 1)

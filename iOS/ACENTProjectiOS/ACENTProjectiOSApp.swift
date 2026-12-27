@@ -19,6 +19,11 @@ struct ACENTProjectiOSApp: App {
                 .background(IOSTheme.bg)
                 .task {
                     #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("-ACENTIssueDetailPreview") {
+                        LanguageStore.shared.pin(.korean)
+                        store.applyIssueDetailPreview()
+                        return
+                    }
                     if ProcessInfo.processInfo.arguments.contains("-ACENTStatusBoardPreview") {
                         LanguageStore.shared.pin(.korean)
                         store.applyStatusBoardPreview()

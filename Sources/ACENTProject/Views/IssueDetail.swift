@@ -172,6 +172,12 @@ struct IssueDetail: View {
                 Text("@" + (row.author?.login ?? "ghost")).foregroundStyle(Theme.fgMuted).lineLimit(1)
                 Text(Fmt.rel(Fmt.date(row.updatedAt))).foregroundStyle(Theme.fgMuted).lineLimit(1)
                 Spacer()
+                Button(L10n.t("Claude로 구현")) {
+                    store.openClaudeCode(for: row)
+                }
+                .buttonStyle(ACENTButtonStyle(.accent, size: .sm))
+                .help(L10n.t("Claude Code 클라우드를 열고 구현 프롬프트를 채웁니다. 내용을 확인한 뒤 Claude에서 보내세요."))
+                .accessibilityHint(L10n.t("Claude Code 클라우드를 열고 구현 프롬프트를 채웁니다. 내용을 확인한 뒤 Claude에서 보내세요."))
                 if row.editable {
                     Button(L10n.t("편집")) {
                         desk.saveError = nil
