@@ -15,6 +15,7 @@ package enum ClaudeCloudLaunch {
             args.append(contentsOf: ["--ref", baseRef])
         }
         args.append(contentsOf: ["--forward-home-settings", forwardHomeSettings ? "true" : "false"])
+        args.append(contentsOf: ["--setting-sources", "user"])
         return args
     }
 }
@@ -302,8 +303,64 @@ package struct ClaudeTerminalScreen: Sendable {
     }
 }
 
+package struct ClaudeTrustPrompt: Sendable {
+    package enum Step: Equatable, Sendable {
+        case absent
+        case wait
+        case press([UInt8])
+        case stuck
+    }
+
+    package static let readDelay: TimeInterval = 0.6
+    package static let moveDelay: TimeInterval = 0.3
+    package static let confirmDelay: TimeInterval = 1
+    package static let limit: TimeInterval = 5
+
+    private static let approvals: Set<String> = [
+        "Yes, I trust this folder",
+        "Yes, trust this folder",
+        "Yes, I trust this repository",
+        "Yes, trust this repository",
+        "Yes, proceed"
+    ]
+
+    private var giveUpAt: Date?
+    private var holdUntil = Date.distantPast
+
+    package init() {}
+
+    package mutating func step(screen: ClaudeTerminalScreen, now: Date) -> Step {
+        let visible = screen.text()
+        guard ClaudeCloudOutput.looksLikeTrustPrompt(visible) else {
+            giveUpAt = nil
+            return .absent
+        }
+        guard let giveUpAt else {
+            giveUpAt = now.addingTimeInterval(Self.limit)
+            holdUntil = now.addingTimeInterval(Self.readDelay)
+            return .wait
+        }
+        if now >= giveUpAt { return .stuck }
+        if now < holdUntil { return .wait }
+        let lines = visible.components(separatedBy: "\n")
+        guard let selected = lines.firstIndex(where: { $0.contains("❯") }),
+              let approval = lines.firstIndex(where: Self.isApproval) else { return .wait }
+        if selected == approval {
+            holdUntil = now.addingTimeInterval(Self.confirmDelay)
+            return .press([0x0D])
+        }
+        holdUntil = now.addingTimeInterval(Self.moveDelay)
+        return .press(Array((approval > selected ? "\u{001B}[B" : "\u{001B}[A").utf8))
+    }
+
+    private static func isApproval(_ line: String) -> Bool {
+        approvals.contains(line.trimmingCharacters(in: CharacterSet(charactersIn: " ❯.0123456789")))
+    }
+}
+
 package enum ClaudeCloudOutput {
     package static func stripANSI(_ text: String) -> String {
+        guard text.utf8.contains(0x1B) || text.utf8.contains(0x0D) else { return text }
         var screen = ClaudeTerminalScreen()
         screen.feed(Data(text.utf8))
         let rendered = screen.text()
@@ -628,7 +685,10 @@ package struct LiveClaudeCloudLauncher: ClaudeCloudLaunching {
 
 #if os(macOS)
 enum ClaudePTYLauncher {
-    static func launch(executable: String, arguments: [String], directory: URL) -> ClaudeCloudLaunchResult {
+    static func launch(
+        executable: String, arguments: [String], directory: URL,
+        timeout: TimeInterval = ClaudeCloudLaunch.timeout
+    ) -> ClaudeCloudLaunchResult {
         var master: Int32 = 0
         var slave: Int32 = 0
         var size = winsize(ws_row: 40, ws_col: 240, ws_xpixel: 0, ws_ypixel: 0)
@@ -660,9 +720,10 @@ enum ClaudePTYLauncher {
 
         var collected = Data()
         var screen = ClaudeTerminalScreen()
-        var answeredTrust = false
+        var trust = ClaudeTrustPrompt()
+        var trustWasVisible = false
         let startedAt = Date()
-        let deadline = startedAt.addingTimeInterval(ClaudeCloudLaunch.timeout)
+        let deadline = startedAt.addingTimeInterval(timeout)
         var foundURL: URL?
         var foundAt: Date?
         var promptSeenAt: Date?
@@ -670,6 +731,7 @@ enum ClaudePTYLauncher {
         while Date() < deadline {
             var fds = pollfd(fd: master, events: Int16(POLLIN), revents: 0)
             let ready = poll(&fds, 1, 200)
+            let previousCount = collected.count
             if ready > 0 && (fds.revents & Int16(POLLIN) != 0) {
                 var buffer = [UInt8](repeating: 0, count: 4096)
                 let count = read(master, &buffer, buffer.count)
@@ -681,6 +743,19 @@ enum ClaudePTYLauncher {
                     break
                 }
             }
+            let trustStep = trust.step(screen: screen, now: Date())
+            switch trustStep {
+            case .press(let keys):
+                writeAll(master, keys)
+            case .stuck:
+                stop(process)
+                return .failed(unhandledPrompt)
+            case .absent where trustWasVisible:
+                collected.removeFirst(previousCount)
+            case .absent, .wait:
+                break
+            }
+            trustWasVisible = trustStep != .absent
             let raw = String(decoding: collected, as: UTF8.self)
             let visible = screen.text()
             if ClaudeCloudOutput.looksLikeOnboarding(visible) || ClaudeCloudOutput.looksLikeOnboarding(raw) {
@@ -691,11 +766,7 @@ enum ClaudePTYLauncher {
                 stop(process)
                 return .failed(.needsSettingsChoice)
             }
-            if !answeredTrust, ClaudeCloudOutput.looksLikeTrustPrompt(visible) || ClaudeCloudOutput.looksLikeTrustPrompt(raw) {
-                answerTrustPrompt(master: master, screen: screen)
-                answeredTrust = true
-            }
-            if foundURL == nil, let url = ClaudeCloudOutput.sessionURL(in: raw, hyperlinks: screen.hyperlinks)
+            if foundURL == nil, !trustWasVisible, let url = ClaudeCloudOutput.sessionURL(in: raw, hyperlinks: screen.hyperlinks)
                 ?? ClaudeCloudOutput.sessionURL(in: visible, hyperlinks: screen.hyperlinks) {
                 foundURL = url
                 foundAt = Date()
@@ -704,14 +775,14 @@ enum ClaudePTYLauncher {
                 break
             }
             let waitingPrompt = foundURL == nil
-                && !answeredTrust
+                && !trustWasVisible
                 && (ClaudeCloudOutput.looksLikeInteractivePrompt(visible) || ClaudeCloudOutput.looksLikeInteractivePrompt(raw))
                 && !ClaudeCloudOutput.looksLikeSessionCreate(visible)
             if waitingPrompt {
                 if promptSeenAt == nil { promptSeenAt = Date() }
                 if let promptSeenAt, Date().timeIntervalSince(promptSeenAt) >= ClaudeCloudLaunch.unknownPromptGrace {
                     stop(process)
-                    return .failed(.unknownPrompt(L10n.t("Claude Code가 앱에서 처리할 수 없는 확인을 요청했습니다. 터미널에서 claude 를 한 번 실행해 필요한 설정을 마친 뒤 다시 시도하세요.")))
+                    return .failed(unhandledPrompt)
                 }
             } else {
                 promptSeenAt = nil
@@ -720,6 +791,7 @@ enum ClaudePTYLauncher {
         }
 
         let output = String(decoding: collected, as: UTF8.self)
+        let exitedOnItsOwn = !process.isRunning
         stop(process)
 
         if let url = foundURL
@@ -734,15 +806,12 @@ enum ClaudePTYLauncher {
         if ClaudeCloudOutput.looksLikeSessionCreate(screen.text()) || ClaudeCloudOutput.looksLikeSessionCreate(output) {
             return .failed(.unconfirmed)
         }
-        if Date() >= deadline, process.terminationStatus == 0 || collected.isEmpty == false {
-            let failure = ClaudeCloudOutput.classifyFailure(screen.text().isEmpty ? output : screen.text(), exitCode: process.terminationStatus)
-            if case .cli = failure, ClaudeCloudOutput.looksLikeSessionCreate(output) == false, process.isRunning == false {
-                return .failed(failure)
-            }
-            if case .unconfirmed = failure { return .failed(.unconfirmed) }
-            return .failed(failure)
-        }
-        return .failed(ClaudeCloudOutput.classifyFailure(screen.text().isEmpty ? output : screen.text(), exitCode: process.terminationStatus))
+        return .failed(ClaudeCloudOutput.classifyFailure(
+            screen.text(), exitCode: exitedOnItsOwn ? process.terminationStatus : nil))
+    }
+
+    private static var unhandledPrompt: ClaudeCloudLaunchFailure {
+        .unknownPrompt(L10n.t("Claude Code가 앱에서 처리할 수 없는 확인을 요청했습니다. 터미널에서 claude 를 한 번 실행해 필요한 설정을 마친 뒤 다시 시도하세요."))
     }
 
     private static func stop(_ process: Process) {
@@ -756,18 +825,6 @@ enum ClaudePTYLauncher {
             kill(process.processIdentifier, SIGKILL)
         }
         process.waitUntilExit()
-    }
-
-    /// 앱이 준비한 저장소이므로 신뢰 확인만 대신 고른다. 선택된 줄은 화면을 복원해 읽는다.
-    static func answerTrustPrompt(master: Int32, screen: ClaudeTerminalScreen) {
-        let selected = screen.selectedLine() ?? ""
-        let yesSelected = selected.contains("Yes, I trust")
-            || selected.contains("Yes, trust")
-            || selected.contains("Yes, proceed")
-        if !yesSelected {
-            writeAll(master, Array("\u{001B}[B".utf8))
-        }
-        writeAll(master, [0x0D])
     }
 
     private static func writeAll(_ fd: Int32, _ bytes: [UInt8]) {
