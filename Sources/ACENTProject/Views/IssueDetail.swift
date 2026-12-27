@@ -192,6 +192,15 @@ struct IssueDetail: View {
                 }
             }
             .font(fonts.callout)
+            ClaudeImplementationStatusRow(desk: desk, issue: row)
+        }
+        .task(id: row.id) {
+            await store.refreshClaudeImplementation(for: row, force: true)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(ClaudeImplementation.pollInterval))
+                guard store.claudeImplementation(for: row) != nil else { continue }
+                await store.refreshClaudeImplementation(for: row)
+            }
         }
     }
 
@@ -444,6 +453,62 @@ struct IssueEditor: View {
         .onAppear {
             original = issue
             if let issue { edit = IssueText(title: issue.title, body: issue.body ?? "") }
+        }
+    }
+}
+
+private struct ClaudeImplementationStatusRow: View {
+    @Environment(\.deskFonts) private var fonts
+    @Environment(AppStore.self) private var store
+    let desk: IssueWorkspace
+    let issue: DeskIssue
+
+    var body: some View {
+        let _ = store.claudeImplementationRevision
+        if let request = store.claudeImplementation(for: issue) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: Space.sm) {
+                    Text(L10n.t("Claude 구현")).font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                    Tag(text: request.status.label, tone: tone(request.status), dot: true)
+                    Spacer()
+                    if request.pullNumber != nil {
+                        Button(L10n.t("해당 PR 열기")) { openPull(request) }
+                            .buttonStyle(ACENTLinkButtonStyle())
+                    } else if request.branchURL != nil {
+                        Button(L10n.t("해당 브랜치 열기")) { store.open(request.branchURL) }
+                            .buttonStyle(ACENTLinkButtonStyle())
+                    }
+                }
+                Text(request.status.detail)
+                    .font(fonts.caption)
+                    .foregroundStyle(Theme.fgMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let reference = request.pullReference {
+                    Text(reference).font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                } else if let branch = request.branchName {
+                    Text(branch).font(fonts.caption).foregroundStyle(Theme.fgMuted)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(L10n.t("Claude 구현")) \(request.status.label)")
+        }
+    }
+
+    private func tone(_ status: ClaudeImplementationStatus) -> TagTone {
+        switch status {
+        case .awaitingStart: return .muted
+        case .inProgress: return .info
+        case .implemented: return .accent
+        case .merged: return .success
+        case .closedUnmerged: return .warning
+        }
+    }
+
+    private func openPull(_ request: ClaudeImplementationRequest) {
+        if let id = request.pullID, let number = request.pullNumber {
+            desk.openTrackedPull(id: id, repo: request.repository, number: number)
+        } else {
+            store.open(request.pullURL)
         }
     }
 }

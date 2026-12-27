@@ -111,6 +111,11 @@ struct ProjectBoardView: View {
             loading = true
             _ = await store.loadProject(projectID)
             loading = false
+            #if DEBUG
+            if store.login == "preview", path.isEmpty, let id = store.issues?.selectedID {
+                path.append(.issue(id))
+            }
+            #endif
         }
         .refreshable { _ = await store.loadProject(projectID, force: true) }
     }

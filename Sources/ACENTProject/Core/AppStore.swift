@@ -60,6 +60,9 @@ package final class AppStore {
     private var queuedPull: PullTarget?
     private var queuedPullProject: FollowRef?
     package private(set) var pullRevision = 0
+    /// 계정별 Claude 구현 요청. 시작 시 GitHub를 부르지 않고 저장된 상태만 올린다.
+    package private(set) var claudeImplementations: [String: ClaudeImplementationRequest] = [:]
+    package private(set) var claudeImplementationRevision = 0
 
     /// 보드·표·간트 카드. 이슈·PR은 상세를 바로 열고, 초안은 속성 시트를 연다.
     package func openProjectItem(_ ref: FollowRef) {
@@ -426,6 +429,7 @@ package final class AppStore {
             }
         }
         hydratedFromCache = true
+        loadClaudeImplementations()
     }
 
     private func beginConnection() -> UUID {
@@ -503,6 +507,7 @@ package final class AppStore {
         }
         self.client = client
         login = who.login
+        loadClaudeImplementations()
         displayName = who.name
         avatarURL = who.avatarURL
         loadOrganizationFilter()
@@ -944,6 +949,8 @@ package final class AppStore {
         lastRefresh = nil
         boardOrder = []
         restoredIssues = nil
+        claudeImplementations = [:]
+        claudeImplementationRevision += 1
     }
 
     private func rememberLogin(_ login: String) {
@@ -1822,9 +1829,73 @@ package final class AppStore {
         #endif
     }
 
+    package func claudeImplementation(for issue: DeskIssue) -> ClaudeImplementationRequest? {
+        claudeImplementations[issue.id]
+    }
+
     /// Claude Code 클라우드를 열고 이슈 구현 프롬프트와 저장소를 채운다. 세션 시작 여부는 앱이 알 수 없다.
     package func openClaudeCode(for issue: DeskIssue) {
-        open(ClaudeCodeCloud.sessionURL(for: issue))
+        let request = startClaudeImplementation(for: issue)
+        open(ClaudeCodeCloud.sessionURL(for: issue, requestID: request.id))
+    }
+
+    @discardableResult
+    package func startClaudeImplementation(for issue: DeskIssue) -> ClaudeImplementationRequest {
+        let request = ClaudeImplementationRequest(
+            login: login, issueID: issue.id, repository: issue.repo, issueNumber: issue.number)
+        claudeImplementations[issue.id] = request
+        persistClaudeImplementations()
+        claudeImplementationRevision += 1
+        return request
+    }
+
+    /// 이슈를 보고 있을 때만 GitHub에서 PR 상태를 읽는다. 시작 화면에서는 부르지 않는다.
+    package func refreshClaudeImplementation(for issue: DeskIssue, force: Bool = false) async {
+        guard login != "preview" else { return }
+        guard var request = claudeImplementations[issue.id] else { return }
+        guard ClaudeImplementation.shouldRefresh(request, force: force) else { return }
+        guard let client else { return }
+        do {
+            let snapshot = try await client.claudeImplementationSnapshot(for: request)
+            guard var current = claudeImplementations[issue.id], current.id == request.id else { return }
+            current = ClaudeImplementation.applying(snapshot, to: current)
+            claudeImplementations[issue.id] = current
+            persistClaudeImplementations()
+            claudeImplementationRevision += 1
+        } catch {
+            if LoadCancellation.shouldIgnore(error) { return }
+            request.lastCheckedAt = Date()
+            if claudeImplementations[issue.id]?.id == request.id {
+                claudeImplementations[issue.id] = request
+                persistClaudeImplementations()
+            }
+        }
+    }
+
+    /// 앱으로 돌아왔을 때, 지금 보고 있는 이슈만 다시 확인한다.
+    package func refreshVisibleClaudeImplementations() async {
+        var ids: [String] = []
+        if let id = issues?.selectedID { ids.append(id) }
+        if let id = projectIssue?.issueID, !ids.contains(id) { ids.append(id) }
+        for id in ids {
+            let issue = issues?.details[id] ?? issues?.rows.first(where: { $0.id == id })
+                ?? projectIssue?.desk.details[id]
+            if let issue { await refreshClaudeImplementation(for: issue, force: true) }
+        }
+    }
+
+    private func loadClaudeImplementations() {
+        guard !login.isEmpty else {
+            claudeImplementations = [:]
+            return
+        }
+        claudeImplementations = ClaudeImplementationStore.load(login: login, directory: cacheDirectory)
+        claudeImplementationRevision += 1
+    }
+
+    private func persistClaudeImplementations() {
+        guard !login.isEmpty, login != "preview" else { return }
+        ClaudeImplementationStore.save(claudeImplementations, login: login, directory: cacheDirectory)
     }
 
     package func copy(_ s: String) {
@@ -1929,7 +2000,64 @@ package final class AppStore {
         section = .issues
         if let id = issues?.rows.first(where: { $0.number == 175 })?.id ?? issues?.rows.first?.id {
             issues?.presentPreviewIssue(id)
+            seedClaudeImplementationPreview(issueID: id)
         }
+    }
+
+    /// 미리보기에서 Claude 구현 상태를 로그인 없이 보여 준다.
+    package func seedClaudeImplementationPreview(issueID: String) {
+        let args = ProcessInfo.processInfo.arguments
+        let raw = args.first(where: { $0.hasPrefix("-ACENTClaudeStatus=") })?
+            .replacingOccurrences(of: "-ACENTClaudeStatus=", with: "") ?? "awaitingStart"
+        var request = ClaudeImplementationRequest(
+            id: "preview-claude-request", login: "preview", issueID: issueID,
+            repository: "acent-labs/acent-project", issueNumber: 175,
+            startedAt: Date(timeIntervalSince1970: 1_798_300_000))
+        switch raw {
+        case "inProgress":
+            request.branchName = request.expectedBranch
+            request.branchURL = ClaudeImplementation.branchURL(
+                repository: request.repository, branch: request.expectedBranch)
+        case "implemented":
+            request.pullNumber = 180
+            request.pullID = "preview-pr-180"
+            request.pullTitle = "Claude 구현"
+            request.pullURL = URL(string: "https://github.com/acent-labs/acent-project/pull/180")
+            request.pullState = "OPEN"
+            request.pullIsDraft = false
+        case "merged":
+            request.pullNumber = 180
+            request.pullID = "preview-pr-180"
+            request.pullTitle = "Claude 구현"
+            request.pullURL = URL(string: "https://github.com/acent-labs/acent-project/pull/180")
+            request.pullState = "MERGED"
+            request.pullIsDraft = false
+        case "closedUnmerged":
+            request.pullNumber = 180
+            request.pullID = "preview-pr-180"
+            request.pullTitle = "Claude 구현"
+            request.pullURL = URL(string: "https://github.com/acent-labs/acent-project/pull/180")
+            request.pullState = "CLOSED"
+            request.pullIsDraft = false
+        default:
+            break
+        }
+        claudeImplementations[issueID] = request
+        claudeImplementationRevision += 1
+    }
+
+    /// 프로젝트에서 연 이슈 상세의 Claude 상태를 로그인 없이 확인한다.
+    package func applyProjectIssueDetailPreview() {
+        applyStatusBoardPreview()
+        guard let project = projectCache["preview-project"],
+              let item = project.items.first(where: { $0.id == "i-175" }),
+              let desk = issues else { return }
+        desk.presentPreviewIssue(item.work.id)
+        seedClaudeImplementationPreview(issueID: item.work.id)
+        #if os(macOS)
+        projectIssue = ProjectIssueSession(
+            desk: desk, issueID: item.work.id, project: FollowRef(project: project, item: item, span: nil))
+        #endif
     }
     #endif
 }

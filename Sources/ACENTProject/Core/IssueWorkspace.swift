@@ -231,6 +231,12 @@ package final class IssueWorkspace {
         openedLinkedPull = nil
     }
 
+    /// Claude 구현 요청에 묶인 PR을 기존 PR 상세로 연다.
+    package func openTrackedPull(id: String, repo: String, number: Int) {
+        closeLinkedPull()
+        openedLinkedPull = PullWorkspace(target: PullTarget(id: id, repo: repo, number: number), client: client)
+    }
+
     package func follow(_ issue: RelatedIssue) async {
         guard let selectedID, selectedID != issue.id, !relations.saving else { return }
         relationHistory.append(selectedID)

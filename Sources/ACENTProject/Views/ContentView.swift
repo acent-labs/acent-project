@@ -1,6 +1,9 @@
 import ACENTProjectCore
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#endif
 
 struct ContentView: View {
     @Environment(AppStore.self) private var store
@@ -58,6 +61,9 @@ struct ContentView: View {
         .background {
             SidebarToggleChrome(visibility: sidebarVisibility, action: toggleSidebar)
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await store.refreshVisibleClaudeImplementations() }
+        }
         .toolbar {
             // 접힌 동안 창 제목이 왼쪽 위 토글과 겹치지 않게 같은 너비의 빈 자리만 잡는다.
             if !sidebarVisibility.isExpanded {
@@ -112,6 +118,11 @@ struct ContentView: View {
             if ProcessInfo.processInfo.arguments.contains("-ACENTIssueDetailPreview") {
                 LanguageStore.shared.pin(.korean)
                 store.applyIssueDetailPreview()
+                return
+            }
+            if ProcessInfo.processInfo.arguments.contains("-ACENTProjectIssueDetailPreview") {
+                LanguageStore.shared.pin(.korean)
+                store.applyProjectIssueDetailPreview()
                 return
             }
             #endif
