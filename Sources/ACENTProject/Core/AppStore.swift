@@ -1822,6 +1822,11 @@ package final class AppStore {
         #endif
     }
 
+    /// Claude Code 클라우드를 열고 이슈 구현 프롬프트와 저장소를 채운다. 세션 시작 여부는 앱이 알 수 없다.
+    package func openClaudeCode(for issue: DeskIssue) {
+        open(ClaudeCodeCloud.sessionURL(for: issue))
+    }
+
     package func copy(_ s: String) {
         #if os(macOS)
         NSPasteboard.general.clearContents()
@@ -1916,6 +1921,15 @@ package final class AppStore {
         issues = desk
         section = .project(project.id)
         hydratedFromCache = true
+    }
+
+    /// 이슈 상세의 Claude 버튼을 로그인 없이 확인한다.
+    package func applyIssueDetailPreview() {
+        applyStatusBoardPreview()
+        section = .issues
+        if let id = issues?.rows.first(where: { $0.number == 175 })?.id ?? issues?.rows.first?.id {
+            issues?.presentPreviewIssue(id)
+        }
     }
     #endif
 }

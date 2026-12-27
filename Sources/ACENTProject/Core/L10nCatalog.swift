@@ -26,6 +26,8 @@ package extension L10n {
         "CI 진행 중": "CI Running",
         "CI 탭에서 전체 보기": "See All in CI",
         "CI 통과": "CI Passed",
+        "Claude Code 클라우드를 열고 구현 프롬프트를 채웁니다. 내용을 확인한 뒤 Claude에서 보내세요.": "Opens Claude Code cloud with an implementation prompt. Review it, then send in Claude.",
+        "Claude로 구현": "Implement with Claude",
         "CI가 통과해야 병합할 수 있습니다.": "CI must pass before merging.",
         "GitHub API는 인사이트 차트 데이터를 주지 않아, 앱이 매일 스냅샷을 이 Mac에 쌓아 그립니다.": "The GitHub API does not provide insight history, so the app stores a daily snapshot on this Mac.",
         "GitHub Actions 실행 기록": "GitHub Actions Runs",

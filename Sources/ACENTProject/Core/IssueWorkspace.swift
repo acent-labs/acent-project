@@ -242,8 +242,27 @@ package final class IssueWorkspace {
         await show(id, viaRelation: true)
     }
 
+    #if DEBUG
+    /// 미리보기 목록의 이슈를 GitHub 조회 없이 상세에 올린다.
+    package func presentPreviewIssue(_ id: String) {
+        guard let row = details[id] ?? rows.first(where: { $0.id == id }) else { return }
+        details[id] = row
+        selectedID = id
+        threads[id] = threads[id] ?? []
+        linkedPulls[id] = linkedPulls[id] ?? []
+        detailErrors[id] = nil
+        busyID = nil
+    }
+    #endif
+
     package func show(_ id: String, viaRelation: Bool = false) async {
         guard active else { return }
+        #if DEBUG
+        if login == "preview" {
+            presentPreviewIssue(id)
+            return
+        }
+        #endif
         if selectedID != id {
             if !viaRelation { relationHistory = [] }
             showingRelations = viaRelation
