@@ -12,22 +12,25 @@ final class ClaudeImplementationTests: XCTestCase {
 
     func testStatusFollowsBranchReadyMergedAndClosedPulls() {
         XCTAssertEqual(
-            ClaudeImplementation.status(pullState: nil, isDraft: nil, hasPull: false, hasBranch: false),
+            ClaudeImplementation.status(pullState: nil, isDraft: nil, hasPull: false, hasBranch: false, hasSession: false),
             .awaitingStart)
         XCTAssertEqual(
-            ClaudeImplementation.status(pullState: nil, isDraft: nil, hasPull: false, hasBranch: true),
+            ClaudeImplementation.status(pullState: nil, isDraft: nil, hasPull: false, hasBranch: false, hasSession: true),
+            .started)
+        XCTAssertEqual(
+            ClaudeImplementation.status(pullState: nil, isDraft: nil, hasPull: false, hasBranch: true, hasSession: true),
             .inProgress)
         XCTAssertEqual(
-            ClaudeImplementation.status(pullState: "OPEN", isDraft: true, hasPull: true, hasBranch: true),
+            ClaudeImplementation.status(pullState: "OPEN", isDraft: true, hasPull: true, hasBranch: true, hasSession: true),
             .inProgress)
         XCTAssertEqual(
-            ClaudeImplementation.status(pullState: "OPEN", isDraft: false, hasPull: true, hasBranch: true),
+            ClaudeImplementation.status(pullState: "OPEN", isDraft: false, hasPull: true, hasBranch: true, hasSession: true),
             .implemented)
         XCTAssertEqual(
-            ClaudeImplementation.status(pullState: "MERGED", isDraft: false, hasPull: true, hasBranch: true),
+            ClaudeImplementation.status(pullState: "MERGED", isDraft: false, hasPull: true, hasBranch: true, hasSession: true),
             .merged)
         XCTAssertEqual(
-            ClaudeImplementation.status(pullState: "CLOSED", isDraft: false, hasPull: true, hasBranch: true),
+            ClaudeImplementation.status(pullState: "CLOSED", isDraft: false, hasPull: true, hasBranch: true, hasSession: true),
             .closedUnmerged)
     }
 
@@ -99,6 +102,30 @@ final class ClaudeImplementationTests: XCTestCase {
                              head: request.expectedBranch)]),
             to: request)
         XCTAssertEqual(request.status, .merged)
+    }
+
+    func testConfirmedSessionIsShownAsStartedUntilItsBranchAppears() {
+        LanguageStore.shared.pin(.korean)
+        var request = makeRequest()
+        XCTAssertEqual(request.status.label, "시작 확인 전")
+
+        request.launchUnconfirmed = true
+        XCTAssertEqual(request.status, .awaitingStart)
+
+        request.launchUnconfirmed = nil
+        request.sessionURL = URL(string: "https://claude.ai/code/session_1")
+        XCTAssertEqual(request.status.label, "세션 시작됨")
+        XCTAssertEqual(request.status.detail, "Claude 클라우드 세션이 시작되었습니다. 요청 브랜치가 보이면 진행 중으로 바뀝니다.")
+        XCTAssertTrue(ClaudeImplementation.shouldRefresh(request, now: started, force: false))
+
+        LanguageStore.shared.pin(.english)
+        XCTAssertEqual(request.status.label, "Session started")
+        XCTAssertEqual(request.status.detail, "The Claude cloud session has started. Status changes to In Progress when the request branch appears.")
+
+        request = ClaudeImplementation.applying(
+            ClaudeImplementationSnapshot(branchExists: true, branchName: request.expectedBranch, pulls: []),
+            to: request)
+        XCTAssertEqual(request.status, .inProgress)
     }
 
     func testClosedUnmergedDoesNotLookLikeMerged() {

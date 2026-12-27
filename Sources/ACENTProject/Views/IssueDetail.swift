@@ -533,7 +533,7 @@ private struct ClaudeImplementationStatusRow: View {
 
     private func tone(_ status: ClaudeImplementationStatus) -> TagTone {
         switch status {
-        case .awaitingStart: return .muted
+        case .awaitingStart, .started: return .muted
         case .inProgress: return .info
         case .implemented: return .accent
         case .merged: return .success

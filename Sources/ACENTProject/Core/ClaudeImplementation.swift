@@ -4,6 +4,7 @@ import Foundation
 package enum ClaudeImplementationStatus: String, Codable, Equatable, Sendable {
     /// Claude로 구현을 누른 직후. 사용자가 Claude에서 보냈는지는 알 수 없다.
     case awaitingStart
+    case started
     /// 이 요청의 브랜치가 푸시됐거나, 아직 초안인 PR이 있다.
     case inProgress
     /// 리뷰할 수 있는 일반 PR이 있다.
@@ -16,6 +17,7 @@ package enum ClaudeImplementationStatus: String, Codable, Equatable, Sendable {
     package var label: String {
         switch self {
         case .awaitingStart: return L10n.t("시작 확인 전")
+        case .started: return L10n.t("세션 시작됨")
         case .inProgress: return L10n.t("진행 중")
         case .implemented: return L10n.t("구현 완료")
         case .merged: return L10n.t("머지 완료")
@@ -27,6 +29,8 @@ package enum ClaudeImplementationStatus: String, Codable, Equatable, Sendable {
         switch self {
         case .awaitingStart:
             return L10n.t("Claude에서 보내기를 눌렀는지는 앱이 알 수 없습니다. 요청 브랜치가 보이면 진행 중으로 바뀝니다.")
+        case .started:
+            return L10n.t("Claude 클라우드 세션이 시작되었습니다. 요청 브랜치가 보이면 진행 중으로 바뀝니다.")
         case .inProgress:
             return L10n.t("요청 브랜치가 푸시되었습니다. 구현이 끝나면 일반 PR이 열립니다.")
         case .implemented:
@@ -42,7 +46,7 @@ package enum ClaudeImplementationStatus: String, Codable, Equatable, Sendable {
     package var isSettled: Bool {
         switch self {
         case .merged, .closedUnmerged: return true
-        case .awaitingStart, .inProgress, .implemented: return false
+        case .awaitingStart, .started, .inProgress, .implemented: return false
         }
     }
 }
@@ -100,7 +104,8 @@ package struct ClaudeImplementationRequest: Codable, Equatable, Identifiable, Se
 
     package var status: ClaudeImplementationStatus {
         ClaudeImplementation.status(
-            pullState: pullState, isDraft: pullIsDraft, hasPull: pullNumber != nil, hasBranch: branchName != nil)
+            pullState: pullState, isDraft: pullIsDraft, hasPull: pullNumber != nil, hasBranch: branchName != nil,
+            hasSession: sessionURL != nil)
     }
 
     package var pullReference: String? {
@@ -170,7 +175,8 @@ package enum ClaudeImplementation {
         URL(string: "https://github.com/\(repository)/tree/\(branch)")
     }
 
-    package static func status(pullState: String?, isDraft: Bool?, hasPull: Bool, hasBranch: Bool) -> ClaudeImplementationStatus {
+    package static func status(pullState: String?, isDraft: Bool?, hasPull: Bool, hasBranch: Bool,
+                               hasSession: Bool) -> ClaudeImplementationStatus {
         if hasPull {
             if pullState == "MERGED" { return .merged }
             if pullState == "CLOSED" { return .closedUnmerged }
@@ -178,7 +184,7 @@ package enum ClaudeImplementation {
             return .implemented
         }
         if hasBranch { return .inProgress }
-        return .awaitingStart
+        return hasSession ? .started : .awaitingStart
     }
 
     /// 이미 묶인 PR, 요청 브랜치, 표식 순으로 고른다. 번호가 더 긴 이슈나 단순 언급은 버린다.
