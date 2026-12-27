@@ -63,11 +63,11 @@ final class ClaudeCloudLaunchTests: XCTestCase {
         let prompt = "Implement issue; rm -rf / && echo pwned"
         XCTAssertEqual(
             ClaudeCloudLaunch.arguments(prompt: prompt, baseRef: nil, forwardHomeSettings: false),
-            ["--cloud", prompt, "--forward-home-settings", "false"]
+            ["--cloud", prompt, "--forward-home-settings", "false", "--setting-sources", "user"]
         )
         XCTAssertEqual(
             ClaudeCloudLaunch.arguments(prompt: prompt, baseRef: "main", forwardHomeSettings: true),
-            ["--cloud", prompt, "--ref", "main", "--forward-home-settings", "true"]
+            ["--cloud", prompt, "--ref", "main", "--forward-home-settings", "true", "--setting-sources", "user"]
         )
     }
 
